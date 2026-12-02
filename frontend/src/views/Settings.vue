@@ -1,404 +1,482 @@
 <template>
   <div class="settings-page">
-    <!-- 外观设置 -->
-    <var-paper class="setting-block" :elevation="0">
-      <div class="block-header">
-        <svg-icon type="mdi" :path="mdiBrightness6" size="24" color="var(--color-primary)"></svg-icon>
-        <span class="block-title">{{ $t('settings.appearance.title') }}</span>
-      </div>
-      <var-divider />
-      <div class="theme-options">
-        <div 
-          v-for="option in themeOptions" 
-          :key="option.value"
-          class="theme-option"
-          :class="{ active: currentThemeMode === option.value }"
-          @click="setThemeMode(option.value)"
-        >
-          <var-icon :name="option.icon" size="20" />
-          <span>{{ $t(option.label) }}</span>
+    <!-- 外观 -->
+    <var-paper class="settings-section-panel" :elevation="0">
+      <var-collapse v-model="expandedBlocks" class="settings-collapse-inner">
+        <var-collapse-item name="appearance">
+          <template #title>
+            <div class="collapse-title">
+              <svg-icon type="mdi" :path="mdiBrightness6" width="24" height="24" color="var(--color-primary)" />
+              <span class="block-title">{{ $t('settings.appearance.title') }}</span>
+            </div>
+          </template>
+          <div class="collapse-content">
+            <div class="theme-options">
+              <div
+                v-for="option in themeOptions"
+                :key="option.value"
+                class="theme-option"
+                :class="{ active: currentThemeMode === option.value }"
+                @click="setThemeMode(option.value)"
+              >
+                <var-icon :name="option.icon" size="20" />
+                <span>{{ $t(option.label) }}</span>
+              </div>
+            </div>
+            <var-divider class="divider" />
+            <div class="setting-row">
+              <span class="setting-label">{{ $t('settings.language.label') }}</span>
+              <var-select
+                class="setting-select"
+                v-model="currentLanguage"
+                variant="outlined"
+                size="small"
+                :on-change="changeLanguage"
+                :line="true"
+                :options="languageOptions"
+                label-key="label"
+                value-key="value"
+              >
+              </var-select>
+            </div>
+            <var-divider class="divider" />
+            <div class="setting-row">
+              <span class="setting-label">{{ $t('settings.appearance.glassEffect') }}</span>
+              <var-switch variant :size="switchSize" v-model="glassEffectEnabled" @change="toggleGlassEffect" />
+            </div>
+            <var-divider class="divider" v-if="platform === 'win32' || platform === 'darwin'" />
+            <div class="setting-row" v-if="platform === 'win32' || platform === 'darwin'">
+              <span class="setting-label">{{ $t('settings.systemTray') }}</span>
+              <var-switch variant :size="switchSize" v-model="systemTrayEnabled" @change="toggleSystemTray" />
+            </div>
+          </div>
+        </var-collapse-item>
+      </var-collapse>
+    </var-paper>
+
+    <!-- 内核 -->
+    <var-paper class="settings-section-panel" :elevation="0">
+      <var-collapse v-model="expandedBlocks" class="settings-collapse-inner">
+        <var-collapse-item name="kernel">
+      <template #title>
+        <div class="collapse-title">
+          <svg-icon type="mdi" :path="mdiShieldHome" width="24" height="24" color="var(--color-primary)" />
+          <span class="block-title">{{ $t('settings.kernel.title') }}</span>
+        </div>
+      </template>
+      <div class="collapse-content">
+        <!-- 安卓ffi模式不支持设置日志 -->
+        <div class="setting-row" v-if="platform !== 'android'">
+          <span class="setting-label">{{ $t('settings.etLogLevel.label') }}</span>
+          <var-select
+            class="setting-select"
+            :placeholder="$t('settings.etLogLevel.placeholder')"
+            v-model="etLogLevel"
+            variant="outlined"
+            size="small"
+            :on-change="setEtLogLevel"
+            :line="true"
+            :options="logLevelOptions"
+            label-key="label"
+            value-key="value"
+          >
+          </var-select>
+        </div>
+        <!-- <var-divider /> -->
+        <div class="setting-row">
+          <span class="setting-label">{{ $t('settings.currentVersion') }} {{ etVersion.version || $t('settings.unknownVersion') }}</span>
+          <var-select
+            class="setting-select"
+            variant="outlined"
+            :placeholder="$t('settings.optionalVersion')"
+            size="small"
+            v-model="etVersion.selected_version"
+          >
+            <template #default>
+              <var-option v-for="item in etVersionList" :key="item.version" :label="item.version" :value="item.version" class="version-option">
+                <var-cell :title="item.version">
+                  <template #extra>
+                    <div style="display: flex; align-items: center;">
+                      <var-chip :type="item.download_count > 100000 ? 'success' : (item.download_count > 10000 ? 'primary' : 'danger')"  size="mini" style="writing-mode: horizontal-tb; white-space: nowrap;">
+                        <var-icon name="download" size="12" />
+                        {{ item.download_count }}
+                      </var-chip>
+                      <var-badge
+                        size="mini"
+                        :type="item.prerelease ? 'warning' : 'success'"
+                        position="right-bottom"
+                        :value="item.prerelease ? $t('settings.prerelease') : $t('settings.stable')">
+                      </var-badge>
+                    </div>
+                  </template>
+                </var-cell>
+              </var-option>
+            </template>
+            <template #append-icon>
+              <var-icon
+                name="refresh"
+                :class="{ 'is-spinning': isFetchingVersionList }"
+                color="var(--color-primary)"
+                @click.stop="getEtReleaseInfo(true, true)"
+              />
+            </template>
+          </var-select>
+        </div>
+        <div class="setting-row" v-if="etVersion.selected_version != ''">
+          <div class="setting-actions">
+            <var-chip v-if="hasNewVersion" type="warning" size="mini" plain>{{ $t('common.canUpgrade') }}</var-chip>
+            <var-button type="primary" size="small" @click="installEtCore(true)" auto-loading :loading="etInstallProgress.active">
+              <!-- <var-icon name="download" /> -->
+              {{ $t('common.install') }}
+            </var-button>
+             <var-button type="primary" size="small" @click="handleShowEtChangeLog()">
+              <!-- <var-icon name="information-outline" /> -->
+              {{ $t('common.updateContent') }}
+            </var-button>
+          </div>
+        </div>
+        <div class="setting-row" v-if="etInstallProgress.active" style="flex-direction: column; align-items: stretch;">
+          <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+            <span style="font-size: 13px; color: var(--color-text-secondary);">{{ etInstallProgress.description }}</span>
+            <span style="font-size: 13px; color: var(--color-primary);">{{ etInstallProgress.current_progress }}%</span>
+          </div>
+          <var-progress
+            :value="Number(etInstallProgress.current_progress) || 0"
+            :color="'var(--color-primary)'"
+            line-width="6"
+            ripple
+          />
         </div>
       </div>
-      <var-divider class="divider" />
-      <div class="setting-row">
-        <span class="setting-label">{{ $t('settings.language.label') }}</span>
-        <var-select 
-          class="setting-select" 
-          v-model="currentLanguage"
-          variant="outlined"
-          size="small"
-          :on-change="changeLanguage"
-          :line="true"
-          :options="languageOptions"
-          label-key="label"
-          value-key="value"
-        >
-        </var-select>
-      </div>
-      <var-divider class="divider" />
-      <div class="setting-row">
-        <span class="setting-label">{{ $t('settings.appearance.glassEffect') }}</span>
-        <var-switch variant size="20" v-model="glassEffectEnabled" @change="toggleGlassEffect" />
-      </div>
+    </var-collapse-item>
+      </var-collapse>
     </var-paper>
 
     <!-- 版本 -->
-    <var-paper class="setting-block" :elevation="0">
-      <div class="block-header">
-        <svg-icon type="mdi" :path="mdiMapOutline" size="24" color="var(--color-primary)"></svg-icon>
-        <span class="block-title">{{ $t('settings.version') }}</span>
-      </div>
-      <var-divider />
-      
-      <div class="setting-row">
-        <div class="version-info-block">
-          <span class="setting-label">{{ $t('settings.currentVersion') }}</span>
-          <span class="version-value">{{ buildVersion }}</span>
+    <var-paper class="settings-section-panel" :elevation="0">
+      <var-collapse v-model="expandedBlocks" class="settings-collapse-inner">
+        <var-collapse-item name="version">
+      <template #title>
+        <div class="collapse-title">
+          <svg-icon type="mdi" :path="mdiMapOutline" width="24" height="24" color="var(--color-primary)" />
+          <span class="block-title">{{ $t('settings.version') }}</span>
         </div>
-        <var-button type="primary" size="small" @click="getEuiReleaseInfo(true, true)" auto-loading>
-          <var-icon name="refresh" size="18" />
-          {{ $t('settings.checkUpdate') }}
-        </var-button>
-      </div>
-      <div class="setting-row" v-if="euiReleaseInfo?.latest_release?.version">
-        <div class="version-info-block">
-          <span class="setting-label">
-            {{ $t('settings.stableVersion') }}
-            <var-icon name="information-outline" size="18" color="var(--color-primary)" 
-            @click="setupShowEuiReleaseInfo('latest_release')" />
-          </span>
-          <span class="version-value">{{ euiReleaseInfo.latest_release.version }}</span>
+      </template>
+      <div class="collapse-content">
+        <div class="setting-row">
+          <div class="version-info-block">
+            <span class="setting-label">{{ $t('settings.currentVersion') }}</span>
+            <span class="version-value">{{ buildVersion }}</span>
+          </div>
+          <var-button type="primary" size="small" @click="getEuiReleaseInfo(true, true)" auto-loading>
+            <var-icon name="refresh" size="18" />
+            {{ $t('settings.checkUpdate') }}
+          </var-button>
         </div>
-        <var-chip type="warning" size="mini" plain v-if="buildVersion < euiReleaseInfo.latest_release.version">{{ $t('common.newVersion') }}</var-chip>
-        <var-button type="primary" size="small" @click="installEuiVersion('release')" auto-loading
-           :disabled="updateProgress.active"
-           v-if="euiReleaseInfo?.latest_release?.version && buildVersion !== euiReleaseInfo.latest_release.version">
-          <var-icon name="download" />
-          {{ $t('common.install') }}
-        </var-button>
-      </div>
-      <div class="setting-row" v-if="euiReleaseInfo?.latest_prerelease?.version">
-        <div class="version-info-block">
-          <span class="setting-label">
-            {{ $t('settings.prereleaseVersion') }}
-            <var-icon name="information-outline" size="18" color="var(--color-primary)" 
-            @click="setupShowEuiReleaseInfo('latest_prerelease')" />
-          </span>          
-          <span class="version-value">{{ euiReleaseInfo.latest_prerelease.version }}</span>
+        <div class="setting-row" v-if="euiReleaseInfo?.latest_release?.version">
+          <div class="version-info-block">
+            <span class="setting-label">
+              {{ $t('settings.stableVersion') }}
+              <var-icon name="information-outline" size="18" color="var(--color-primary)" class="help-icon"
+              @click="setupShowEuiReleaseInfo('latest_release')" />
+            </span>
+            <span class="version-value">{{ euiReleaseInfo.latest_release.version }}</span>
+          </div>
+          <var-chip type="warning" size="mini" plain v-if="buildVersion < euiReleaseInfo.latest_release.version">{{ $t('common.newVersion') }}</var-chip>
+          <var-button type="primary" size="small" @click="installEuiVersion('release')" auto-loading
+             :disabled="updateProgress.active"
+             v-if="euiReleaseInfo?.latest_release?.version && buildVersion !== euiReleaseInfo.latest_release.version">
+            <var-icon name="download" />
+            {{ $t('common.install') }}
+          </var-button>
         </div>
-        <var-chip type="warning" size="mini" plain v-if="buildVersion < euiReleaseInfo.latest_prerelease.version">{{ $t('common.newVersion') }}</var-chip>
-        <var-button type="primary" size="small" @click="installEuiVersion('prerelease')" auto-loading
-           :disabled="updateProgress.active">
-          <var-icon name="download" />
-          {{ $t('common.install') }}
-        </var-button>
-      </div>
-      <div class="setting-row" v-if="updateProgress.active" style="flex-direction: column; align-items: stretch;">
-        <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-          <span style="font-size: 13px; color: var(--color-text-secondary);">{{ updateProgress.description }}</span>
-          <span style="font-size: 13px; color: var(--color-primary);">{{ updateProgress.current_progress }}%</span>
+        <div class="setting-row" v-if="euiReleaseInfo?.latest_prerelease?.version">
+          <div class="version-info-block">
+            <span class="setting-label">
+              {{ $t('settings.prereleaseVersion') }}
+              <var-icon name="information-outline" size="18" color="var(--color-primary)" class="help-icon"
+              @click="setupShowEuiReleaseInfo('latest_prerelease')" />
+            </span>
+            <span class="version-value">{{ euiReleaseInfo.latest_prerelease.version }}</span>
+          </div>
+          <var-chip type="warning" size="mini" plain v-if="buildVersion < euiReleaseInfo.latest_prerelease.version">{{ $t('common.newVersion') }}</var-chip>
+          <var-button type="primary" size="small" @click="installEuiVersion('prerelease')" auto-loading
+             :disabled="updateProgress.active">
+            <var-icon name="download" />
+            {{ $t('common.install') }}
+          </var-button>
         </div>
-        <var-progress 
-          :value="Number(updateProgress.current_progress) || 0" 
-          :color="'var(--color-primary)'"
-          line-width="6"
-          ripple
-        />
+        <div class="setting-row" v-if="updateProgress.active" style="flex-direction: column; align-items: stretch;">
+          <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+            <span style="font-size: 13px; color: var(--color-text-secondary);">{{ updateProgress.description }}</span>
+            <span style="font-size: 13px; color: var(--color-primary);">{{ updateProgress.current_progress }}%</span>
+          </div>
+          <var-progress
+            :value="Number(updateProgress.current_progress) || 0"
+            :color="'var(--color-primary)'"
+            line-width="6"
+            ripple
+          />
+        </div>
       </div>
+    </var-collapse-item>
+      </var-collapse>
     </var-paper>
 
-    <!-- 内核设置 -->
-    <var-paper class="setting-block" :elevation="0">
-      <div class="block-header">
-        <svg-icon type="mdi" :path="mdiShieldLock" size="24" color="var(--color-primary)"></svg-icon>
-        <span class="block-title">{{ $t('settings.kernel.title') }}</span>
+    <!-- 安全访问 -->
+    <var-paper class="settings-section-panel" :elevation="0">
+      <var-collapse v-model="expandedBlocks" class="settings-collapse-inner">
+        <var-collapse-item name="security">
+      <template #title>
+        <div class="collapse-title">
+          <svg-icon type="mdi" :path="mdiSecurity" width="24" height="24" color="var(--color-primary)" />
+          <span class="block-title">{{ $t('auth.secureAccess') }}</span>
+        </div>
+      </template>
+      <div class="collapse-content">
+        <div class="setting-row" v-if="platform !== 'trim' && platform !== 'android' && !isDocker">
+          <span class="setting-label">{{ $t('settings.specifyIpPort') }}</span>
+          <var-button type="primary" size="small" @click="releaseConfig" auto-loading>
+            {{ $t('settings.releaseConfig') }}
+          </var-button>
+        </div>
+        <div class="setting-row" v-if="httpsAvailable">
+          <span class="setting-label">
+            {{ $t('auth.httpsEnabled') }}
+            <var-tooltip :content="$t('auth.httpsTip')" trigger="click">
+              <var-icon name="help-circle-outline" size="16" class="help-icon" />
+            </var-tooltip>
+          </span>
+          <var-switch variant :size="switchSize" v-model="httpsEnabled" :loading="changingHttps" @change="toggleHttpsEnabled" />
+        </div>
+        <div class="setting-row">
+          <div class="auth-label-group">
+            <span class="setting-label">{{ $t('auth.accessPassword') }}</span>
+            <var-chip :type="accessPasswordEnabled ? 'success' : 'info'" size="mini">
+              {{ accessPasswordEnabled ? $t('auth.enabled') : $t('auth.disabled') }}
+            </var-chip>
+            <var-tooltip :content="$t('auth.accessPasswordTip')" trigger="click">
+              <var-icon name="help-circle-outline" size="16" class="help-icon" />
+            </var-tooltip>
+          </div>
+          <div class="auth-actions">
+            <var-button type="primary" size="small" @click="openAccessPasswordPopup">
+              <var-icon name="lock" size="18" />
+              {{ accessPasswordEnabled ? $t('auth.changePassword') : $t('auth.setPassword') }}
+            </var-button>
+          </div>
+        </div>
+        <var-divider v-if="platform !== 'trim'" class="divider" />
+        <div class="setting-row" v-if="platform !== 'trim'">
+          <span class="setting-label">{{ $t('auth.restartWebService') }}</span>
+          <var-button type="primary" size="small" @click="restartWebService" :loading="restartingWeb">
+            <var-icon name="restart" size="18" />
+            {{ $t('auth.restart') }}
+          </var-button>
+        </div>
       </div>
-      <var-divider />
-      <!-- 安卓ffi模式不支持设置日志 -->
-      <div class="setting-row" v-if="platform !== 'android'">
-        <span class="setting-label">{{ $t('settings.etLogLevel.label') }}</span>
-        <var-select 
-          class="setting-select" 
-          :placeholder="$t('settings.etLogLevel.placeholder')" 
-          v-model="etLogLevel" 
-          variant="outlined"
-          size="small"
-          :on-change="setEtLogLevel"
-          :line="true"
-          :options="logLevelOptions"
-          label-key="label"
-          value-key="value"
-        >
-        </var-select>
+    </var-collapse-item>
+      </var-collapse>
+    </var-paper>
+
+    <!-- 维护 -->
+    <var-paper class="settings-section-panel" :elevation="0">
+      <var-collapse v-model="expandedBlocks" class="settings-collapse-inner">
+        <var-collapse-item name="maintenance">
+      <template #title>
+        <div class="collapse-title">
+          <svg-icon type="mdi" :path="mdiWrench" width="24" height="24" color="var(--color-primary)" />
+          <span class="block-title">{{ $t('settings.maintenance.title') }}</span>
+        </div>
+      </template>
+      <div class="collapse-content">
+        <div class="setting-row">
+          <span class="setting-label">
+            {{ $t('settings.optionalInitialNodes') }}
+          </span>
+          <var-select
+            v-model="peerSource"
+            multiple
+            variant="outlined"
+            :chip="true"
+            size="small"
+            class="setting-select"
+            @change="savePeerSource"
+          >
+            <var-cell>
+              <template #icon>
+                <svg-icon type="mdi" :path="mdiDraw" color="var(--color-primary)" />
+              </template>
+              <template #description>
+                <var-input :placeholder="$t('settings.initialNodes.placeholder')" size="small" v-model="customPeerSource" blur-color="var(--color-primary)" />
+              </template>
+              <template #extra>
+                <var-button type="primary" size="small" @click="addPeerSource">{{ $t('config.addListener') }}</var-button>
+              </template>
+            </var-cell>
+            <var-option :label="$t('settings.initialNodes.eui')" value="_eui" />
+            <var-option v-for="(e, index) in peerSourceOptions.filter(e => e.value !== '_eui')" :key="'custom-' + index" :label="e.label" :value="e.value" />
+          </var-select>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">
+            {{ $t('settings.euiLogLevel.label') }}
+          </span>
+          <var-select
+            class="setting-select"
+            v-model="logLevel"
+            variant="outlined"
+            size="small"
+            :line="true"
+            :options="logLevelOptions"
+            label-key="label"
+            value-key="value"
+            @change="changeLogLevel"
+          >
+          </var-select>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">
+            {{ $t('common.deleteLog') }}
+          </span>
+          <var-button type="primary" size="small" @click="deleteLog" auto-loading >
+            <var-icon name="delete" size="18" />
+            {{ $t('common.delete') }}
+          </var-button>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">
+            {{ $t('common.deleteCache') }}
+          </span>
+          <var-button type="primary" size="small" @click="deleteCache" auto-loading >
+            <var-icon name="delete" size="18" />
+            {{ $t('common.delete') }}
+          </var-button>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">
+            {{ $t('settings.githubDownload') }}
+          </span>
+          <var-button type="primary" size="small" @click="showGithubUrlPopup = true">
+            <var-icon name="download" size="18" />
+            {{ $t('common.download') }}
+          </var-button>
+        </div>
+        <var-divider class="divider" />
+        <div class="setting-row">
+          <span class="setting-label">
+            {{ $t('common.installationPath') }}
+          </span>
+          <var-chip type="primary" size="small" style="word-break: break-all; white-space: normal; text-align: left;">{{ installPath }}</var-chip>
+        </div>
       </div>
-      <!-- <var-divider /> -->
-      <div class="setting-row">
-        <span class="setting-label">{{ $t('settings.currentVersion') }} {{ etVersion.version || $t('settings.unknownVersion') }}</span>
-        <var-select 
-          class="setting-select" 
-          variant="outlined" 
-          :placeholder="$t('settings.optionalVersion')" 
-          size="small" 
-          v-model="etVersion.selected_version"
-        >
-          <template #default>
-            <var-option v-for="item in etVersionList" :key="item.version" :label="item.version" :value="item.version" class="version-option">
-              <var-cell :title="item.version">
+    </var-collapse-item>
+      </var-collapse>
+    </var-paper>
+
+    <!-- 开发者选项 -->
+    <var-paper class="settings-section-panel" :elevation="0" v-if="showDevContent">
+      <var-collapse v-model="expandedBlocks" class="settings-collapse-inner">
+        <var-collapse-item name="developer">
+      <template #title>
+        <div class="collapse-title">
+          <svg-icon type="mdi" :path="mdiDevTo" width="24" height="24" color="var(--color-primary)" />
+          <span class="block-title">{{ $t('settings.developer.title') }}</span>
+        </div>
+      </template>
+      <div class="collapse-content">
+        <div class="setting-row" v-if="platform === 'android'">
+          <span class="setting-label">{{ $t('settings.developer.webviewDebug') }}</span>
+          <var-switch variant :size="switchSize" v-model="webviewDebugEnabled" @change="toggleWebviewDebug" />
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">{{ $t('settings.developer.mobileDebug') }}</span>
+          <var-switch variant :size="switchSize" v-model="vConsoleEnabled" @change="toggleVConsole" />
+        </div>
+        <div class="setting-row" v-if="platform === 'android'">
+          <span class="setting-label">{{ $t('settings.developer.ignoreSslErrors') }}</span>
+          <var-switch variant :size="switchSize" v-model="ignoreSslErrors" @change="toggleIgnoreSslErrors" />
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">{{ $t('settings.developer.testPeers') }}</span>
+          <var-switch variant :size="switchSize" v-model="testPeerSourceEnabled" :loading="changingPeerSource" @change="togglePeerSource" />
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">{{ $t('settings.developer.githubMirror') }}</span>
+          <var-select v-model="githubMirror" variant="outlined" size="small" class="setting-select" placeholder="点击查看延迟">
+            <var-option v-for="item in githubMirrors" :key="item.url" :value="item.url" :label="item.label" class="version-option" disabled>
+              <var-cell border style="display: flex;">
+                <template #description>
+                  {{ item.label }}
+                  <var-chip type="warning" size="mini" plain v-if="item.desc">{{ item.desc }}</var-chip>
+                </template>
                 <template #extra>
-                  <div style="display: flex; align-items: center;">
-                    <var-chip :type="item.download_count > 100000 ? 'success' : (item.download_count > 10000 ? 'primary' : 'danger')"  size="mini" style="writing-mode: horizontal-tb; white-space: nowrap;">
-                      <var-icon name="download" size="12" />
-                      {{ item.download_count }}
-                    </var-chip>
-                    <var-badge
-                      size="mini"
-                      :type="item.prerelease ? 'warning' : 'success'" 
-                      position="right-bottom" 
-                      :value="item.prerelease ? $t('settings.prerelease') : $t('settings.stable')">
-                    </var-badge>
-                  </div>
+                  <span v-if="item.delay > 0"> {{ item.delay }}s </span>
                 </template>
               </var-cell>
             </var-option>
-          </template>
-          <template #append-icon>
-            <var-icon 
-              name="refresh" 
-              :class="{ 'is-spinning': isFetchingVersionList }"
-              color="var(--color-primary)"
-              @click.stop="getEtReleaseInfo(true, true)" 
-            />
-          </template>
-        </var-select>
-      </div>
-      <div class="setting-row" v-if="etVersion.selected_version != ''">
-        <div class="setting-actions">
-          <var-chip v-if="hasNewVersion" type="warning" size="mini" plain>{{ $t('common.canUpgrade') }}</var-chip>
-          <var-button type="primary" size="small" @click="installEtCore(true)" auto-loading :loading="etInstallProgress.active">
-            <!-- <var-icon name="download" /> -->
-            {{ $t('common.install') }}
-          </var-button>
-           <var-button type="primary" size="small" @click="handleShowEtChangeLog()">
-            <!-- <var-icon name="information-outline" /> -->
-            {{ $t('common.updateContent') }}
-          </var-button>
+            <template #append-icon>
+              <var-icon
+                name="refresh"
+                :class="{ 'is-spinning': isFetchingGithubMirrors }"
+                @click.stop="getGithubMirrors(true)"
+                color="var(--color-primary)"
+              />
+            </template>
+          </var-select>
         </div>
       </div>
-      <div class="setting-row" v-if="etInstallProgress.active" style="flex-direction: column; align-items: stretch;">
-        <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-          <span style="font-size: 13px; color: var(--color-text-secondary);">{{ etInstallProgress.description }}</span>
-          <span style="font-size: 13px; color: var(--color-primary);">{{ etInstallProgress.current_progress }}%</span>
-        </div>
-        <var-progress 
-          :value="Number(etInstallProgress.current_progress) || 0" 
-          :color="'var(--color-primary)'"
-          line-width="6"
-          ripple
-        />
-      </div>
-    </var-paper>
-
-    <!-- 其他 -->
-    <var-paper class="setting-block" :elevation="0">
-      <div class="block-header">
-        <svg-icon type="mdi" :path="mdiTextBoxOutline" size="24" color="var(--color-primary)"></svg-icon>
-        <span class="block-title">{{ $t('settings.others') }}</span>
-      </div>
-      <var-divider />
-      <div class="setting-row">
-        <span class="setting-label">
-          {{ $t('settings.optionalInitialNodes') }}
-        </span>
-        <var-select
-          v-model="peerSource"
-          multiple
-          variant="outlined"
-          :chip="true"
-          size="small"
-          class="setting-select"
-          @change="savePeerSource"
-        >
-          <var-cell>
-            <template #icon>
-              <svg-icon type="mdi" :path="mdiDraw" color="var(--color-primary)" />
-            </template>
-            <template #description>
-              <var-input :placeholder="$t('settings.initialNodes.placeholder')" size="small" v-model="customPeerSource" blur-color="var(--color-primary)" />
-            </template>
-            <template #extra>
-              <var-button type="primary" size="small" @click="addPeerSource">{{ $t('config.addListener') }}</var-button>
-            </template>
-          </var-cell>
-          <var-option :label="$t('settings.initialNodes.eui')" value="_eui" />
-          <var-option v-for="(e, index) in peerSourceOptions.filter(e => e.value !== '_eui')" :key="'custom-' + index" :label="e.label" :value="e.value" />
-        </var-select>
-      </div>
-      <div class="setting-row">
-        <span class="setting-label">
-          {{ $t('settings.euiLogLevel.label') }}
-        </span>
-        <var-select 
-          class="setting-select" 
-          v-model="logLevel"
-          variant="outlined"
-          size="small"
-          :line="true"
-          :options="logLevelOptions"
-          label-key="label"
-          value-key="value"
-          @change="changeLogLevel"
-        >
-        </var-select>
-      </div>
-      <div class="setting-row" v-if="platform === 'win32' || platform === 'darwin'">
-        <span class="setting-label">
-          {{ $t('settings.systemTray') }}
-        </span>
-        <var-switch variant size="20" v-model="systemTrayEnabled" @change="toggleSystemTray" />
-      </div>
-<!--      <div class="setting-row" v-if="platform === 'android'">-->
-<!--        <span class="setting-label">-->
-<!--          {{ $t('settings.startRecovery') }}-->
-<!--          <var-tooltip :offset-x="65">-->
-<!--            <var-icon name="help-circle-outline" size="16" class="help-icon" color="var(&#45;&#45;color-primary)" />-->
-<!--            <template #content>-->
-<!--              <div class="tooltip-multiline">{{ $t('settings.startRecoveryTip') }}</div>-->
-<!--            </template>-->
-<!--          </var-tooltip>-->
-<!--        </span>-->
-<!--        <var-switch variant size="20" v-model="enabledStartRecovery" @change="toggleEnabledStartRecovery" />-->
-<!--      </div>-->
-      <div class="setting-row">
-        <span class="setting-label">
-          {{ $t('common.deleteLog') }}
-        </span>
-        <var-button type="primary" size="small" @click="deleteLog" auto-loading >
-          <var-icon name="delete" size="18" />
-          {{ $t('common.delete') }}
-        </var-button>
-      </div>
-      <div class="setting-row">
-        <span class="setting-label">
-          {{ $t('common.deleteCache') }}
-        </span>
-        <var-button type="primary" size="small" @click="deleteCache" auto-loading >
-          <var-icon name="delete" size="18" />
-          {{ $t('common.delete') }}
-        </var-button>
-      </div>
-      <div class="setting-row" v-if="platform !== 'trim' && platform !== 'android' && !isDocker">
-        <span class="setting-label">{{ $t('settings.specifyIpPort') }}</span>
-        <var-button type="primary" size="small" @click="releaseConfig" auto-loading>
-          {{ $t('settings.releaseConfig') }}
-        </var-button>
-      </div>
-      <div class="setting-row">
-        <span class="setting-label">
-          {{ $t('common.installationPath') }}
-        </span>
-        <var-chip type="primary" size="small" style="word-break: break-all; white-space: normal; text-align: left;">{{ installPath }}</var-chip>
-      </div>
-      <div class="setting-row">
-        <span class="setting-label">
-          {{ $t('settings.githubDownload') }}
-        </span>
-        <var-button type="primary" size="small" @click="showGithubUrlPopup = true">
-          <var-icon name="download" size="18" />
-          {{ $t('common.download') }}
-        </var-button>
-      </div>
-    </var-paper>    
-
-    <!-- 开发者选项 -->
-    <var-paper class="setting-block" :elevation="0" v-if="showDevContent">
-      <div class="block-header">
-        <svg-icon type="mdi" :path="mdiDevTo" size="24" color="var(--color-primary)"></svg-icon>
-        <span class="block-title">{{ $t('settings.developer.title') }}</span>
-      </div>      
-      <var-divider />
-      <div class="setting-row" v-if="platform === 'android'">
-        <span class="setting-label">{{ $t('settings.developer.webviewDebug') }}</span>
-        <var-switch variant size="20" v-model="webviewDebugEnabled" @change="toggleWebviewDebug" />
-      </div>
-      <div class="setting-row">
-        <span class="setting-label">{{ $t('settings.developer.mobileDebug') }}</span>
-        <var-switch variant size="20" v-model="vConsoleEnabled" @change="toggleVConsole" />
-      </div>
-      <div class="setting-row" v-if="platform === 'android'">
-        <span class="setting-label">{{ $t('settings.developer.ignoreSslErrors') }}</span>
-        <var-switch variant size="20" v-model="ignoreSslErrors" @change="toggleIgnoreSslErrors" />
-      </div>
-      <div class="setting-row">
-        <span class="setting-label">{{ $t('settings.developer.testPeers') }}</span>
-        <var-switch variant size="20" v-model="testPeerSourceEnabled" :loading="changingPeerSource" @change="togglePeerSource" />
-      </div>
-      <div class="setting-row">
-        <span class="setting-label">{{ $t('settings.developer.githubMirror') }}</span>
-        <var-select v-model="githubMirror" variant="outlined" size="small" class="setting-select" placeholder="点击查看延迟">
-          <var-option v-for="item in githubMirrors" :key="item.url" :value="item.url" :label="item.label" class="version-option" disabled>
-            <var-cell border style="display: flex;">
-              <template #description>
-                {{ item.label }} 
-                <var-chip type="warning" size="mini" plain v-if="item.desc">{{ item.desc }}</var-chip>
-              </template>
-              <template #extra>
-                <span v-if="item.delay > 0"> {{ item.delay }}s </span>
-              </template>
-            </var-cell>
-          </var-option>
-          <template #append-icon>
-            <var-icon 
-              name="refresh" 
-              :class="{ 'is-spinning': isFetchingGithubMirrors }"
-              @click.stop="getGithubMirrors(true)" 
-              color="var(--color-primary)"
-            />
-          </template>
-        </var-select>
-      </div>
+    </var-collapse-item>
+      </var-collapse>
     </var-paper>
 
     <!-- 关于 -->
-    <var-paper class="setting-block" :elevation="0">
-      <div class="block-header" 
-        @mousedown="startPress"
-        @mouseup="cancelPress"
-        @mouseleave="cancelPress"
-        @touchstart.prevent="startPress"
-        @touchend="cancelPress"
-        @touchcancel="cancelPress"
-        @touchmove="cancelPress">
-        <svg-icon type="mdi" :path="mdiInformation" size="24" color="var(--color-primary)"></svg-icon>
-        <span class="block-title">{{ $t('settings.about.title') }}</span>
-      </div>
-      <var-divider />
-      <!-- 版本信息卡片 -->
-      <div class="about-version-card">
-        <div class="version-main">
-          <img src="/icon.png" alt="Logo" style="width: 30px; height: 30px; border-radius: 50%; object-fit: cover;" />
-          <span class="version-name">{{ $t('settings.about.appName') }} {{ forUser ? $t('settings.about.liteVersion') : '' }}</span>
+    <var-paper class="settings-section-panel" :elevation="0">
+      <var-collapse v-model="expandedBlocks" class="settings-collapse-inner">
+        <var-collapse-item name="about">
+      <template #title>
+        <div class="collapse-title"
+          @mousedown="startPress"
+          @mouseup="cancelPress"
+          @mouseleave="cancelPress"
+          @touchstart.prevent="startPress"
+          @touchend="cancelPress"
+          @touchcancel="cancelPress"
+          @touchmove="cancelPress">
+          <svg-icon type="mdi" :path="mdiInformation" width="24" height="24" color="var(--color-primary)" />
+          <span class="block-title">{{ $t('settings.about.title') }}</span>
         </div>
-        <div class="version-actions">
-          <a href='https://github.com/710850609/EasyTier-EUI' target="_blank">
-            <img :alt="$t('settings.about.starsLabel')" :src="starsBadgeUrl" style="border-radius: 8px">
-          </a>
-          <var-chip elevation="0" @click="showRewardCdoe = true" type="primary" size="small" style="cursor: pointer;">{{ $t('settings.about.reward') }}</var-chip>
-          <a href="https://github.com/710850609/EasyTier-EUI/issues/new?template=bug_report.yml" target="_blank" style="text-decoration: none;">
-            <var-chip elevation="0" type="primary" size="small" style="cursor: pointer;">{{ $t('settings.about.feedback') }}</var-chip>
-          </a>
+      </template>
+      <div class="collapse-content">
+        <!-- 版本信息卡片 -->
+        <div class="about-version-card">
+          <div class="version-main">
+            <img src="/icon.png" alt="Logo" style="width: 30px; height: 30px; border-radius: 50%; object-fit: cover;" />
+            <span class="version-name">{{ $t('settings.about.appName') }} {{ forUser ? $t('settings.about.liteVersion') : '' }}</span>
+          </div>
+          <div class="version-actions">
+            <a href='https://github.com/710850609/EasyTier-EUI' target="_blank">
+              <img :alt="$t('settings.about.starsLabel')" :src="starsBadgeUrl" style="border-radius: 8px">
+            </a>
+            <var-chip elevation="0" @click="showRewardCdoe = true" type="primary" size="small" style="cursor: pointer;">{{ $t('settings.about.reward') }}</var-chip>
+            <a href="https://github.com/710850609/EasyTier-EUI/issues/new?template=bug_report.yml" target="_blank" style="text-decoration: none;">
+              <var-chip elevation="0" type="primary" size="small" style="cursor: pointer;">{{ $t('settings.about.feedback') }}</var-chip>
+            </a>
+          </div>
+        </div>
+        <!-- 简介 -->
+        <div class="about-section">
+          <div class="about-content">
+            <p>{{ $t('settings.about.description1') }}</p>
+            <p>{{ $t('settings.about.description2') }}</p>
+<!--            <p>{{ $t('settings.about.description3') }}</p>-->
+            <p>{{ $t('settings.about.description4') }}</p>
+            <img :alt="$t('settings.about.downloadCountAlt')" :src="downloadBadgeUrl" style="border-radius: 8px"/>
+          </div>
         </div>
       </div>
-      
-      <!-- 简介 -->
-      <div class="about-section">
-        <div class="about-content">
-          <p>{{ $t('settings.about.description1') }}</p>
-          <p>{{ $t('settings.about.description2') }}</p>
-          <p>{{ $t('settings.about.description3') }}</p>
-          <p>{{ $t('settings.about.description4') }}</p>
-          <img :alt="$t('settings.about.downloadCountAlt')" :src="downloadBadgeUrl" style="border-radius: 8px"/>
-        </div>
-      </div>
+    </var-collapse-item>
+      </var-collapse>
     </var-paper>
 
     <var-button block type="danger" v-if="platform === 'linux' && !isDocker" @click="shutdown">
@@ -406,8 +484,6 @@
         <var-icon name="power" size="20" /> {{ $t('common.shutdown') }} {{ $t('settings.about.appName') }}
       </template>
     </var-button>
-  <div>      
-  </div>
 
   <!-- GitHub辅助下载 -->
   <var-dialog v-model:show="showGithubUrlPopup" :title="$t('settings.githubDownload')" :confirm-button-text="$t('settings.githubDownloadReadClipboard')" safe-area="false" @confirm="confirmGithubDownload" @cancel="showGithubUrlPopup = false">
@@ -437,7 +513,7 @@
       </template>
     </var-result>
   </var-popup>
-  
+
   <!-- ET 版本更新说明 -->
   <var-popup :default-style="false" v-model:show="showEtChangeLog" :safe-area="true" :safe-area-top="true">
     <var-result type="info">
@@ -449,6 +525,73 @@
       </template>
     </var-result>
   </var-popup>
+
+  <!-- 访问密码设置 -->
+  <var-dialog v-model:show="showAccessPasswordPopup" @before-close="beforeCloseAccessPassword" width="340px"
+    :close-on-click-overlay="false"
+    :confirm-button-text="$t('common.save')" :cancel-button-text="$t('common.cancel')">
+    <template #title>
+      <span>{{ accessPasswordEnabled ? $t('auth.changePassword') : $t('auth.setPassword') }}</span>
+    </template>
+    <div class="access-password-form">
+      <p class="auth-tip">{{ $t('auth.accessPasswordTip') }}</p>
+      <var-input
+        v-if="accessPasswordEnabled"
+        v-model="accessPasswordOld"
+        :type="showAccessPasswordOld ? 'text' : 'password'"
+        variant="outlined"
+        :placeholder="$t('auth.oldPasswordPlaceholder')"
+      >
+        <template #append-icon>
+          <svg-icon
+            type="mdi"
+            :path="showAccessPasswordOld ? mdiEyeOff : mdiEye"
+            width="18"
+            height="18"
+            @click="showAccessPasswordOld = !showAccessPasswordOld"
+            class="eye-icon"
+            size="8"
+          />
+        </template>
+      </var-input>
+      <var-input
+        v-model="accessPasswordValue"
+        :type="showAccessPasswordValue ? 'text' : 'password'"
+        variant="outlined"
+        :placeholder="$t('auth.newPasswordPlaceholder')"
+      >
+        <template #append-icon>
+          <svg-icon
+            type="mdi"
+            :path="showAccessPasswordValue ? mdiEyeOff : mdiEye"
+            width="18"
+            height="18"
+            @click="showAccessPasswordValue = !showAccessPasswordValue"
+            class="eye-icon"
+            size="8"
+          />
+        </template>
+      </var-input>
+      <var-input
+        v-model="accessPasswordConfirm"
+        :type="showAccessPasswordConfirm ? 'text' : 'password'"
+        variant="outlined"
+        :placeholder="$t('auth.confirmPasswordPlaceholder')"
+      >
+        <template #append-icon>
+          <svg-icon
+            type="mdi"
+            :path="showAccessPasswordConfirm ? mdiEyeOff : mdiEye"
+            width="18"
+            height="18"
+            @click="showAccessPasswordConfirm = !showAccessPasswordConfirm"
+            class="eye-icon"
+            size="8"
+          />
+        </template>
+      </var-input>
+    </div>
+  </var-dialog>
   </div>
 </template>
 
@@ -463,9 +606,11 @@ import { openDownloadUrl } from '../utils/download.js'
 import { setLanguage, getLanguage } from '../locales/index.js'
 import { useI18n } from 'vue-i18n'
 import SvgIcon from '@jamescoyle/vue-icon'
-import { mdiBrightness6, mdiAccessPointNetwork, mdiDevTo, mdiShieldLock, mdiMapOutline, mdiInformation, mdiTextBoxOutline, mdiDraw } from '@mdi/js'
+import { mdiBrightness6, mdiDevTo, mdiMapOutline, mdiInformation, mdiWrench, mdiDraw, mdiEye, mdiEyeOff, mdiSecurity, mdiShieldHome } from '@mdi/js'
 
 const dev_toggle_timer = ref(null);
+// 手风琴折叠面板的展开状态（多开模式，非 accordion）
+const expandedBlocks = ref(['kernel', 'version'])
 const { t } = useI18n()
 const currentLanguage = ref(getLanguage())
 const peerSourceOptions = ref([])
@@ -476,7 +621,19 @@ const showDevContent = ref(false)
 const vConsoleEnabled = ref(false)
 const webviewDebugEnabled = ref(false)
 const ignoreSslErrors = ref(false)
+const httpsAvailable = ref(false)
+const httpsEnabled = ref(false)
+const changingHttps = ref(false)
+const restartingWeb = ref(false)
 const systemTrayEnabled = ref(true)
+const accessPasswordEnabled = ref(false)
+const showAccessPasswordPopup = ref(false)
+const showAccessPasswordOld = ref(false)
+const showAccessPasswordValue = ref(false)
+const showAccessPasswordConfirm = ref(false)
+const accessPasswordOld = ref('')
+const accessPasswordValue = ref('')
+const accessPasswordConfirm = ref('')
 const changingPeerSource = ref(false)
 const testPeerSourceEnabled = ref(false)
 const vConsoleInstance = ref(null)
@@ -493,6 +650,9 @@ const forUser = ref(false)
 const showRewardCdoe = ref(false)
 const showGithubUrlPopup = ref(false)
 const platform = ref('')
+const isMobile = ref(window.innerWidth <= 768)
+const switchSize = computed(() => (isMobile.value ? 20 : 16))
+let resizeHandler = null
 const isDocker = ref(false)
 const logLevel = ref('warn')
 const etLogLevel = ref('error')
@@ -627,6 +787,109 @@ const toggleSystemTray = async (val) => {
   } catch (e) {
     systemTrayEnabled.value = !val
     console.error('toggleSystemTray failed:', e)
+  }
+}
+
+const toggleHttpsEnabled = async (val) => {
+  changingHttps.value = true
+  try {
+    await api.settings.setHttpsEnabled({ enabled: val })
+    httpsEnabled.value = val
+    toast.success(t(val ? 'settings.toast.httpsEnabled' : 'settings.toast.httpsDisabled'))
+  } catch (e) {
+    httpsEnabled.value = !val
+    console.error('toggleHttpsEnabled failed:', e)
+  } finally {
+    changingHttps.value = false
+  }
+}
+
+const restartWebService = async () => {
+  if (restartingWeb.value) return
+  restartingWeb.value = true
+  try {
+    await api.settings.restartWeb()
+    toast.loading(t('settings.toast.restartWebService'))
+    setTimeout(() => waitForServerAndReload(), 2000)
+  } catch (e) {
+    restartingWeb.value = false
+    console.error('restartWebService failed:', e)
+  }
+}
+
+const waitForServerAndReload = (attempt = 0) => {
+  const targetProtocol = httpsEnabled.value ? 'https:' : 'http:'
+  const targetUrl = `${targetProtocol}//${window.location.host}${window.location.pathname}${window.location.search}${window.location.hash}`
+  const probeProtocol = (window.location.protocol === 'https:' && !httpsEnabled.value) ? 'http:' : window.location.protocol
+  const probeUrl = `${probeProtocol}//${window.location.host}/`
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 2000)
+  fetch(probeUrl, { redirect: 'manual', cache: 'no-store', signal: controller.signal })
+    .then(() => {
+      clearTimeout(timer)
+      window.location.href = targetUrl
+    })
+    .catch(() => {
+      clearTimeout(timer)
+      if (attempt >= 30) {
+        window.location.href = targetUrl
+      } else {
+        setTimeout(() => waitForServerAndReload(attempt + 1), 1000)
+      }
+    })
+}
+
+const openAccessPasswordPopup = () => {
+  accessPasswordOld.value = ''
+  accessPasswordValue.value = ''
+  accessPasswordConfirm.value = ''
+  showAccessPasswordOld.value = false
+  showAccessPasswordValue.value = false
+  showAccessPasswordConfirm.value = false
+  showAccessPasswordPopup.value = true
+}
+
+const saveAccessPassword = async () => {
+  const oldPwd = accessPasswordOld.value || ''
+  const pwd = accessPasswordValue.value || ''
+  const confirm = accessPasswordConfirm.value || ''
+  if (pwd && pwd !== confirm) {
+    toast.warning(t('auth.passwordMismatch'))
+    return false
+  }
+  if (pwd && pwd.length < 4) {
+    toast.warning(t('auth.passwordTooShort'))
+    return false
+  }
+  // 已启用密码时，修改/清除均需校验旧密码
+  if (accessPasswordEnabled.value && !oldPwd) {
+    toast.warning(t('auth.oldPasswordRequired'))
+    return false
+  }
+  const loadingToast = toast.loading(t('common.loading'))
+  try {
+    const resp = await api.auth.setPassword(pwd, oldPwd)
+    const data = resp && resp.data ? resp.data : null
+    accessPasswordEnabled.value = !!(data && data.enabled)
+    // 令牌由后端通过 HttpOnly Cookie 自动更新（设置→新令牌，清除→清空）
+    toast.success(t(pwd ? 'auth.passwordSet' : 'auth.passwordCleared'))
+    return true
+  } catch (e) {
+    toast.error((e && e.message) || t(pwd ? 'auth.passwordSet' : 'auth.passwordCleared'))
+    return false
+  } finally {
+    loadingToast.clear()
+  }
+}
+
+const beforeCloseAccessPassword = async (action, done) => {
+  if (action !== 'confirm') {
+    return done()
+  }
+  const ok = await saveAccessPassword()
+  if (ok) {
+    done()
   }
 }
 
@@ -807,7 +1070,10 @@ const getEuiInfo = async () => {
     // enabledStartRecovery.value = data.enabled_start_recovery || false
     webviewDebugEnabled.value = data.webview_debug || false
     ignoreSslErrors.value = data.ignore_ssl_errors || false
+    httpsAvailable.value = data.https_available !== undefined ? data.https_available : false
+    httpsEnabled.value = data.https_enabled !== undefined ? data.https_enabled : false
     systemTrayEnabled.value = data.system_tray_enabled !== undefined ? data.system_tray_enabled : true
+    accessPasswordEnabled.value = data.access_password_enabled !== undefined ? data.access_password_enabled : false
     if (euiReleaseInfo.value) {
       euiReleaseInfo.value = data.release_info
     }
@@ -1071,6 +1337,11 @@ const formatDate = (date, sep = '-') => {
 }
 
 onMounted(() => {
+  resizeHandler = () => {
+    isMobile.value = window.innerWidth <= 768
+  }
+  window.addEventListener('resize', resizeHandler)
+
   // VConsole 开发者工具：恢复上次开关状态
   const vconsoleEnabled = localStorage.getItem(VCONSOLE_ENABLED_KEY) === 'true'
   vConsoleEnabled.value = vconsoleEnabled
@@ -1089,6 +1360,13 @@ onMounted(() => {
     getEuiReleaseInfo(true, false),
   ])
 })
+
+onUnmounted(() => {
+  if (resizeHandler) {
+    window.removeEventListener('resize', resizeHandler)
+    resizeHandler = null
+  }
+})
 </script>
 
 <style scoped>
@@ -1100,24 +1378,45 @@ onMounted(() => {
   margin: 0 auto;
 }
 
-.setting-block {
-  padding: 20px;
+.settings-section-panel {
+  margin-top: 12px;
   border-radius: 20px;
-  margin-bottom: 16px;
-  background: var(--color-surface-container) !important;
+  overflow: hidden;
+  background: var(--color-surface-container-low) !important;
 }
 
-.block-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
+.settings-collapse-inner {
+  width: 100%;
+}
+
+:deep(.settings-collapse-inner .var-collapse-item) {
+  border-radius: 12px;
+  overflow: hidden;
+  background: transparent !important;
+}
+
+:deep(.settings-collapse-inner .var-collapse-item__header) {
+  padding: 12px 16px;
+}
+
+:deep(.settings-collapse-inner .var-divider) {
+  margin: 8px 0;
+}
+
+:deep(.settings-collapse-inner .var-collapse-item__content) {
+  padding: 0 16px 8px;
 }
 
 .block-title {
   font-size: 18px;
   font-weight: 600;
   color: var(--color-text);
+}
+
+.collapse-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .mirror-link, .source-link {
@@ -1192,6 +1491,7 @@ onMounted(() => {
   cursor: pointer;
   transition: all 0.2s ease;
   text-align: center;
+  color: var(--color-text);
 }
 
 .theme-option:hover {
@@ -1264,6 +1564,60 @@ onMounted(() => {
   justify-content: flex-end;
   gap: 12px;
   margin-left: auto;
+}
+
+/* 访问鉴权样式 */
+.auth-label-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.auth-label-group .setting-label {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.auth-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.auth-tip {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-text-secondary);
+  white-space: normal;
+  line-height: 1.6;
+}
+
+.help-icon {
+  color: var(--color-primary);
+  cursor: pointer;
+  margin-left: 1px;
+  transition: color 0.2s;
+}
+
+.help-icon:hover {
+  color: var(--color-info);
+}
+
+.access-password-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 8px 0;
+}
+
+.access-password-form .auth-tip {
+  margin: 0;
+}
+
+.eye-icon {
+  cursor: pointer;
+  opacity: 0.54;
 }
 
 /* 关于部分样式 */

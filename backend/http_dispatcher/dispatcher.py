@@ -15,6 +15,7 @@ from urllib.parse import unquote
 
 from locales import get_message, parse_accept_language, set_lang
 from utils import run_configs
+from http_dispatcher import auth
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +29,7 @@ class HttpException(Exception):
 class HttpRequest:
 
     def __init__(self, method, request_uri, resource_uri, headers=None, query_string=None, request_body=None,
-                 module_name=None, function_name=None, function_params=None, accept_language=None):
+                 module_name=None, function_name=None, function_params=None, accept_language=None, client_ip=None):
         self.method = method
         self.request_uri = request_uri
         self.resource_uri = resource_uri
@@ -40,6 +41,7 @@ class HttpRequest:
         self.function_params = self.__build_fun_params()
         self.accept_language = accept_language
         self.lang = parse_accept_language(accept_language) if accept_language else 'zh_CN'
+        self.client_ip = client_ip
         pass
 
     def __build_fun_params(self):
@@ -102,11 +104,11 @@ class HttpResponse(Exception):
         if self.headers is None:
             self.headers = {}
         
-        # 添加 CORS 头
-        self.headers['Access-Control-Allow-Origin'] = '*'
+        # 不再全局放开跨域访问，前端与后端同源部署，无需 Access-Control-Allow-Origin
         self.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS'
         self.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, X-Requested-With'
         self.headers['Access-Control-Max-Age'] = '86400'
+        self.headers['Access-Control-Expose-Headers'] = 'X-Auth-Required'
         
         if self.file:
             mime_type = self.mime_type
@@ -167,15 +169,16 @@ class HttpResponse(Exception):
         return json.dumps(self.json, ensure_ascii=False)
 
 
-def get_request(base_uri="", body_data=None, cgi_module=True, accept_language=None) -> HttpRequest:
-    # 从环境变量获取http请求参数
-    method = os.environ.get('REQUEST_METHOD', '')
-    request_uri = os.environ.get('REQUEST_URI', '')
-    query_string = os.environ.get('QUERY_STRING', '')
-    
+def get_request(base_uri="", body_data=None, cgi_module=True, accept_language=None, request_env=None) -> HttpRequest:
+    # 线程模式从显式传入的 request_env 取值，CGI 模式回退到进程环境变量
+    env = request_env if request_env is not None else os.environ
+    method = env.get('REQUEST_METHOD', '')
+    request_uri = env.get('REQUEST_URI', '')
+    query_string = env.get('QUERY_STRING', '')
+
     # 解析 Accept-Language
     if not accept_language:
-        accept_language = os.environ.get('HTTP_ACCEPT_LANGUAGE', '')
+        accept_language = env.get('HTTP_ACCEPT_LANGUAGE', '')
 
     if not request_uri.startswith(base_uri):
         set_lang(parse_accept_language(accept_language) if accept_language else 'zh_CN')
@@ -186,8 +189,8 @@ def get_request(base_uri="", body_data=None, cgi_module=True, accept_language=No
         uri = request_uri.replace(base_uri, '')
     uri_path = uri.split("?", 1)[0].split('/')[1:]
 
-    content_type = os.environ.get('CONTENT_TYPE', '')
-    content_length_str = os.environ.get('CONTENT_LENGTH', '0')
+    content_type = env.get('CONTENT_TYPE', '')
+    content_length_str = env.get('CONTENT_LENGTH', '0')
     content_length = int(content_length_str) if content_length_str else 0
 
     request_body = None
@@ -223,29 +226,51 @@ def get_request(base_uri="", body_data=None, cgi_module=True, accept_language=No
     return HttpRequest(method=method, request_uri=request_uri, resource_uri = '/'.join(uri_path),
                        headers=None, query_string=query_string, request_body=request_body,
                        module_name=module_name, function_name=function_name, function_params=request_data,
-                       accept_language=accept_language)
+                       accept_language=accept_language, client_ip=auth.get_client_ip(env))
 
-def http_handle(base_uri="/", body_data=None, cgi_module=True, accept_language=None) -> HttpResponse:
+def _enforce_access(request: HttpRequest, request_env=None):
+    """鉴权闸门：仅在启用访问密码且非本机访问时校验令牌，返回续期后的新令牌"""
+    if not auth.is_enabled():
+        return None
+    # 登录接口本身无需令牌
+    if request.module_name == 'actions.auth' and request.function_name == 'login':
+        return None
+    if auth.is_local_client(request_env):
+        # 本机回环豁免：仍需拦截浏览器跨站请求（CSRF），防止恶意网页向 localhost 发起状态变更
+        if auth.is_cross_site_request(request.method, request_env):
+            raise HttpException(status_code=403, message=get_message('error.access_csrf_blocked'))
+        return None
+    token = auth.extract_token(request_env)
+    valid, renewed_token = auth.verify_and_renew(token)
+    if valid:
+        return renewed_token
+    raise HttpException(
+        status_code=401,
+        message=get_message('error.access_token_required'),
+        headers={
+            'X-Auth-Required': '1',
+            'Set-Cookie': auth.clear_token_cookie_header(),
+        },
+    )
+
+
+def http_handle(base_uri="/", body_data=None, cgi_module=True, accept_language=None, request_env=None) -> HttpResponse:
     response = HttpResponse()
     module_name = None
     function_name = None
+    renewed_token = None
     try:
         # 首先处理 OPTIONS 请求（CORS 预检）
-        method = os.environ.get('REQUEST_METHOD', '') if cgi_module else None
-        if not method and hasattr(os.environ, 'get'):
-            method = os.environ.get('REQUEST_METHOD', '')
-        # 直接检查环境变量
-        if cgi_module:
-            method = os.environ.get('REQUEST_METHOD', '')
-            if method == 'OPTIONS':
-                logger.info("处理 OPTIONS 预检请求")
-                response = HttpResponse(data="ok", status_code=200)
-                response.fill_headers()
-                if cgi_module:
-                    response.output_cgi()
-                return response
+        env = request_env if request_env is not None else os.environ
+        method = env.get('REQUEST_METHOD', '')
+        if cgi_module and method == 'OPTIONS':
+            logger.info("处理 OPTIONS 预检请求")
+            response = HttpResponse(data="ok", status_code=200)
+            response.fill_headers()
+            response.output_cgi()
+            return response
         
-        request = get_request(base_uri, body_data, cgi_module, accept_language)
+        request = get_request(base_uri, body_data, cgi_module, accept_language, request_env)
         set_lang(request.lang)
         req_msg = f"{request.method} {request.request_uri}"
         req_msg += '' if not request.request_body else '\n' + request.request_body
@@ -274,6 +299,8 @@ def http_handle(base_uri="/", body_data=None, cgi_module=True, accept_language=N
             elif resource_ext == 'html':
                 response.headers['Cache-Control'] = 'no-cache'
         else:
+            # 鉴权闸门：启用访问密码且非本机访问时校验令牌，返回续期后的新令牌
+            renewed_token = _enforce_access(request, request_env)
             function_params = request.function_params
             # logger.debug(f"request: {request.__dict__}")
             module = importlib.import_module(module_name)
@@ -282,7 +309,10 @@ def http_handle(base_uri="/", body_data=None, cgi_module=True, accept_language=N
             if not isinstance(response, HttpResponse):
                 response = HttpResponse(data=response)
     except HttpException as e:
-        logger.exception(f"HTTP 异常: {e.status_code} - {e.message}")
+        if e.status_code in (301, 302):
+            logger.warning(f"【{e.status_code}】 - {e.message}")
+        else:
+            logger.exception(f"HTTP 异常: {e.status_code} - {e.message}")
         response = HttpResponse(code=1, status_code=e.status_code, data=e.message, headers=e.headers)
     except ImportError as e:
         logger.exception(f"模块导入失败: {str(e)}", exc_info=True)
@@ -300,6 +330,10 @@ def http_handle(base_uri="/", body_data=None, cgi_module=True, accept_language=N
         safe_error_msg = str(e) or "服务器内部错误，请稍后重试"
         response = HttpResponse(code=1, status_code=500, data=safe_error_msg)
     finally:
+        # 令牌滑动续期通过 HttpOnly Cookie 下发；若 action 已显式设置
+        # Set-Cookie（如登录、改密码），则以 action 为准，避免覆盖。
+        if renewed_token and 'Set-Cookie' not in response.headers:
+            response.headers['Set-Cookie'] = auth.token_cookie_header(renewed_token)
         response.fill_headers()
         resp_msg = ''
         # resp_msg = f"Status Code: {response.status_code}"

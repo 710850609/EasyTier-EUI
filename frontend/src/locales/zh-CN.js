@@ -30,6 +30,35 @@ export default {
     updateContent: '更新内容',
     download: '下载'
   },
+  auth: {
+    loginTitle: '访问验证',
+    loginDesc: '请输入访问密码以继续访问',
+    password: '访问密码',
+    passwordPlaceholder: '请输入访问密码',
+    newPasswordPlaceholder: '请输入新访问密码',
+    confirmPassword: '确认密码',
+    confirmPasswordPlaceholder: '请再次输入新访问密码',
+    login: '登录',
+    loginFailed: '登录失败，请检查密码',
+    passwordRequired: '请输入访问密码',
+    passwordMismatch: '两次输入的密码不一致',
+    oldPasswordPlaceholder: '请输入旧访问密码',
+    oldPasswordRequired: '请输入旧访问密码',
+    passwordTooShort: '访问密码至少 4 位',
+    accessPassword: '访问密码',
+    accessPasswordTip: '设置访问密码后，非本机访问需验证身份。留空并保存即可关闭该功能。',
+    secureAccess: '安全访问',
+    httpsEnabled: 'HTTPS 安全访问',
+    httpsTip: '开启后通过自签证书加密传输，浏览器会提示证书不受信任，属正常现象。',
+    setPassword: '设置',
+    changePassword: '修改',
+    enabled: '已启用',
+    disabled: '未启用',
+    passwordSet: '访问密码已设置\n请使用HTTPS协议访问，更安全',
+    passwordCleared: '访问密码已清除',
+    restartWebService: '重启 Web 服务',
+    restart: '重启'
+  },
   menu: {
     nodes: {
       label: '节点',
@@ -66,7 +95,7 @@ export default {
   },
   settings: {
     appearance: {
-      title: '外观设置',
+      title: '外观',
       glassEffect: '毛玻璃效果（关闭可提升性能）',
     },
     theme: {
@@ -112,7 +141,9 @@ export default {
     version: '版本',
     stable: '稳定',
     prerelease: '预发',
-    others: '其他',
+    maintenance: {
+      title: '维护',
+    },
     systemTray: '系统托盘入口',
     githubDownload: '辅助GitHub下载',
     githubDownloadTitle: 'GitHub加速下载',
@@ -191,7 +222,10 @@ export default {
       updateCompleted: '更新完成，即将刷新页面',
       restartToApply: '重启应用后生效',
       systemTrayEnabled: '已开启系统托盘，重启后生效',
-      systemTrayDisabled: '已关闭系统托盘，重启后生效'
+      systemTrayDisabled: '已关闭系统托盘，重启后生效',
+      httpsEnabled: 'HTTPS 已开启，重启服务后生效。\n遇到提示不是专用连接时，请点击继续访问 或是 证书加入系统信任证书中',
+      httpsDisabled: 'HTTPS 已关闭，重启服务后生效',
+      restartWebService: '服务重启中，请稍后'
     }
   },
   logs: {

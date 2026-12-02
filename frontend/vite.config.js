@@ -93,13 +93,16 @@ export default defineConfig(({ mode }) => {
       },
       proxy: {
         '/cgi': {
-          // target: 'http://10.1.1.1:5666/',
-          target: 'http://localhost:5666',
+          target: 'https://10.10.76.215:5666/',
+          // target: 'http://localhost:5666',
           changeOrigin: true,
           secure: false,
           configure: (proxy, options) => {
             proxy.on('proxyReq', (proxyReq, req, res) => {
-              proxyReq.setHeader('authorization', `trim ${fnosToken}`)
+              // 仅在请求未携带鉴权头时注入飞牛令牌，避免覆盖前端的访问令牌
+              if (!proxyReq.getHeader('authorization')) {
+                proxyReq.setHeader('authorization', `trim ${fnosToken}`)
+              }
               console.log('Proxying to:', options.target + req.url)
             })
             proxy.on('error', (err, req, res) => {

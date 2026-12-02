@@ -30,6 +30,35 @@ export default {
     updateContent: 'Nouveautés',
     download: 'Télécharger'
   },
+  auth: {
+    loginTitle: 'Vérification d\'accès',
+    loginDesc: 'Veuillez saisir le mot de passe d\'accès pour continuer',
+    password: 'Mot de passe d\'accès',
+    passwordPlaceholder: 'Veuillez saisir le mot de passe d\'accès',
+    newPasswordPlaceholder: 'Veuillez saisir le nouveau mot de passe d\'accès',
+    confirmPassword: 'Confirmer le mot de passe',
+    confirmPasswordPlaceholder: 'Veuillez saisir à nouveau le nouveau mot de passe d\'accès',
+    login: 'Connexion',
+    loginFailed: 'Échec de la connexion, veuillez vérifier le mot de passe',
+    passwordRequired: 'Veuillez saisir le mot de passe d\'accès',
+    passwordMismatch: 'Les deux mots de passe ne correspondent pas',
+    oldPasswordPlaceholder: 'Veuillez saisir l\'ancien mot de passe d\'accès',
+    oldPasswordRequired: 'Veuillez saisir l\'ancien mot de passe d\'accès',
+    passwordTooShort: 'Le mot de passe d\'accès doit comporter au moins 4 caractères',
+    accessPassword: 'Mot de passe d\'accès',
+    accessPasswordTip: 'Une fois le mot de passe défini, l\'accès non local nécessite une vérification. Laissez vide et enregistrez pour désactiver cette fonction.',
+    secureAccess: 'Accès sécurisé',
+    httpsEnabled: 'Accès sécurisé HTTPS',
+    httpsTip: 'Chiffre le trafic avec un certificat auto-signé. Les navigateurs afficheront un avertissement de certificat non approuvé, ce qui est normal.',
+    setPassword: 'Définir',
+    changePassword: 'Modifier',
+    enabled: 'Activé',
+    disabled: 'Désactivé',
+    passwordSet: 'Mot de passe d\'accès défini\nVeuillez accéder via HTTPS pour plus de sécurité',
+    passwordCleared: 'Mot de passe d\'accès effacé',
+    restartWebService: 'Redémarrer le service Web',
+    restart: 'Redémarrer'
+  },
   menu: {
     nodes: { label: 'Nœuds', title: 'Gestion des nœuds' },
     config: { label: 'Config', title: 'Configuration' },
@@ -60,7 +89,9 @@ export default {
     version: 'Version',
     stable: 'Rel',
     prerelease: 'Pre',
-    others: 'Autres',
+    maintenance: {
+      title: 'Maintenance',
+    },
     systemTray: 'Entrée barre système',
     githubDownload: 'Aide au téléchargement GitHub',
     githubDownloadTitle: 'Téléchargement accéléré GitHub',
@@ -127,7 +158,10 @@ export default {
       updateCompleted: 'Mise à jour terminée, actualisation...',
       restartToApply: 'Redémarrez l\'application pour appliquer',
       systemTrayEnabled: 'Barre système activée, redémarrez pour appliquer',
-      systemTrayDisabled: 'Barre système désactivée, redémarrez pour appliquer'
+      systemTrayDisabled: 'Barre système désactivée, redémarrez pour appliquer',
+      httpsEnabled: 'HTTPS activé, redémarrez le service pour appliquer.\nSi un avertissement de connexion non privée s\'affiche, cliquez sur Continuer ou ajoutez le certificat au magasin de confiance du système.',
+      httpsDisabled: 'HTTPS désactivé, redémarrez le service pour appliquer',
+      restartWebService: 'Redémarrage du service, veuillez patienter'
     }
   },
   logs: { title: 'Affichage des logs', continue: 'Continuer', pause: 'Pause', clear: 'Effacer', all: 'Tous', info: 'Info', warning: 'Avertissement', error: 'Erreur', total: '{count} logs au total' },

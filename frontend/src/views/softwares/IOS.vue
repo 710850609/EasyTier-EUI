@@ -56,7 +56,7 @@ const copyAndOpenLink = () => {
   border-radius: 16px;
   margin-bottom: 20px;
   text-align: center;
-  background: var(--color-surface-container) !important;
+  background: var(--color-surface-container-low) !important;
 }
 
 .platform-header {
@@ -96,7 +96,7 @@ const copyAndOpenLink = () => {
 .download-item {
   padding: 20px;
   border-radius: 12px;
-  background: var(--color-surface-container-high) !important;
+  background: var(--color-surface-container) !important;
   display: flex;
   flex-direction: column;
 }

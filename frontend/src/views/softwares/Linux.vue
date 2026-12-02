@@ -341,7 +341,7 @@ const handleConfigConfirm = async () => {
   border-radius: 20px;
   margin-bottom: 20px;
   text-align: center;
-  background: var(--color-surface-container) !important;
+  background: var(--color-surface-container-low) !important;
 }
 
 .platform-header {
@@ -381,7 +381,7 @@ const handleConfigConfirm = async () => {
 .download-item {
   padding: 20px;
   border-radius: 20px;
-  background: var(--color-surface-container-high) !important;
+  background: var(--color-surface-container) !important;
   display: flex;
   flex-direction: column;
 }
@@ -434,12 +434,12 @@ const handleConfigConfirm = async () => {
   border-spacing: 0;
   border-radius: 20px;
   overflow: hidden;
-  background: var(--color-surface-container-high);
+  background: var(--color-surface-container) !important;
   border: 1px solid var(--color-outline-variant);
 }
 
 .eui-opt-desc-table :deep(th) {
-  background: var(--color-surface-container-high);
+  background: var(--color-surface-container) !important;
   color: var(--color-on-surface);
   font-weight: 600;
   padding: 14px 16px;
@@ -450,7 +450,7 @@ const handleConfigConfirm = async () => {
 .eui-opt-desc-table :deep(td) {
   padding: 14px 16px;
   border-bottom: 1px solid var(--color-outline-variant);
-  background: var(--color-surface-container-high);
+  background: var(--color-surface-container) !important;
   color: var(--color-on-surface);
   text-align: center;
 }

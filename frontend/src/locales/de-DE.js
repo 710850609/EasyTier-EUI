@@ -30,6 +30,35 @@ export default {
     updateContent: 'Änderungen',
     download: 'Download'
   },
+  auth: {
+    loginTitle: 'Zugriffsprüfung',
+    loginDesc: 'Bitte geben Sie das Zugriffspasswort ein, um fortzufahren',
+    password: 'Zugriffspasswort',
+    passwordPlaceholder: 'Bitte Zugriffspasswort eingeben',
+    newPasswordPlaceholder: 'Bitte neues Zugriffspasswort eingeben',
+    confirmPassword: 'Passwort bestätigen',
+    confirmPasswordPlaceholder: 'Bitte neues Zugriffspasswort erneut eingeben',
+    login: 'Anmelden',
+    loginFailed: 'Anmeldung fehlgeschlagen, bitte Passwort prüfen',
+    passwordRequired: 'Bitte Zugriffspasswort eingeben',
+    passwordMismatch: 'Die beiden Passwörter stimmen nicht überein',
+    oldPasswordPlaceholder: 'Bitte altes Zugriffspasswort eingeben',
+    oldPasswordRequired: 'Bitte altes Zugriffspasswort eingeben',
+    passwordTooShort: 'Das Zugriffspasswort muss mindestens 4 Zeichen lang sein',
+    accessPassword: 'Zugriffspasswort',
+    accessPasswordTip: 'Nach dem Festlegen eines Zugriffspassworts ist für nicht-lokalen Zugriff eine Verifizierung erforderlich. Leer lassen und speichern deaktiviert diese Funktion.',
+    secureAccess: 'Sicherer Zugriff',
+    httpsEnabled: 'HTTPS Sicherer Zugriff',
+    httpsTip: 'Verschlüsselt den Datenverkehr mit einem selbstsignierten Zertifikat. Browser zeigen eine Warnung zu nicht vertrauenswürdigen Zertifikaten an, was normal ist.',
+    setPassword: 'Festlegen',
+    changePassword: 'Ändern',
+    enabled: 'Aktiviert',
+    disabled: 'Deaktiviert',
+    passwordSet: 'Zugriffspasswort festgelegt\nBitte über das HTTPS-Protokoll zugreifen, um sicherer zu sein',
+    passwordCleared: 'Zugriffspasswort gelöscht',
+    restartWebService: 'Web-Dienst neu starten',
+    restart: 'Neu starten'
+  },
   menu: {
     nodes: { label: 'Knoten', title: 'Knotenverwaltung' },
     config: { label: 'Konfig', title: 'Konfiguration' },
@@ -60,7 +89,9 @@ export default {
     version: 'Version',
     stable: 'Rel',
     prerelease: 'Pre',
-    others: 'Andere',
+    maintenance: {
+      title: 'Wartung',
+    },
     systemTray: 'System-Tray-Eintrag',
     githubDownload: 'GitHub Beschleunigungs-Download',
     githubDownloadTitle: 'GitHub Beschleunigungs-Download',
@@ -127,7 +158,10 @@ export default {
       updateCompleted: 'Update abgeschlossen, Seite wird aktualisiert...',
       restartToApply: 'App neu starten, um zu übernehmen',
       systemTrayEnabled: 'System-Tray aktiviert, Neustart erforderlich',
-      systemTrayDisabled: 'System-Tray deaktiviert, Neustart erforderlich'
+      systemTrayDisabled: 'System-Tray deaktiviert, Neustart erforderlich',
+      httpsEnabled: 'HTTPS aktiviert, starten Sie den Dienst neu, damit die Änderung wirksam wird.\nWenn eine Warnung zu einer nicht privaten Verbindung erscheint, klicken Sie auf Weiter oder fügen Sie das Zertifikat den vertrauenswürdigen Zertifikaten hinzu.',
+      httpsDisabled: 'HTTPS deaktiviert, Dienst neu starten, um wirksam zu werden',
+      restartWebService: 'Dienst wird neu gestartet, bitte warten'
     }
   },
   logs: { title: 'Log-Anzeige', continue: 'Fortsetzen', pause: 'Pause', clear: 'Löschen', all: 'Alle', info: 'Info', warning: 'Warnung', error: 'Fehler', total: '{count} Logs insgesamt' },

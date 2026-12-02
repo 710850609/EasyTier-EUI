@@ -11,7 +11,7 @@ from typing import Optional
 
 from actions import services
 from http_dispatcher import http_server
-from utils import run_configs, log_util, permissions_util, ip_util, qrcode_util
+from utils import run_configs, log_util, permissions_util, ip_util, qrcode_util, app_settings
 from utils.permissions_util import ServerHandle
 
 logger = logging.getLogger(__name__)
@@ -20,6 +20,13 @@ BASE_URI = "/cgi/ThirdParty/EasyTier-EUI/index.cgi"
 # 崩溃守护 / stderr 重定向的文件句柄，stop_server 时统一释放
 _faulthandler_file = None
 _stderr_file = None
+
+
+def _is_https_enabled() -> bool:
+    """当前运行环境是否启用 HTTPS（飞牛系统不支持）。"""
+    if run_configs.is_fn_system():
+        return False
+    return app_settings.get('https_enabled', False)
 
 
 def start_server(host: str = None, port: int = None) -> dict:
@@ -43,7 +50,7 @@ def start_server(host: str = None, port: int = None) -> dict:
 
     actual_port = handle._server.server_address[1] if handle._server is not None else port
     actual_host = handle._server.server_address[0] if handle._server is not None else host
-    return {"handle": handle, "host": actual_host, "port": actual_port}
+    return {"handle": handle, "host": actual_host, "port": actual_port, "https_enabled": _is_https_enabled()}
 
 
 def init_env() -> None:
@@ -208,11 +215,19 @@ def _start_http(host: str, port: int, exit_on_failure: bool = False) -> Optional
 def _stop_http(handle: ServerHandle, port: int):
     import urllib.request
     try:
-        url = f'http://127.0.0.1:{port}{BASE_URI}/api/settings/shutdown'
+        scheme = 'https' if _is_https_enabled() else 'http'
+        url = f'{scheme}://127.0.0.1:{port}{BASE_URI}/api/settings/shutdown'
         logger.info(f"尝试通过 HTTP 请求关闭提权进程: {url}")
         req = urllib.request.Request(
             url, data=b'{}', headers={'Content-Type': 'application/json'}, method='POST')
-        urllib.request.urlopen(req, timeout=3)
+        if scheme == 'https':
+            import ssl
+            ctx = ssl.create_default_context()
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+            urllib.request.urlopen(req, timeout=3, context=ctx)
+        else:
+            urllib.request.urlopen(req, timeout=3)
         logger.info("已通过 HTTP 请求关闭提权进程")
     except KeyboardInterrupt:
         pass

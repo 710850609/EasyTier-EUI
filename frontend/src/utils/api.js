@@ -4,6 +4,7 @@
  */
 import toast from '../components/toast.js'
 import { getLanguage } from '../locales/index.js'
+import { notifyAuthRequired } from './auth.js'
 
 // 前端语言代码 → Accept-Language header 值映射
 const LANG_TO_ACCEPT_LANGUAGE = {
@@ -114,6 +115,8 @@ async function request(url, options = {}, otherOptions = {}) {
       'Accept-Language': LANG_TO_ACCEPT_LANGUAGE[getLanguage()] || 'zh-CN',
       ...options.headers
     },
+    // 访问令牌由 HttpOnly Cookie 携带，同源请求自动附带，无需手动注入
+    credentials: 'same-origin',
     signal
   }
   
@@ -131,6 +134,15 @@ async function request(url, options = {}, otherOptions = {}) {
     const response = await fetch(fullUrl, { ...defaultOptions, ...options })
     
     clearTimeout(timeoutId)
+    
+    // 鉴权失败：令牌缺失或过期，通知上层弹出登录界面
+    // 令牌续期由后端通过 Set-Cookie 自动更新，前端无需处理
+    if (response.status === 401 && response.headers.get('X-Auth-Required') === '1') {
+      notifyAuthRequired()
+      const authError = new Error('需要访问令牌')
+      authError.skipToast = true
+      throw authError
+    }
     
     const contentType = response.headers.get('content-type')
     if (!response.ok) {
@@ -169,7 +181,7 @@ async function request(url, options = {}, otherOptions = {}) {
     }
     
     console.error('API request failed:', error)
-    if (toastError) {
+    if (toastError && !error.skipToast) {
       toast.error(error.message)
     }
     throw error
@@ -321,12 +333,20 @@ export const api = {
     // setEnabledStartRecovery: (params = {}) => post('/settings/enabled_start_recovery', params),
     setWebviewDebug: (params = {}) => post('/settings/set_webview_debug', params),
     setIgnoreSslErrors: (params = {}) => post('/settings/set_ignore_ssl_errors', params),
+    setHttpsEnabled: (params = {}) => post('/settings/set_https_enabled', params),
     setSystemTrayEnabled: (params = {}) => post('/settings/set_system_tray_enabled', params),
+    restartWeb: () => post('/settings/restart_web'),
   },
   // et app
   etApp: {
     getDownloadUrl: (params = {}) => get('/et_app/get_download_url', params),
     getAppInfo: (params = {}) => get('/et_app/get_app_info', params),
+  },
+  // 访问鉴权
+  auth: {
+    status: () => get('/auth/status', {}, { toastError: false }),
+    login: (password) => post('/auth/login', { password }, {}, { toastError: false }),
+    setPassword: (password, oldPassword) => post('/auth/set_password', { password, old_password: oldPassword }, {}, { toastError: false }),
   },
   // STUN 穿透相关
   stun: {

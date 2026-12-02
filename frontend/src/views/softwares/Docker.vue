@@ -128,7 +128,7 @@ const stableBadgeUrl = computed(() => {
   border-radius: 20px;
   margin-bottom: 20px;
   text-align: center;
-  background: var(--color-surface-container) !important;
+  background: var(--color-surface-container-low) !important;
 }
 
 .platform-header {
@@ -166,7 +166,7 @@ const stableBadgeUrl = computed(() => {
   gap: 16px;
   padding: 20px;
   border-radius: 20px;
-  background: var(--color-surface-container-high) !important;
+  background: var(--color-surface-container) !important;
   text-align: left;
 }
 
@@ -215,7 +215,7 @@ const stableBadgeUrl = computed(() => {
 
 /* compose 代码块 */
 .compose-code-block {
-  background: var(--color-surface-container-high);
+  background: var(--color-surface-container) !important;
   border-radius: 20px;
   border: 1px solid var(--color-outline-variant);
   padding: 16px;
@@ -242,12 +242,12 @@ const stableBadgeUrl = computed(() => {
   border-spacing: 0;
   border-radius: 20px;
   overflow: hidden;
-  background: var(--color-surface-container-high);
+  background: var(--color-surface-container) !important;
   border: 1px solid var(--color-outline-variant);
 }
 
 .eui-opt-desc-table :deep(th) {
-  background: var(--color-surface-container-high);
+  background: var(--color-surface-container) !important;
   color: var(--color-on-surface);
   font-weight: 600;
   padding: 14px 16px;
@@ -258,7 +258,7 @@ const stableBadgeUrl = computed(() => {
 .eui-opt-desc-table :deep(td) {
   padding: 14px 16px;
   border-bottom: 1px solid var(--color-outline-variant);
-  background: var(--color-surface-container-high);
+  background: var(--color-surface-container) !important;
   color: var(--color-on-surface);
   text-align: center;
 }

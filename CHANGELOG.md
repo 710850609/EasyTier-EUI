@@ -4,13 +4,23 @@
 - 修复：win系统支持下载20261109版本 natmap
 - 修复：安卓非aarch64版本、部分安卓系统加载内置内核失败问题
 - 变动：不再提供 armv7 和 x86 架构安卓版本
-
+----
+- 新增：【设置】页面新增「安全访问」：访问密码 + HTTPS 访问
+- 优化：STUN dynv6 的 httpToken 字段改为密码输入框，支持显示/隐藏
+- 优化：前端统一各页面配色
+- 优化：【节点】页面配置名过长显示问题
 ----
 - New: Added config options: auto-acquire public IPv6, share public IPv6 subnet, and public IPv6 subnet prefix
 - Improved: Shared network config now supports identifying mixed self-hosted STUN nodes or community nodes
 - Fixed: Windows now supports downloading natmap version 20261109
 - Fixed: Android non-aarch64 versions and some Android systems failing to load the built-in core
 - Changed: No longer providing armv7 and x86 architecture Android versions
+---- 
+- New: Added "Secure Access" on the [Settings] page: access password + HTTPS access
+- Improved: STUN dynv6 httpToken field now uses a password input with show/hide toggle
+- Improved: Refactored the frontend unified colors across pages
+- Improved: [Node] Page configuration name too long display issues
+----
 
 ##  2.7
 - 优化：安卓首个配置，默认开启启动重连功能

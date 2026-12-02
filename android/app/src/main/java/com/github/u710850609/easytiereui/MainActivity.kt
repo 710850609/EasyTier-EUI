@@ -77,6 +77,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var httpServerPort = 0
+    private var httpsEnabled = false
     private var h5ThemeOverride: Boolean? = null // null = follow system, true = dark, false = light
     private val prefs: SharedPreferences by lazy { getSharedPreferences("easytier_prefs", MODE_PRIVATE) }
     private var splashContentLoaded = false
@@ -328,7 +329,7 @@ class MainActivity : AppCompatActivity() {
                         //     || host.startsWith("192.168.") || host.startsWith("10.")
                         // AppLogger.info(TAG, "onReceivedSslError: url=${error?.url}, host=$host, isLocal=$isLocal, ignoreSslErrors=${appConfig.ignoreSslErrors}, error=${error?.primaryError}")
                         // if (appConfig.ignoreSslErrors || isLocal) {
-                        if (appConfig.ignoreSslErrors) {
+                        if (appConfig.ignoreSslErrors || httpsEnabled) {
                             handler?.proceed()
                         } else {
                             handler?.cancel()
@@ -511,6 +512,10 @@ class MainActivity : AppCompatActivity() {
         httpServerPort = portPyObj.toJava(Int::class.java) as Int
         AppLogger.info(TAG, "HTTP server port: $httpServerPort")
 
+        val httpsPyObj = result.callAttr("get", "https_enabled")
+        httpsEnabled = if (httpsPyObj != null) httpsPyObj.toJava(Boolean::class.java) as Boolean else false
+        AppLogger.info(TAG, "HTTPS enabled: $httpsEnabled")
+
         withContext(Dispatchers.Main) {
             AppLogger.info(TAG, "Loading WebView...")
             loadWebView()
@@ -519,6 +524,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadWebView() {
         try {
+            // 固定使用 http 加载，服务端开启 HTTPS 时会自动 301 重定向到 https
             val url = "http://127.0.0.1:$httpServerPort/cgi/ThirdParty/EasyTier-EUI/index.cgi"
             AppLogger.info(TAG, "Loading WebView from $url")
             webView.loadUrl(url)
@@ -684,6 +690,7 @@ class MainActivity : AppCompatActivity() {
     inner class AndroidBridge {
         @JavascriptInterface
         fun getApiBaseUrl(): String {
+            // 固定使用 http，服务端开启 HTTPS 时会自动 301 重定向到 https
             val url = "http://127.0.0.1:$httpServerPort"
             AppLogger.debug(TAG, "AndroidBridge.getApiBaseUrl: $url")
             return url

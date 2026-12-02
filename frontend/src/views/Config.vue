@@ -92,6 +92,12 @@
               size="small"
               @change="onConfigSwitch"
             >
+              <template #selected>
+                <div class="config-option">
+                  <svg-icon type="mdi" :path="mdiRotateRight" :size="16" :color="currentConfigData.autostart ? 'var(--color-primary)' : 'var(--color-text-disabled)'"></svg-icon>
+                  <span>{{ truncateText(currentConfigData.name) }}</span>
+                </div>
+              </template>
               <var-option
                 v-for="cfg in configList"
                 :key="cfg.profile"
@@ -99,15 +105,15 @@
                 :value="cfg.profile"
               >
                 <div class="config-option">
-                  <svg-icon type="mdi" :path="mdiRotateRight" :size="20" :color="cfg.autostart ? 'var(--color-primary)' : 'var(--color-text-disabled)'"></svg-icon>
-                  <span>{{ cfg.name }}</span>
+                  <svg-icon type="mdi" :path="mdiRotateRight" :size="16" :color="cfg.autostart ? 'var(--color-primary)' : 'var(--color-text-disabled)'"></svg-icon>
+                  <span>{{ truncateText(cfg.name) }}</span>
                 </div>
               </var-option>
             </var-select>
 
             <div class="config-actions-group" v-if="selectedConfig">
               <label class="toggle-item" v-if="showMode === 0">
-                <var-switch variant size="18" :loading="changingAutostart" v-model="currentConfigAutostart" @change="(val) => handleSwitchChange(currentConfigData, 'autostart', val)"></var-switch>
+                <var-switch variant :size="switchSize" :loading="changingAutostart" v-model="currentConfigAutostart" @change="(val) => handleSwitchChange(currentConfigData, 'autostart', val)"></var-switch>
               </label>
               <span class="toggle-label" v-if="showMode === 0 && platform !== 'android'">{{ $t('config.autostart') }}</span>
               <span class="toggle-label" v-if="showMode === 0 && platform === 'android'">{{ $t('config.androidAutostart') }}</span>
@@ -218,8 +224,8 @@
                       <svg-icon
                         type="mdi"
                         :path="showPassword ? mdiEyeOff : mdiEye"
-                        width="24"
-                        height="24"
+                        width="18"
+                        height="18"
                         @click="showPassword = !showPassword"
                         class="eye-icon"
                         size="8"
@@ -1086,6 +1092,40 @@ import QRCode from 'qrcode'
 
 // 显示模式： 0 修改 1 快速新增 2 自定义新增 3 扫码新增 4 读剪切板新增
 const { t } = useI18n()
+
+const isMobile = ref(window.innerWidth <= 768)
+const switchSize = computed(() => (isMobile.value ? 16 : 16))
+let resizeHandler = null
+
+const segmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+  ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+  : null
+
+const truncateText = (str) => {
+  if (!str) return ''
+  const maxWidth = isMobile.value ? 5 : 16
+  let width = 0
+  let result = ''
+  const graphemes = segmenter
+    ? [...segmenter.segment(str)].map(s => s.segment)
+    : Array.from(str)
+  for (const g of graphemes) {
+    const code = g.codePointAt(0)
+    const isWide = (code >= 0x2E80 && code <= 0x9FFF)
+      || (code >= 0xAC00 && code <= 0xD7AF)
+      || (code >= 0xF900 && code <= 0xFAFF)
+      || (code >= 0xFF00 && code <= 0xFF60)
+      || (code >= 0xFFE0 && code <= 0xFFE6)
+      || (code >= 0x1F000 && code <= 0x1FAFF)
+      || (code >= 0x2600 && code <= 0x27BF)
+    const gWidth = isWide ? 2 : 1
+    if (width + gWidth > maxWidth) return `${result}...`
+    result += g
+    width += gWidth
+  }
+  return result
+}
+
 const showMode = ref(0)
 const fastSettingMode = inject('fastSettingMode', ref(false))
 const publicPeerOptions = ref([])
@@ -1668,7 +1708,9 @@ const loadConfigs = async () => {
       configList.value = []
     }
   } catch (error) {
-    toast.error(t('config.loadConfigListFailed', { error: error.message || t('config.unknown') }))
+    if (!error.skipToast) {
+      toast.error(t('config.loadConfigListFailed', { error: error.message || t('config.unknown') }))
+    }
   } finally {
     isLoadingConfigList.value = false
   }
@@ -2166,6 +2208,10 @@ const removePortForward = (index) => {
 }
 
 onMounted(async () => {
+  resizeHandler = () => {
+    isMobile.value = window.innerWidth <= 768
+  }
+  window.addEventListener('resize', resizeHandler)
   // 如果是用户版（非管理员权限），则开启no_tun
   if (window.location.href.includes('/cgi/ThirdParty/EasyTier-EUI.User/index.cgi')) {
     config.value.flags.no_tun = true
@@ -2187,6 +2233,10 @@ onMounted(async () => {
 
 onUnmounted(() => {
   fastSettingMode.value = false
+  if (resizeHandler) {
+    window.removeEventListener('resize', resizeHandler)
+    resizeHandler = null
+  }
 })
 </script>
 
@@ -2526,12 +2576,11 @@ html.dark .sk-breathe {
   display: flex;
   align-items: center;
   gap: 1px;
-  margin-left: 4px;
+  margin-left: 3px;
 }
 
-.config-actions-group .var-button {
-  margin-left: 3px;
-  margin-right: 3px;
+.config-actions-group .var-switch {
+  margin-right: 4px;
 }
 
 .column-btn {
@@ -2551,6 +2600,10 @@ html.dark .sk-breathe {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.config-option span {
+  white-space: nowrap;
 }
 
 .config-option-dot.running {
@@ -3273,7 +3326,7 @@ html.dark .sk-breathe {
 
   .config-switcher {
     min-width: 120px;
-    max-width: 160px;
+    max-width: 120px;
   }
 
   .content-area {

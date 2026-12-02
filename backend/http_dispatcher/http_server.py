@@ -4,7 +4,10 @@ import atexit
 import json
 import logging
 import os
+import socket
+import ssl
 import sys
+import threading
 import urllib.parse
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from socketserver import ThreadingMixIn
@@ -40,9 +43,31 @@ class CGIProxyHandler(BaseHTTPRequestHandler):
         """处理 POST 请求"""
         self.handle_request()
 
+    def _redirect_to_https_if_needed(self) -> bool:
+        """HTTPS 已开启但当前连接为明文 HTTP 时，返回 301 重定向到同地址的 https。"""
+        server = self.server
+        if not getattr(server, 'https_enabled', False):
+            return False
+        # 已通过 TLS 包装的连接无需重定向
+        if isinstance(self.connection, ssl.SSLSocket):
+            return False
+        host = self.headers.get('Host', '')
+        if not host:
+            host = f"127.0.0.1:{server.server_port}"
+        location = f"https://{host}{self.path}"
+        self.send_response(301)
+        self.send_header('Location', location)
+        self.send_header('Connection', 'close')
+        self.end_headers()
+        self.close_connection = True
+        logging.debug(f"明文 HTTP 请求重定向到 HTTPS: {location}")
+        return True
+
     def handle_request(self):
         """处理请求的核心逻辑"""
         try:
+            if self._redirect_to_https_if_needed():
+                return
             # 解析请求路径
             parsed_path = urllib.parse.urlparse(self.path)
             path = parsed_path.path
@@ -70,54 +95,25 @@ class CGIProxyHandler(BaseHTTPRequestHandler):
                 except ValueError:
                     pass
 
-            # 构建环境变量
-            env = os.environ.copy()
-            env.update({
+            # 构建请求上下文：不再写全局 os.environ（多线程下会竞态串号），
+            # 而是作为 request_env 显式传给 dispatcher，由鉴权逻辑逐层取值。
+            env = {
                 'REQUEST_METHOD': self.command,
                 'QUERY_STRING': query_string,
                 'REQUEST_URI': request_uri,
                 'SERVER_PROTOCOL': self.request_version,
                 'SERVER_NAME': self.headers.get('Host', 'localhost').split(':')[0],
                 'SERVER_PORT': str(self.server.server_port),
+                'REMOTE_ADDR': self.client_address[0],
                 'CONTENT_TYPE': self.headers.get('Content-Type', ''),
                 'CONTENT_LENGTH': str(content_length) if content_length else '',
-                'HTTP_HOST': self.headers.get('Host', ''),
-                'HTTP_USER_AGENT': self.headers.get('User-Agent', ''),
-                'HTTP_ACCEPT': self.headers.get('Accept', ''),
-                'HTTP_ACCEPT_ENCODING': self.headers.get('Accept-Encoding', ''),
-                'HTTP_ACCEPT_LANGUAGE': self.headers.get('Accept-Language', ''),
-                'HTTP_COOKIE': self.headers.get('Cookie', ''),
-                'HTTP_REFERER': self.headers.get('Referer', ''),
-                'HTTP_X_FORWARDED_FOR': self.headers.get('X-Forwarded-For', ''),
-                'HTTP_X_REAL_IP': self.headers.get('X-Real-IP', ''),
-            })
-
-            # 只覆盖 dispatcher 需要的 CGI 变量，避免全量 copy/clear/update
-            cgi_env_keys = {
-                'REQUEST_METHOD', 'QUERY_STRING', 'REQUEST_URI', 'SERVER_PROTOCOL',
-                'SERVER_NAME', 'SERVER_PORT', 'CONTENT_TYPE', 'CONTENT_LENGTH',
-                'HTTP_HOST', 'HTTP_USER_AGENT', 'HTTP_ACCEPT', 'HTTP_ACCEPT_ENCODING',
-                'HTTP_ACCEPT_LANGUAGE', 'HTTP_COOKIE', 'HTTP_REFERER',
-                'HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP',
             }
-            backup = {}
-            for key in cgi_env_keys:
-                backup[key] = os.environ.get(key)
-            os.environ.update(env)
+            # 将所有请求头映射为 CGI 的 HTTP_* 变量（Host/Cookie/Origin/X-Real-IP 等）
             for header, value in self.headers.items():
                 header_key = f"HTTP_{header.upper().replace('-', '_')}"
-                if header_key not in env:
-                    env[header_key] = header_key
-                    backup[header_key] = os.environ.get(header_key)
-                    os.environ[header_key] = value
-            try:
-                resp = dispatcher.http_handle(base_uri=self.base_uri, body_data=stdin_data, cgi_module=False)
-            finally:
-                for key, original_value in backup.items():
-                    if original_value is None:
-                        os.environ.pop(key, None)
-                    else:
-                        os.environ[key] = original_value
+                env[header_key] = value
+
+            resp = dispatcher.http_handle(base_uri=self.base_uri, body_data=stdin_data, cgi_module=False, request_env=env)
             self.send_response(resp.status_code)
             if resp.headers is not None:
                 for key, value in resp.headers.items():
@@ -137,12 +133,46 @@ class CGIProxyHandler(BaseHTTPRequestHandler):
 
 
 class ThreadedHTTPServer(ThreadingMixIn, HTTPServer):
-    """支持多线程的 HTTP 服务器"""
+    """支持多线程的 HTTP 服务器，可选同端口 HTTP/HTTPS 协议嗅探"""
     daemon_threads = True
     allow_reuse_address = True
 
+    https_enabled = False
+    tls_context = None
+
     def __init__(self, server_address, RequestHandlerClass):
         super().__init__(server_address, RequestHandlerClass)
+
+    def get_request(self):
+        """accept 后对每条连接做协议嗅探：TLS ClientHello 则包装为 HTTPS，否则按明文 HTTP 处理。"""
+        sock, addr = super().get_request()
+        if not self.https_enabled or self.tls_context is None:
+            return sock, addr
+        try:
+            sock.settimeout(5.0)
+            # MSG_PEEK 只窥探不消费，后续 wrap_socket 仍能完整读到 ClientHello
+            first = sock.recv(1, socket.MSG_PEEK)
+        except Exception:
+            return sock, addr
+        finally:
+            sock.settimeout(None)
+        # TLS ClientHello 首字节为 0x16（handshake 内容类型）
+        if first == b'\x16':
+            try:
+                tls_sock = self.tls_context.wrap_socket(sock, server_side=True)
+                return tls_sock, addr
+            except Exception as e:
+                logging.warning(f"TLS 握手失败，按明文 HTTP 处理: {e}")
+                return sock, addr
+        return sock, addr
+
+
+# 当前运行中的 HTTP 服务器实例及其启动参数，供运行时重启 Web 服务使用
+_current_server: Optional[ThreadedHTTPServer] = None
+_current_host: str = ''
+_current_port: int = 5666
+_current_base_uri: str = ''
+_current_serve_thread: Optional[threading.Thread] = None
 
 
 def _acquire_instance_lock() -> bool:
@@ -204,6 +234,31 @@ def _release_instance_lock():
         except (ValueError, OSError):
             pass
 
+def _configure_tls(server: ThreadedHTTPServer) -> None:
+    """按配置启用 HTTPS（自签证书），飞牛系统或证书不可用时保持纯 HTTP。
+
+    不直接 wrap 监听 socket，而是把 SSLContext 挂到 server 上，
+    由 get_request() 对每条连接做协议嗅探后按需包装。
+    """
+    if run_configs.is_fn_system():
+        logging.info("飞牛系统不启用 HTTPS，回退为纯 HTTP 服务")
+        return
+    from utils import app_settings, https_cert
+    if not app_settings.get('https_enabled', False):
+        logging.info("HTTPS 未启用，回退为纯 HTTP 服务")
+        return
+    try:
+        cert, key = https_cert.ensure_cert()
+    except Exception as e:
+        logging.warning(f"HTTPS 自签证书不可用，回退为纯 HTTP 服务: {e}")
+        return
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(certfile=cert, keyfile=key)
+    server.https_enabled = True
+    server.tls_context = context
+    logging.info("HTTPS 已启用（同端口 HTTP 自动重定向到 HTTPS）")
+
+
 def build(host:str, port:int=5666, base_uri: str = '') -> Optional[ThreadedHTTPServer]:
     """构建 HTTP 服务器，不阻塞。由调用方调用 serve_forever() 进入事件循环"""
     try:
@@ -217,13 +272,20 @@ def build(host:str, port:int=5666, base_uri: str = '') -> Optional[ThreadedHTTPS
             host = '0.0.0.0'
         if host == '0.0.0.0' and sys.platform == 'win32' and run_configs.get_run_mode() == 0:
             # win本地开发模式下，默认绑定到 127.0.0.1，优化启动速度
-            logging.info(f"本地Windows系统开发模式下，默认绑定到 127.0.0.1，优化启动速度")
-            host = '127.0.0.1'
-        logging.info(f"HTTP服务[{port}]启动中 ....")
+            # logging.info(f"本地Windows系统开发模式下，默认绑定到 127.0.0.1，优化启动速度")
+            # host = '127.0.0.1'
+            pass
+        logging.info(f"WEB 服务[{port}]启动中 ....")
         CGIProxyHandler.base_uri = base_uri
         server = ThreadedHTTPServer((host, port), CGIProxyHandler)
+        _configure_tls(server)
         logging.info(f"Starting HTTP server on {host}, port: {port}")
         # logging.info(f"Virtual base URI: {BASE_URI}")
+        global _current_server, _current_host, _current_port, _current_base_uri
+        _current_server = server
+        _current_host = host
+        _current_port = port
+        _current_base_uri = base_uri
         return server
     except Exception as e:
         logging.error(f"HTTP 服务启动失败: {e}")
@@ -231,6 +293,8 @@ def build(host:str, port:int=5666, base_uri: str = '') -> Optional[ThreadedHTTPS
 
 def serve_forever(http_server:ThreadedHTTPServer) -> None:
     """启动 HTTP 服务器事件循环"""
+    global _current_serve_thread
+    _current_serve_thread = threading.current_thread()
     try:
         http_server.serve_forever()
     except KeyboardInterrupt:
@@ -238,6 +302,38 @@ def serve_forever(http_server:ThreadedHTTPServer) -> None:
         http_server.shutdown()
     finally:
         _release_instance_lock()
+        _current_serve_thread = None
+
+
+def restart() -> Optional[ThreadedHTTPServer]:
+    """重启当前 HTTP 服务：停止旧服务并重建，以应用最新的 HTTPS 配置。"""
+    global _current_server
+    old = _current_server
+    old_thread = _current_serve_thread
+    if old is not None:
+        try:
+            old.shutdown()
+        except Exception as e:
+            logging.warning(f"停止旧 HTTP 服务失败: {e}")
+        try:
+            old.server_close()
+        except Exception as e:
+            logging.warning(f"关闭旧 HTTP socket 失败: {e}")
+        # 等待旧服务线程完全退出（其 finally 已释放实例锁），避免与新实例的锁竞争
+        if old_thread is not None and old_thread is not threading.current_thread():
+            old_thread.join(timeout=5)
+        _release_instance_lock()
+
+    _current_server = None
+    new_server = build(_current_host or '0.0.0.0', _current_port or 5666, _current_base_uri or '')
+    if new_server is None:
+        logging.error("重启 Web 服务失败：无法重新构建 HTTP 服务器")
+        return None
+    _current_server = new_server
+    threading.Thread(target=serve_forever, args=(new_server,), daemon=True, name='http-server').start()
+    logging.info("Web 服务已重启")
+    return new_server
+
 
 def start(host:str, port:int, base_uri: str) -> None:
     """启动 HTTP 服务器"""

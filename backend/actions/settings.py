@@ -11,6 +11,7 @@ from pathlib import Path
 import tomlkit
 
 from actions import et_eui
+from http_dispatcher import auth
 from http_dispatcher.dispatcher import HttpException
 from locales import get_message
 from utils import run_configs, github_util, log_util, app_settings
@@ -35,6 +36,9 @@ def eui_info(*args, **kwargs):
         'webview_debug': app_settings.get('webview_debug', False),
         'ignore_ssl_errors': app_settings.get('ignore_ssl_errors', False),
         'system_tray_enabled': app_settings.get('system_tray_enabled', True),
+        'access_password_enabled': auth.is_enabled(),
+        'https_available': not run_configs.is_fn_system(),
+        'https_enabled': (not run_configs.is_fn_system()) and app_settings.get('https_enabled', False),
         'release_info': release_info,
     }
 
@@ -177,6 +181,21 @@ def set_ignore_ssl_errors(params=None, *args, **kwargs):
     except Exception as e:
         logger.exception(f"fail to set android ignore ssl errors: {e}")
 
+def set_https_enabled(params=None, *args, **kwargs):
+    params = params or {}
+    enabled = params.get('enabled', False)
+    if run_configs.is_fn_system():
+        raise HttpException(get_message('settings.current_system_not_support'))
+    # 先尝试生成证书，成功后再持久化开关，避免生成失败时留下不一致状态
+    if enabled:
+        from utils import https_cert
+        try:
+            https_cert.ensure_cert(force=True)
+        except Exception as e:
+            raise HttpException(get_message('settings.https_cert_failed', error=str(e))) from e
+    app_settings.save('https_enabled', enabled)
+    return {'enabled': enabled}
+
 def set_system_tray_enabled(params=None, *args, **kwargs):
     params = params or {}
     enabled = params.get('enabled', True)
@@ -199,3 +218,19 @@ def shutdown(params=None, *args, **kwargs):
 
     threading.Thread(target=do_exit, daemon=True).start()
     return {"status": "success", "message": get_message('settings.shutting_down')}
+
+def restart_web(params=None, *args, **kwargs):
+    import threading
+    from http_dispatcher import http_server
+    logging.info("Received restart web service request...")
+
+    def do_restart():
+        # 延迟片刻，确保重启响应已返回给客户端
+        time.sleep(0.5)
+        try:
+            http_server.restart()
+        except Exception as e:
+            logger.exception(f"重启 Web 服务失败: {e}")
+
+    threading.Thread(target=do_restart, daemon=True).start()
+    return {"status": "success", "message": get_message('settings.restarting')}

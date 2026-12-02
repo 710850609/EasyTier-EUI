@@ -16,7 +16,7 @@
             <template #selected>
               <div class="config-option">
                 <svg-icon size="16" type="mdi" :path="mdiCircle" :color="serviceRunning ? 'var(--color-success)' : 'var(--color-text-disabled)'"></svg-icon>
-                <span>{{ selectedConfig?.replace('.toml', '') }}</span>
+                <span>{{ truncateText(selectedConfig?.replace('.toml', '')) }}</span>
               </div>
             </template>
             <var-option
@@ -27,7 +27,7 @@
             >
               <div class="config-option">
                 <svg-icon size="16" type="mdi" :path="mdiCircle" :color="cfg.running ? 'var(--color-success)' : 'var(--color-text-disabled)'"></svg-icon>
-                <span>{{ cfg.name }}</span>
+                <span>{{ truncateText(cfg.name) }}</span>
               </div>
             </var-option>
           </var-select>
@@ -502,6 +502,35 @@ import LogViewer from '../components/LogViewer.vue'
 
 const { t } = useI18n()
 
+const segmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+  ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+  : null
+
+const truncateText = (str) => {
+  if (!str) return ''
+  const maxWidth = isMobile.value ? 8 : 10
+  let width = 0
+  let result = ''
+  const graphemes = segmenter
+    ? [...segmenter.segment(str)].map(s => s.segment)
+    : Array.from(str)
+  for (const g of graphemes) {
+    const code = g.codePointAt(0)
+    const isWide = (code >= 0x2E80 && code <= 0x9FFF)
+      || (code >= 0xAC00 && code <= 0xD7AF)
+      || (code >= 0xF900 && code <= 0xFAFF)
+      || (code >= 0xFF00 && code <= 0xFF60)
+      || (code >= 0xFFE0 && code <= 0xFFE6)
+      || (code >= 0x1F000 && code <= 0x1FAFF)
+      || (code >= 0x2600 && code <= 0x27BF)
+    const gWidth = isWide ? 2 : 1
+    if (width + gWidth > maxWidth) return `${result}...`
+    result += g
+    width += gWidth
+  }
+  return result
+}
+
 // 注入菜单切换方法和快速设置模式
 const setActiveMenu = inject('setActiveMenu')
 const fastSettingMode = inject('fastSettingMode')
@@ -963,7 +992,7 @@ const loadConfigs = async () => {
     return true
   } catch (error) {
     console.error(t('nodes.loadConfigListFailed'), error)
-    return false
+    throw error
   }
 }
 
@@ -1042,12 +1071,16 @@ const stopService = async () => {
 // 实际项目中这里调用 HTTP API
 onMounted(async () => {
   loadSettings()
-  const result = await loadConfigs()
-  if (isUnmounted.value) return
-  if (!result) {    
-    toast.error(t('nodes.loadConfigListFailed'))
+  try {
+    await loadConfigs()
+  } catch (error) {
+    if (isUnmounted.value) return
+    if (!error.skipToast) {
+      toast.error(t('nodes.loadConfigListFailed'))
+    }
     return
   }
+  if (isUnmounted.value) return
   // 屏幕大小变化时，更新模式并重新加载对应设置
   let resizeTimer = null
   resizeHandler = () => {
@@ -1170,8 +1203,8 @@ onUnmounted(() => {
 }
 
 .config-select {
-  min-width: 160px;
-  max-width: 200px;
+  min-width: 170px;
+  max-width: 170px;
 }
 
 .config-option {
@@ -1180,6 +1213,10 @@ onUnmounted(() => {
   justify-content: left;
   width: 100%;
   gap: 8px;
+}
+
+.config-option span {
+  white-space: nowrap;
 }
 
 .service-status {

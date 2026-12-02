@@ -1,9 +1,11 @@
 ﻿<template>
   <Layout />
+  <AuthLogin />
 </template>
 
 <script setup>
 import Layout from './components/Layout.vue'
+import AuthLogin from './components/AuthLogin.vue'
 </script>
 
 <style>

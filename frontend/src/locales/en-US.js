@@ -30,6 +30,35 @@ export default {
     updateContent: 'Changelog',
     download: 'Download'
   },
+  auth: {
+    loginTitle: 'Access Verification',
+    loginDesc: 'Please enter the access password to continue',
+    password: 'Access Password',
+    passwordPlaceholder: 'Please enter the access password',
+    newPasswordPlaceholder: 'Please enter the new access password',
+    confirmPassword: 'Confirm Password',
+    confirmPasswordPlaceholder: 'Please enter the new access password again',
+    login: 'Login',
+    loginFailed: 'Login failed, please check the password',
+    passwordRequired: 'Please enter the access password',
+    passwordMismatch: 'The two passwords do not match',
+    oldPasswordPlaceholder: 'Please enter the old access password',
+    oldPasswordRequired: 'Please enter the old access password',
+    passwordTooShort: 'The access password must be at least 4 characters',
+    accessPassword: 'Access Password',
+    accessPasswordTip: 'Once an access password is set, non-local access requires verification. Leave empty and save to disable this feature.',
+    secureAccess: 'Secure Access',
+    httpsEnabled: 'HTTPS Secure Access',
+    httpsTip: 'Encrypts traffic with a self-signed certificate. Browsers will show an untrusted certificate warning, which is normal.',
+    setPassword: 'Set',
+    changePassword: 'Change',
+    enabled: 'Enabled',
+    disabled: 'Disabled',
+    passwordSet: 'Access password set\nPlease access via HTTPS protocol for better security',
+    passwordCleared: 'Access password cleared',
+    restartWebService: 'Restart Web Service',
+    restart: 'Restart'
+  },
   menu: {
     nodes: {
       label: 'Nodes',
@@ -112,7 +141,9 @@ export default {
     version: 'Version',
     stable: 'Rel',
     prerelease: 'Pre',
-    others: 'Others',
+    maintenance: {
+      title: 'Maintenance',
+    },
     systemTray: 'System Tray Entry',
     githubDownload: 'GitHub Acceleration Download',
     githubDownloadTitle: 'GitHub Acceleration Download',
@@ -191,7 +222,10 @@ export default {
       updateCompleted: 'Update completed, refreshing page...',
       restartToApply: 'Restart app to take effect',
       systemTrayEnabled: 'System tray enabled, restart to take effect',
-      systemTrayDisabled: 'System tray disabled, restart to take effect'
+      systemTrayDisabled: 'System tray disabled, restart to take effect',
+      httpsEnabled: 'HTTPS enabled, restart the service to take effect.\nWhen prompted that the connection is not private, click Continue, or add the certificate to the system trust store.',
+      httpsDisabled: 'HTTPS disabled, restart service to take effect',
+      restartWebService: 'Service restarting, please wait'
     }
   },
   logs: {

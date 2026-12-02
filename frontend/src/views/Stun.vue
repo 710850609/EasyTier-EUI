@@ -254,7 +254,20 @@
             size="small"
             v-model="activeProfile.changeConfig[field.key]"
             :placeholder="field.tip"
-          />
+            :type="field.type === 'password' && fieldPasswordVisible[field.key] ? 'text' : field.type"
+          >
+            <template v-if="field.type === 'password'" #append-icon>
+              <svg-icon
+                type="mdi"
+                :path="fieldPasswordVisible[field.key] ? mdiEyeOff : mdiEye"
+                width="18"
+                height="18"
+                @click="fieldPasswordVisible[field.key] = !fieldPasswordVisible[field.key]"
+                class="eye-icon"
+                size="8"
+              />
+            </template>
+          </var-input>
         </div>
       </div>
 
@@ -285,7 +298,9 @@ import {
   mdiInformationOutline,
   mdiShieldLock,
   mdiAccessPointNetwork,
-  mdiTune
+  mdiTune,
+  mdiEye,
+  mdiEyeOff
 } from '@mdi/js'
 import { copyToClipboard } from '../utils/clipboard.js'
 import SvgIcon from '@jamescoyle/vue-icon'
@@ -311,8 +326,8 @@ const dnsProviderMeta = {
   dynv6: {
     website: 'https://dynv6.com',
     fields: [
-      { key: 'domain', name: t('stun.dynv6.domain'), tip: t('stun.dynv6.domainTip'), required: true },
-      { key: 'httpToken', name: t('stun.dynv6.httpToken'), tip: t('stun.dynv6.httpTokenTip'), required: true },
+      { key: 'domain', name: t('stun.dynv6.domain'), tip: t('stun.dynv6.domainTip'), required: true, type: 'text' },
+      { key: 'httpToken', name: t('stun.dynv6.httpToken'), tip: t('stun.dynv6.httpTokenTip'), required: true, type: 'password' },
     ]
   }
 }
@@ -340,6 +355,9 @@ function onListenProtocolChange(value) {
     activeProfile.value.stunConfig.listenPort = listenPortDefaults[value]
   }
 }
+
+// 每个字段独立的明文显示状态（按 field.key 存储）
+const fieldPasswordVisible = reactive({})
 
 const currentProviderFields = computed(() => {
   const provider = activeProfile.value?.changeConfig?.dnsProvider
@@ -695,7 +713,7 @@ onUnmounted(() => {
   margin-bottom: 16px;
   padding: 16px;
   border-radius: 20px;
-  background: var(--color-surface-container);
+  background: var(--color-surface-container-low) !important;
 }
 
 .block-header {
@@ -992,6 +1010,11 @@ onUnmounted(() => {
 
 .form-row {
   margin-bottom: 18px;
+}
+
+.eye-icon {
+  cursor: pointer;
+  opacity: 0.54;
 }
 
 .form-grid {

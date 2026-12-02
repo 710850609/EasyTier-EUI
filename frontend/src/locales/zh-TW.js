@@ -30,6 +30,35 @@ export default {
     updateContent: '更新內容',
     download: '下載'
   },
+  auth: {
+    loginTitle: '存取驗證',
+    loginDesc: '請輸入存取密碼以繼續訪問',
+    password: '存取密碼',
+    passwordPlaceholder: '請輸入存取密碼',
+    newPasswordPlaceholder: '請輸入新存取密碼',
+    confirmPassword: '確認密碼',
+    confirmPasswordPlaceholder: '請再次輸入新存取密碼',
+    login: '登入',
+    loginFailed: '登入失敗，請檢查密碼',
+    passwordRequired: '請輸入存取密碼',
+    passwordMismatch: '兩次輸入的密碼不一致',
+    oldPasswordPlaceholder: '請輸入舊存取密碼',
+    oldPasswordRequired: '請輸入舊存取密碼',
+    passwordTooShort: '存取密碼至少 4 位',
+    accessPassword: '存取密碼',
+    accessPasswordTip: '設定存取密碼後，非本機存取需驗證身份。留空並保存即可關閉該功能。',
+    secureAccess: '安全存取',
+    httpsEnabled: 'HTTPS 安全存取',
+    httpsTip: '開啟後透過自簽憑證加密傳輸，瀏覽器會提示憑證不受信任，屬正常現象。',
+    setPassword: '設定',
+    changePassword: '修改',
+    enabled: '已啟用',
+    disabled: '未啟用',
+    passwordSet: '存取密碼已設定\n請使用HTTPS協定存取，更安全',
+    passwordCleared: '存取密碼已清除',
+    restartWebService: '重新啟動 Web 服務',
+    restart: '重新啟動'
+  },
   menu: {
     nodes: {
       label: '節點',
@@ -62,7 +91,7 @@ export default {
   },
   settings: {
     appearance: {
-      title: '外觀設定',
+      title: '外觀',
       glassEffect: '毛玻璃效果（關閉可提升效能）',
     },
     theme: {
@@ -108,7 +137,9 @@ export default {
     version: '版本',
     stable: '穩定',
     prerelease: '預發',
-    others: '其他',
+    maintenance: {
+      title: '維護',
+    },
     systemTray: '系統托盤入口',
     githubDownload: '輔助GitHub下載',
     githubDownloadTitle: 'GitHub加速下載',
@@ -187,7 +218,10 @@ export default {
       updateCompleted: '更新完成，即將重新整理頁面',
       restartToApply: '重啟應用後生效',
       systemTrayEnabled: '已開啟系統托盤，重新啟動後生效',
-      systemTrayDisabled: '已關閉系統托盤，重新啟動後生效'
+      systemTrayDisabled: '已關閉系統托盤，重新啟動後生效',
+      httpsEnabled: 'HTTPS 已開啟，重新啟動服務後生效。\n遇到提示不是專用連線時，請點擊繼續存取 或是 將憑證加入系統信任憑證中',
+      httpsDisabled: 'HTTPS 已關閉，重新啟動服務後生效',
+      restartWebService: '服務重新啟動中，請稍後'
     }
   },
   logs: {

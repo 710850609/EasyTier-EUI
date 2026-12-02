@@ -280,7 +280,7 @@ const download = async (type, arch, prerelease) => {
   border-radius: 20px;
   margin-bottom: 20px;
   text-align: center;
-  background: var(--color-surface-container) !important;
+  background: var(--color-surface-container-low) !important;
 }
 
 .platform-header {
@@ -320,7 +320,7 @@ const download = async (type, arch, prerelease) => {
 .download-item {
   padding: 20px;
   border-radius: 20px;
-  background: var(--color-surface-container-high) !important;
+  background: var(--color-surface-container) !important;
   display: flex;
   flex-direction: column;
 }
