@@ -107,11 +107,14 @@ def run_webview_role(host, port):
     webview.settings['OPEN_EXTERNAL_LINKS_IN_BROWSER'] = True
     webview.settings['IGNORE_SSL_ERRORS'] = True
 
+    # 根据 HTTPS 是否启用直接选择协议，避免先 http 再被 301 重定向到 https 的失败绕路
+    scheme = 'https' if main_noui._is_https_enabled() else 'http'
+
     title = f'易组网 {run_configs.build_version()}'
 
     class Api:
         def window_open(self, url):
-            full_url = url if url.startswith('http') else f'http://{connect_host}:{port}{url}'
+            full_url = url if url.startswith('http') else f'{scheme}://{connect_host}:{port}{url}'
             logger.info('JS_API 浏览器打开地址: %s', full_url)
             webbrowser.open_new_tab(full_url)
 
@@ -123,7 +126,7 @@ def run_webview_role(host, port):
 
     webview.create_window(
         title,
-        f'http://{connect_host}:{port}',
+        f'{scheme}://{connect_host}:{port}',
         width=1200,
         height=750,
         text_select=True,
