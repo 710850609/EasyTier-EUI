@@ -48,6 +48,8 @@ export default {
     passwordTooShort: '存取密碼至少 4 位',
     accessPassword: '存取密碼',
     accessPasswordTip: '設定存取密碼後，非本機存取需驗證身份。留空並保存即可關閉該功能。',
+    localAccessAuth: '本機存取驗證',
+    localAccessAuthTip: '開啟後，本機（本機 IP）存取同樣需要驗證存取權杖。',
     secureAccess: '安全存取',
     httpsEnabled: 'HTTPS 安全存取',
     httpsTip: '開啟後透過自簽憑證加密傳輸，瀏覽器會提示憑證不受信任，屬正常現象。',
@@ -235,6 +237,8 @@ export default {
       systemTrayDisabled: '已關閉系統托盤，重新啟動後生效',
       httpsEnabled: 'HTTPS 已開啟，重新啟動服務後生效。\n遇到提示不是專用連線時，請點擊繼續存取 或是 將憑證加入系統信任憑證中',
       httpsDisabled: 'HTTPS 已關閉，重新啟動服務後生效',
+      localAuthEnabled: '本機存取驗證已開啟，本機存取需驗證權杖',
+      localAuthDisabled: '本機存取驗證已關閉',
       restartWebService: '服務重新啟動中，請稍後'
     }
   },

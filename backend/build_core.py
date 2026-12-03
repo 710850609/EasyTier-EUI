@@ -146,6 +146,7 @@ def build_executable(build_ver:str = None, one_file:bool = True):
         "--hidden-import", "tomlkit",
         "--hidden-import", "requests",
         "--hidden-import", "psutil",
+        "--hidden-import", "actions.auth",
         "--hidden-import", "actions.configs",
         "--hidden-import", "actions.et_app",
         "--hidden-import", "actions.et_core",

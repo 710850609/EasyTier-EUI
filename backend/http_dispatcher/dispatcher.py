@@ -248,7 +248,9 @@ def _enforce_access(request: HttpRequest, request_env=None):
         # 本机回环豁免：仍需拦截浏览器跨站请求（CSRF），防止恶意网页向 localhost 发起状态变更
         if auth.is_cross_site_request(request.method, request_env):
             raise HttpException(status_code=403, message=get_message('error.access_csrf_blocked'))
-        return None
+        # 未开启「本地访问认证」时，本机回环访问免令牌；开启后则同样需要校验令牌
+        if not auth.is_local_auth_enabled():
+            return None
     token = auth.extract_token(request_env)
     valid, renewed_token = auth.verify_and_renew(token)
     if valid:

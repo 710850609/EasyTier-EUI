@@ -39,6 +39,7 @@ def eui_info(*args, **kwargs):
         'ignore_ssl_errors': app_settings.get('ignore_ssl_errors', False),
         'system_tray_enabled': app_settings.get('system_tray_enabled', True),
         'access_password_enabled': auth.is_enabled(),
+        'local_access_auth': auth.is_local_auth_enabled(),
         'is_local': auth.is_local_ip(client_ip),
         'https_available': not run_configs.is_fn_system(),
         'https_enabled': (not run_configs.is_fn_system()) and app_settings.get('https_enabled', False),

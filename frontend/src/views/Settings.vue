@@ -266,6 +266,15 @@
                 </var-button>
               </div>
             </div>
+            <div class="setting-row" v-if="platform !== 'trim'">
+              <span class="setting-label">
+                {{ $t('auth.localAccessAuth') }}
+                <var-tooltip :content="$t('auth.localAccessAuthTip')" trigger="click">
+                  <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                </var-tooltip>
+              </span>
+              <var-switch variant :size="switchSize" v-model="localAccessAuth" :disabled="!accessPasswordEnabled" :loading="changingLocalAccessAuth" @change="toggleLocalAccessAuth" />
+            </div>
             <var-divider v-if="platform !== 'trim'" class="divider" />
             <div class="setting-row" v-if="platform !== 'trim'">
               <span class="setting-label">{{ $t('auth.restartWebService') }}</span>
@@ -645,6 +654,8 @@ const changingHttps = ref(false)
 const restartingWeb = ref(false)
 const systemTrayEnabled = ref(true)
 const accessPasswordEnabled = ref(false)
+const localAccessAuth = ref(false)
+const changingLocalAccessAuth = ref(false)
 const isLocal = ref(false)
 const showAccessPasswordPopup = ref(false)
 const showAccessPasswordOld = ref(false)
@@ -835,6 +846,24 @@ const toggleHttpsEnabled = async (val) => {
   }
 }
 
+const toggleLocalAccessAuth = async (val) => {
+  if (!accessPasswordEnabled.value) {
+    localAccessAuth.value = false
+    return
+  }
+  changingLocalAccessAuth.value = true
+  try {
+    await api.auth.setLocalAccessAuth({ enabled: val })
+    localAccessAuth.value = val
+    toast.success(t(val ? 'settings.toast.localAuthEnabled' : 'settings.toast.localAuthDisabled'))
+  } catch (e) {
+    localAccessAuth.value = !val
+    console.error('toggleLocalAccessAuth failed:', e)
+  } finally {
+    changingLocalAccessAuth.value = false
+  }
+}
+
 const restartWebService = async () => {
   if (restartingWeb.value) return
   restartingWeb.value = true
@@ -909,6 +938,10 @@ const saveAccessPassword = async () => {
     const resp = await api.auth.setPassword(pwd, oldPwd)
     const data = resp && resp.data ? resp.data : null
     accessPasswordEnabled.value = !!(data && data.enabled)
+    // 清除访问密码后，本地访问认证失去意义，同步关闭
+    if (!accessPasswordEnabled.value) {
+      localAccessAuth.value = false
+    }
     // 令牌由后端通过 HttpOnly Cookie 自动更新（设置→新令牌，清除→清空）
     toast.success(t(pwd ? 'auth.passwordSet' : 'auth.passwordCleared'))
     return true
@@ -1118,6 +1151,7 @@ const getEuiInfo = async () => {
     httpsEnabled.value = data.https_enabled !== undefined ? data.https_enabled : false
     systemTrayEnabled.value = data.system_tray_enabled !== undefined ? data.system_tray_enabled : true
     accessPasswordEnabled.value = data.access_password_enabled !== undefined ? data.access_password_enabled : false
+    localAccessAuth.value = data.local_access_auth !== undefined ? !!data.local_access_auth : false
     isLocal.value = data.is_local !== undefined ? !!data.is_local : false
     if (euiReleaseInfo.value) {
       euiReleaseInfo.value = data.release_info

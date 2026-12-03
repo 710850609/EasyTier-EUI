@@ -212,6 +212,19 @@ def set_password(params=None, *args, **kwargs):
     )
 
 
+def set_local_access_auth(params=None, *args, **kwargs):
+    """设置「本地访问认证」开关：开启后本机回环访问同样需要校验令牌。
+
+    仅当访问密码已启用时才允许开启，避免在无密码时开启导致无法回退的鉴权死锁。
+    """
+    params = params or {}
+    enabled = bool(params.get('enabled', False))
+    if enabled and not auth.is_enabled():
+        raise HttpException(get_message('error.access_password_not_enabled'))
+    auth.set_local_auth(enabled)
+    return {'enabled': auth.is_local_auth_enabled()}
+
+
 def reset_password(params=None, *args, **kwargs):
     """忘记密码：生成 12 位随机新密码并写入 access_password.txt，返回密码文件路径。
 

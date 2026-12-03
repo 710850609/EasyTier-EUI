@@ -355,6 +355,7 @@ export const api = {
   auth: {
     login: (password) => post('/auth/login', { password }, {}, { toastError: false }),
     setPassword: (password, oldPassword) => post('/auth/set_password', { password, old_password: oldPassword }, {}, { toastError: false }),
+    setLocalAccessAuth: (params = {}) => post('/auth/set_local_access_auth', params, {}, { toastError: false }),
     resetPassword: () => post('/auth/reset_password', {}, {}, { toastError: false }),
     getDownloadToken: () => get('/auth/get_download_token', {}, { toastError: false }),
   },

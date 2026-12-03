@@ -39,6 +39,7 @@ PBKDF2_ITERATIONS = 120000
 # setting.json 中的存储键
 SETTINGS_KEY_SALT = 'access_password_salt'
 SETTINGS_KEY_HASH = 'access_password_hash'
+SETTINGS_KEY_LOCAL_AUTH = 'local_access_auth'
 
 
 def is_enabled() -> bool:
@@ -68,11 +69,24 @@ def verify_password(password: str, salt_hex: str, pwd_hash_hex: str) -> bool:
     return hmac.compare_digest(dk, expected)
 
 
+def is_local_auth_enabled() -> bool:
+    """是否开启了「本地访问认证」：开启后本机回环访问同样需要令牌"""
+    return bool(app_settings.get(SETTINGS_KEY_LOCAL_AUTH, False))
+
+
+def set_local_auth(enabled: bool) -> bool:
+    """设置「本地访问认证」开关"""
+    app_settings.save(SETTINGS_KEY_LOCAL_AUTH, bool(enabled))
+    return bool(enabled)
+
+
 def set_password(password: str):
     """设置或清除访问密码。设置成功返回新令牌，清除返回 None"""
     if not password:
         app_settings.save(SETTINGS_KEY_HASH, None)
         app_settings.save(SETTINGS_KEY_SALT, None)
+        # 清除访问密码时同步关闭「本地访问认证」，避免留下无意义的开关状态
+        app_settings.save(SETTINGS_KEY_LOCAL_AUTH, False)
         return None
     salt_hex, pwd_hash_hex = hash_password(password)
     app_settings.save(SETTINGS_KEY_SALT, salt_hex)

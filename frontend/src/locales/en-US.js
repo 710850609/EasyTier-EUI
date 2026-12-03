@@ -48,6 +48,8 @@ export default {
     passwordTooShort: 'The access password must be at least 4 characters',
     accessPassword: 'Access Password',
     accessPasswordTip: 'Once an access password is set, non-local access requires verification. Leave empty and save to disable this feature.',
+    localAccessAuth: 'Local Access Authentication',
+    localAccessAuthTip: 'When enabled, local (loopback) access also requires token verification.',
     secureAccess: 'Secure Access',
     httpsEnabled: 'HTTPS Secure Access',
     httpsTip: 'Encrypts traffic with a self-signed certificate. Browsers will show an untrusted certificate warning, which is normal.',
@@ -239,6 +241,8 @@ export default {
       systemTrayDisabled: 'System tray disabled, restart to take effect',
       httpsEnabled: 'HTTPS enabled, restart the service to take effect.\nWhen prompted that the connection is not private, click Continue, or add the certificate to the system trust store.',
       httpsDisabled: 'HTTPS disabled, restart service to take effect',
+      localAuthEnabled: 'Local access authentication enabled, local access now requires a token',
+      localAuthDisabled: 'Local access authentication disabled',
       restartWebService: 'Service restarting, please wait'
     }
   },

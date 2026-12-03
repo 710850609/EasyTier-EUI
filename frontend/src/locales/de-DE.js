@@ -48,6 +48,8 @@ export default {
     passwordTooShort: 'Das Zugriffspasswort muss mindestens 4 Zeichen lang sein',
     accessPassword: 'Zugriffspasswort',
     accessPasswordTip: 'Nach dem Festlegen eines Zugriffspassworts ist für nicht-lokalen Zugriff eine Verifizierung erforderlich. Leer lassen und speichern deaktiviert diese Funktion.',
+    localAccessAuth: 'Lokale Zugriffsauthentifizierung',
+    localAccessAuthTip: 'Wenn aktiviert, erfordert auch lokaler (Loopback-) Zugriff eine Token-Überprüfung.',
     secureAccess: 'Sicherer Zugriff',
     httpsEnabled: 'HTTPS Sicherer Zugriff',
     httpsTip: 'Verschlüsselt den Datenverkehr mit einem selbstsignierten Zertifikat. Browser zeigen eine Warnung zu nicht vertrauenswürdigen Zertifikaten an, was normal ist.',
@@ -172,6 +174,8 @@ export default {
       systemTrayDisabled: 'System-Tray deaktiviert, Neustart erforderlich',
       httpsEnabled: 'HTTPS aktiviert, starten Sie den Dienst neu, damit die Änderung wirksam wird.\nWenn eine Warnung zu einer nicht privaten Verbindung erscheint, klicken Sie auf Weiter oder fügen Sie das Zertifikat den vertrauenswürdigen Zertifikaten hinzu.',
       httpsDisabled: 'HTTPS deaktiviert, Dienst neu starten, um wirksam zu werden',
+      localAuthEnabled: 'Lokale Zugriffsauthentifizierung aktiviert, lokaler Zugriff erfordert nun einen Token',
+      localAuthDisabled: 'Lokale Zugriffsauthentifizierung deaktiviert',
       restartWebService: 'Dienst wird neu gestartet, bitte warten'
     }
   },

@@ -213,6 +213,18 @@ html body .var-checkbox-group--vertical .var-checkbox__wrap:not(:last-child)::af
   color: var(--color-text-disabled) !important;
 }
 
+/* 浏览器「记住密码」自动填充后，覆盖 Chrome/Edge 强制的浅色背景与深色文字 */
+.var-input__input:-webkit-autofill,
+.var-input__input:-webkit-autofill:hover,
+.var-input__input:-webkit-autofill:focus,
+.var-input__input:-webkit-autofill:active {
+  background-color: transparent !important;
+  background-image: none !important;
+  -webkit-text-fill-color: var(--color-text) !important;
+  caret-color: var(--color-text) !important;
+  transition: background-color 99999s ease-in-out 0s !important;
+}
+
 /* var-tabs 样式适配 */
 .var-tabs {
   background: transparent !important;

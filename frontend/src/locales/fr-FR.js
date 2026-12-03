@@ -48,6 +48,8 @@ export default {
     passwordTooShort: 'Le mot de passe d\'accès doit comporter au moins 4 caractères',
     accessPassword: 'Mot de passe d\'accès',
     accessPasswordTip: 'Une fois le mot de passe défini, l\'accès non local nécessite une vérification. Laissez vide et enregistrez pour désactiver cette fonction.',
+    localAccessAuth: 'Authentification d\'accès local',
+    localAccessAuthTip: 'Une fois activé, l\'accès local (boucle locale) nécessite également une vérification par jeton.',
     secureAccess: 'Accès sécurisé',
     httpsEnabled: 'Accès sécurisé HTTPS',
     httpsTip: 'Chiffre le trafic avec un certificat auto-signé. Les navigateurs afficheront un avertissement de certificat non approuvé, ce qui est normal.',
@@ -172,6 +174,8 @@ export default {
       systemTrayDisabled: 'Barre système désactivée, redémarrez pour appliquer',
       httpsEnabled: 'HTTPS activé, redémarrez le service pour appliquer.\nSi un avertissement de connexion non privée s\'affiche, cliquez sur Continuer ou ajoutez le certificat au magasin de confiance du système.',
       httpsDisabled: 'HTTPS désactivé, redémarrez le service pour appliquer',
+      localAuthEnabled: 'Authentification d\'accès local activée, l\'accès local nécessite désormais un jeton',
+      localAuthDisabled: 'Authentification d\'accès local désactivée',
       restartWebService: 'Redémarrage du service, veuillez patienter'
     }
   },

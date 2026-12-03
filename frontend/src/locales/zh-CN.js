@@ -48,6 +48,8 @@ export default {
     passwordTooShort: '访问密码至少 4 位',
     accessPassword: '访问密码',
     accessPasswordTip: '设置访问密码后，非本机访问需验证身份。留空并保存即可关闭该功能。',
+    localAccessAuth: '本地访问认证',
+    localAccessAuthTip: '开启后，本地 IP 访问同样需要验证访问令牌（需要开启访问密码）。',
     secureAccess: '安全访问',
     httpsEnabled: 'HTTPS 安全访问',
     httpsTip: '开启后通过自签证书加密传输，浏览器会提示证书不受信任，属正常现象。',
@@ -239,6 +241,8 @@ export default {
       systemTrayDisabled: '已关闭系统托盘，重启后生效',
       httpsEnabled: 'HTTPS 已开启，重启服务后生效。\n遇到提示不是专用连接时，请点击继续访问 或是 证书加入系统信任证书中',
       httpsDisabled: 'HTTPS 已关闭，重启服务后生效',
+      localAuthEnabled: '本地访问认证已开启，本机访问需验证令牌',
+      localAuthDisabled: '本地访问认证已关闭',
       restartWebService: '服务重启中，请稍后'
     }
   },
