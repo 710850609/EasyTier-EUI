@@ -69,6 +69,18 @@ body {
   background: var(--color-on-surface-variant);
 }
 
+/* 移动端：设置页隐藏竖向滚动条，保留上下滚动 */
+@media (max-width: 767px) {
+  .content-wrapper:has(.settings-page) {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .content-wrapper:has(.settings-page)::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 /* 隐藏 Snackbar 图标 */
 .var-snackbar__icon {
   display: none !important;
