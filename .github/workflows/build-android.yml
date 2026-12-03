@@ -29,7 +29,7 @@ on:
         required: false
         default: "v2.7.1"
       build_version:
-        description: "Build version (leave empty for auto: 0.1-{timestamp})"
+        description: "Build version (leave empty for auto: dev-{timestamp})"
         required: false
         default: ""
       build_type:
@@ -203,12 +203,12 @@ jobs:
           mkdir -p android/app/src/main/python
           cp -r backend/* android/app/src/main/python/
 
-      - name: Write build version  # 将构建版本号写入 run_configs.py（未指定则自动生成 0.1-{时间戳}）
+      - name: Write build version  # 将构建版本号写入 run_configs.py（未指定则自动生成 dev-{时间戳}）
         env:
           BUILD_VER: ${{ inputs.build_version || '' }}
         run: |
           if [ -z "$BUILD_VER" ]; then
-            BUILD_VER="0.1-$(date +%Y%m%d%H%M%S)"
+            BUILD_VER="dev-$(date +%Y%m%d%H%M%S)"
           fi
           echo "Build version: $BUILD_VER"
           TARGET_FILE="android/app/src/main/python/utils/run_configs.py"
@@ -219,7 +219,7 @@ jobs:
           BUILD_VER: ${{ inputs.build_version || '' }}
         run: |
           if [ -z "$BUILD_VER" ]; then
-            BUILD_VER="0.1-$(date +%Y%m%d%H%M%S)"
+            BUILD_VER="dev-$(date +%Y%m%d%H%M%S)"
           fi
           sed -i "s/versionName '.*'/versionName '$BUILD_VER'/" android/app/build.gradle
           echo "Android versionName: $BUILD_VER"
@@ -271,7 +271,7 @@ jobs:
           APK_ARCH: ${{ matrix.arch }}
         run: |
           if [ -z "$BUILD_VER" ]; then
-            BUILD_VER="0.1-$(date +%Y%m%d%H%M%S)"
+            BUILD_VER="dev-$(date +%Y%m%d%H%M%S)"
           fi
           APK_DIR="app/build/outputs/apk/${BUILD_TYPE}"
           for apk in "$APK_DIR"/*.apk; do
