@@ -12,6 +12,7 @@
 import { ref, computed, onUnmounted } from 'vue'
 import toast from '../components/toast.js'
 import i18n from '../locales/index.js'
+import { appendDownloadToken } from './download.js'
 
 const { t } = i18n.global
 
@@ -59,17 +60,19 @@ export function useAsyncDownload(startDownloadFunc, queryProgressFunc, buildResu
               toast.success(result.data.description + '\n' + t('download.start'))
               const downloadUrl = buildResultUrl({ download_id: downloadId })
               const fileName = result.data.file_name || ''
+              // 追加一次性令牌，绕过外部下载器无法携带 HttpOnly Cookie 的限制
+              const finalUrl = await appendDownloadToken(downloadUrl)
               if (typeof window.pywebview !== 'undefined') {
                 // pywebview 模式：委托给系统浏览器下载
-                window.pywebview.api.window_open(downloadUrl)
+                window.pywebview.api.window_open(finalUrl)
               } else if (window.AndroidBridge && window.AndroidBridge.downloadFile) {
                 // AndroidBridge 模式：委托应用发起下载
-                console.log(`AndroidBridge available, using downloadFile: ${downloadUrl} , fileName: ${fileName}`)
-                window.AndroidBridge.downloadFile(downloadUrl, fileName)
+                console.log(`AndroidBridge available, using downloadFile: ${finalUrl} , fileName: ${fileName}`)
+                window.AndroidBridge.downloadFile(finalUrl, fileName)
               } else {
                 // 浏览器模式：使用 <a> 标签点击触发下载，不会被 popup blocker 拦截
                 const a = document.createElement('a')
-                a.href = downloadUrl
+                a.href = finalUrl
                 a.download = ''
                 document.body.appendChild(a)
                 a.click()

@@ -99,6 +99,8 @@ export default {
     githubDownloadReadClipboard: 'Lire le presse-papiers & télécharger',
     githubDownloadEmpty: 'Aucune URL GitHub trouvée dans le presse-papiers',
     githubDownloadInvalid: 'URL de téléchargement GitHub non valide',
+    exportLog: 'Exporter les logs',
+    exportLogTip: 'Les logs peuvent contenir des données sensibles. Ne partagez qu\'avec des parties de confiance.',
     startRecovery: 'Démarrer la récupération',
     startRecoveryTip: 'Exécuter automatiquement la dernière configuration qui n\'a pas été arrêtée manuellement',
     startRecoveryEnabled: 'Récupération au démarrage activée',

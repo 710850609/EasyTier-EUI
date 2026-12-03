@@ -151,6 +151,8 @@ export default {
     githubDownloadReadClipboard: '读取剪切板地址下载',
     githubDownloadEmpty: '未读取到GitHub下载地址',
     githubDownloadInvalid: '不是有效的GitHub下载地址',
+    exportLog: '导出日志',
+    exportLogTip: '日志可能含有敏感数据，请仅分享给可信任方',
     startRecovery: '启动重连',
     startRecoveryTip: '自动运行上次未手动关闭的配置',
     startRecoveryEnabled: '已启用启动重连',

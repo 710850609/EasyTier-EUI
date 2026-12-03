@@ -228,6 +228,15 @@ def get_request(base_uri="", body_data=None, cgi_module=True, accept_language=No
                        module_name=module_name, function_name=function_name, function_params=request_data,
                        accept_language=accept_language, client_ip=auth.get_client_ip(env))
 
+# 允许通过 URL 一次性令牌鉴权的下载接口（外部下载器无法携带 HttpOnly Cookie）
+DOWNLOAD_ENDPOINTS = {
+    ('actions.settings', 'download_log'),
+    ('actions.et_eui', 'download_result'),
+    ('actions.windows', 'download_mgr_pro_result'),
+    ('actions.configs', 'download_share_config'),
+}
+
+
 def _enforce_access(request: HttpRequest, request_env=None):
     """鉴权闸门：仅在启用访问密码且非本机访问时校验令牌，返回续期后的新令牌"""
     if not auth.is_enabled():
@@ -244,6 +253,12 @@ def _enforce_access(request: HttpRequest, request_env=None):
     valid, renewed_token = auth.verify_and_renew(token)
     if valid:
         return renewed_token
+    # 下载接口：允许通过 URL 一次性令牌鉴权（外部下载器无法携带 HttpOnly Cookie）
+    if (request.module_name, request.function_name) in DOWNLOAD_ENDPOINTS:
+        params = request.function_params or {}
+        download_token = params.get('token', '')
+        if download_token and auth.verify_download_token(download_token):
+            return None
     raise HttpException(
         status_code=401,
         message=get_message('error.access_token_required'),

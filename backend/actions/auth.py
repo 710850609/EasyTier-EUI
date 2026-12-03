@@ -81,6 +81,11 @@ def status(params=None, *args, **kwargs):
     }
 
 
+def get_download_token(params=None, *args, **kwargs):
+    """签发一次性下载令牌，供前端拼接到下载 URL 上（外部下载器无法携带 Cookie）"""
+    return {'token': auth.issue_download_token()}
+
+
 def login(params=None, *args, **kwargs):
     """校验访问密码并签发令牌，通过 HttpOnly Cookie 返回"""
     if not auth.is_enabled():

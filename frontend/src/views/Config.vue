@@ -1076,7 +1076,7 @@
 
 <script setup>
 import { copyToClipboard, readFromClipboard } from '../utils/clipboard.js'
-import { openDownloadUrl } from '../utils/download.js'
+import { openDownloadUrl, appendDownloadToken } from '../utils/download.js'
 import { validateIP, validateIPPort, isValidIpv6Cidr } from '../utils/validate.js'
 import { ref, computed, inject, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -1539,9 +1539,10 @@ const saveConfig = () => {
   })
 }
 
-const downloadConfig = () => {
+const downloadConfig = async () => {
   const url = api.configs.getShareConfigDownloadUrl(selectedConfig.value)
-  openDownloadUrl(url)
+  const finalUrl = await appendDownloadToken(url)
+  openDownloadUrl(finalUrl)
 }
 
 const copyConfig = () => {

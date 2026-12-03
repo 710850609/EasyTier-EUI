@@ -13,13 +13,14 @@
 import base64
 import hashlib
 import hmac
+import json
 import logging
 import os
 import secrets
 import time
 from urllib.parse import urlparse
 
-from utils import app_settings
+from utils import app_settings, run_configs
 
 logger = logging.getLogger(__name__)
 
@@ -257,3 +258,85 @@ def is_cross_site_request(method: str, env=None) -> bool:
         if origin_host and host and origin_host != host:
             return True
     return False
+
+
+# 下载一次性令牌有效期（秒）
+DOWNLOAD_TOKEN_TTL_SECONDS = 60
+
+
+def _download_token_dir() -> str:
+    """一次性下载令牌的落盘目录（文件持久化，兼容线程模式与飞牛 CGI 模式）"""
+    return os.path.join(run_configs.data_dir(), 'download_tokens')
+
+
+def _download_token_file(nonce: str) -> str:
+    return os.path.join(_download_token_dir(), f'{nonce}.json')
+
+
+def issue_download_token() -> str:
+    """签发一次性下载令牌，供前端拼接到下载 URL 上。
+
+    外部下载器（系统浏览器、Android DownloadManager）无法携带 HttpOnly Cookie，
+    因此将一次性令牌放入 URL 查询参数完成鉴权。未启用访问密码时返回空串。
+    """
+    salt_hex = app_settings.get(SETTINGS_KEY_SALT)
+    pwd_hash_hex = app_settings.get(SETTINGS_KEY_HASH)
+    if not salt_hex or not pwd_hash_hex:
+        return ''
+    nonce = secrets.token_urlsafe(16)
+    sig = _sign(nonce, _signing_key(salt_hex, pwd_hash_hex))
+    token = f'{nonce}.{sig}'
+    token_file = _download_token_file(nonce)
+    os.makedirs(os.path.dirname(token_file), exist_ok=True)
+    with open(token_file, 'w', encoding='utf-8') as f:
+        json.dump({'exp': time.time() + DOWNLOAD_TOKEN_TTL_SECONDS}, f)
+    _sweep_download_tokens()
+    return token
+
+
+def _sweep_download_tokens():
+    """清理过期的下载令牌文件，避免目录无限增长"""
+    token_dir = _download_token_dir()
+    try:
+        entries = os.listdir(token_dir)
+    except OSError:
+        return
+    now = time.time()
+    for name in entries:
+        path = os.path.join(token_dir, name)
+        try:
+            if now - os.path.getmtime(path) > DOWNLOAD_TOKEN_TTL_SECONDS:
+                os.remove(path)
+        except OSError:
+            continue
+
+
+def verify_download_token(token: str) -> bool:
+    """校验一次性下载令牌：签名合法、未过期且仅能使用一次。"""
+    if not token or '.' not in token:
+        return False
+    nonce, sig = token.split('.', 1)
+    salt_hex = app_settings.get(SETTINGS_KEY_SALT)
+    pwd_hash_hex = app_settings.get(SETTINGS_KEY_HASH)
+    if not salt_hex or not pwd_hash_hex:
+        return False
+    if not hmac.compare_digest(sig, _sign(nonce, _signing_key(salt_hex, pwd_hash_hex))):
+        return False
+    token_file = _download_token_file(nonce)
+    try:
+        with open(token_file, 'r', encoding='utf-8') as f:
+            exp = float(json.load(f).get('exp', 0))
+    except (OSError, ValueError):
+        return False
+    if time.time() > exp:
+        try:
+            os.remove(token_file)
+        except OSError:
+            pass
+        return False
+    # 校验通过后立即移除，保证一次性
+    try:
+        os.remove(token_file)
+    except OSError:
+        return False
+    return True

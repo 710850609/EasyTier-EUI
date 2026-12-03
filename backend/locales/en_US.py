@@ -34,6 +34,8 @@ MESSAGES = {
         "cache_deleted": "Cache deleted ({size})",
         "logDeleted": "Logs deleted",
         "log_deleted": "Logs deleted, freed {size}",
+        "log_not_found": "Log directory does not exist",
+        "log_zip_failed": "Failed to compress logs: {error}",
         "shutting_down": "Shutting down service",
         "proxy_config_failed": "Failed to read proxy config",
         "current_system_not_support": "Current system does not support configuration",

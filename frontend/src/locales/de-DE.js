@@ -99,6 +99,8 @@ export default {
     githubDownloadReadClipboard: 'Zwischenablage-URL lesen & herunterladen',
     githubDownloadEmpty: 'Keine GitHub-URL in der Zwischenablage',
     githubDownloadInvalid: 'Keine gültige GitHub-Download-URL',
+    exportLog: 'Logs exportieren',
+    exportLogTip: 'Logs können sensible Daten enthalten. Nur an vertrauenswürdige Parteien weitergeben.',
     startRecovery: 'Wiederherstellung starten',
     startRecoveryTip: 'Die letzte Konfiguration, die nicht manuell gestoppt wurde, automatisch ausführen',
     startRecoveryEnabled: 'Startwiederherstellung aktiviert',

@@ -34,6 +34,8 @@ MESSAGES = {
         "cache_deleted": "快取已刪除 ({size})",
         "logDeleted": "日誌已刪除",
         "log_deleted": "日誌已刪除，釋放 {size}",
+        "log_not_found": "日誌目錄不存在",
+        "log_zip_failed": "日誌壓縮失敗：{error}",
         "shutting_down": "正在關閉服務",
         "proxy_config_failed": "讀取代理設定失敗",
         "current_system_not_support": "當前系統不支援設定",

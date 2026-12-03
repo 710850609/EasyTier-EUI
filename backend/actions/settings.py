@@ -6,13 +6,14 @@ import os
 import shutil
 import sys
 import time
+import zipfile
 from pathlib import Path
 
 import tomlkit
 
 from actions import et_eui
 from http_dispatcher import auth
-from http_dispatcher.dispatcher import HttpException
+from http_dispatcher.dispatcher import HttpException, HttpResponse
 from locales import get_message
 from utils import run_configs, github_util, log_util, app_settings
 
@@ -137,6 +138,28 @@ def delete_log(params=None, *args, **kwargs):
     size_str = f"{size:.2f} {units[i]}"
     logging.info(f"清空日志目录: {log_path}, 累计释放 {size_str}")
     return get_message('settings.log_deleted', size=size_str)
+
+def download_log(params=None, *args, **kwargs):
+    log_path = Path(run_configs.log_dir())
+    if not log_path.exists():
+        raise HttpException(get_message('settings.log_not_found'))
+    download_dir = Path(run_configs.data_dir(), 'download')
+    download_dir.mkdir(parents=True, exist_ok=True)
+    zip_name = f"easytier_eui_logs_{time.strftime('%Y%m%d_%H%M%S')}.zip"
+    zip_path = download_dir / zip_name
+    try:
+        with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zf:
+            for entry in sorted(log_path.rglob('*')):
+                if not entry.is_file() or entry.is_symlink():
+                    continue
+                try:
+                    zf.write(entry, arcname=str(entry.relative_to(log_path)))
+                except (OSError, PermissionError):
+                    continue
+    except Exception as e:
+        zip_path.unlink(missing_ok=True)
+        raise HttpException(get_message('settings.log_zip_failed', error=str(e))) from e
+    return HttpResponse(file=str(zip_path), download_name=zip_name, mime_type='application/zip')
 
 def get_log_level(params=None, *args, **kwargs):
     return app_settings.get('log_level', 'warn')

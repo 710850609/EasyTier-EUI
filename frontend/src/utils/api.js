@@ -330,6 +330,7 @@ export const api = {
     setLogLevel: (params = {}) => post('/settings/set_log_level', params),
     getLogs: (params = {}) => get('/settings/get_logs', params, { toastError: false }),
     deleteLog: () => post('/settings/delete_log'),
+    getDownloadLogUrl: () => getFullUrl('/settings/download_log'),
     // setEnabledStartRecovery: (params = {}) => post('/settings/enabled_start_recovery', params),
     setWebviewDebug: (params = {}) => post('/settings/set_webview_debug', params),
     setIgnoreSslErrors: (params = {}) => post('/settings/set_ignore_ssl_errors', params),
@@ -347,6 +348,7 @@ export const api = {
     status: () => get('/auth/status', {}, { toastError: false }),
     login: (password) => post('/auth/login', { password }, {}, { toastError: false }),
     setPassword: (password, oldPassword) => post('/auth/set_password', { password, old_password: oldPassword }, {}, { toastError: false }),
+    getDownloadToken: () => get('/auth/get_download_token', {}, { toastError: false }),
   },
   // STUN 穿透相关
   stun: {

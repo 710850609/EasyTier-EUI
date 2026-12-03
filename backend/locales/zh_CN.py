@@ -34,6 +34,8 @@ MESSAGES = {
         "cache_deleted": "缓存已删除 ({size})",
         "logDeleted": "日志已删除",
         "log_deleted": "日志已删除，释放 {size}",
+        "log_not_found": "日志目录不存在",
+        "log_zip_failed": "日志压缩失败：{error}",
         "shutting_down": "正在关闭服务",
         "proxy_config_failed": "读取代理配置失败",
         "current_system_not_support": "当前系统不支持配置",
