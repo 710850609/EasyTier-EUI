@@ -147,13 +147,21 @@ async function request(url, options = {}, otherOptions = {}) {
     const contentType = response.headers.get('content-type')
     if (!response.ok) {
       console.error(response)
+      let message
       if (contentType && contentType.includes('application/json')) {
-        return await response.json().then(data => {
-          throw new Error(data.data || 'Status error 500')
-        })
+        const data = await response.json()
+        message = data.data || 'Status error 500'
       } else {
-        throw new Error(`HTTP status: ${response.status}\n${fullUrl}`)
+        message = `HTTP status: ${response.status}\n${fullUrl}`
       }
+      const error = new Error(message)
+      error.status = response.status
+      // 后端通过 Retry-After 头告知限流等待时长，供登录/改密等场景展示倒计时
+      const retryAfter = response.headers.get('Retry-After')
+      if (retryAfter != null && retryAfter !== '') {
+        error.retryAfter = parseInt(retryAfter, 10) || 0
+      }
+      throw error
     }    
     // 根据响应类型解析数据
     if (contentType && contentType.includes('application/json')) {

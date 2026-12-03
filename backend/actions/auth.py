@@ -61,6 +61,22 @@ class _AttemptGuard:
         with self._lock:
             self._records.pop(key, None)
 
+    def is_locked(self, key):
+        """当前是否处于锁定状态"""
+        now = time.monotonic()
+        with self._lock:
+            rec = self._records.get(key)
+            return bool(rec and rec['locked_until'] > now)
+
+    def remaining_lockout(self, key):
+        """返回距离解锁的剩余秒数（未锁定时为 0）"""
+        now = time.monotonic()
+        with self._lock:
+            rec = self._records.get(key)
+            if rec and rec['locked_until'] > now:
+                return max(0.0, rec['locked_until'] - now)
+        return 0.0
+
 
 # 登录与改密共用的失败退避控制器，两个接口以不同 key 独立计数
 _attempt_guard = _AttemptGuard()
@@ -70,6 +86,17 @@ def _client_ip_from_kwargs(kwargs):
     """从 dispatcher 注入的请求上下文获取客户端 IP，无法获取时按未知处理"""
     ip = (kwargs or {}).get('client_ip')
     return ip or 'unknown'
+
+
+def _locked_exception(guard_key, client_ip):
+    """构造「已锁定」异常：429 + Retry-After 剩余锁定秒数，前端据此展示倒计时"""
+    remaining = _attempt_guard.remaining_lockout(guard_key)
+    logger.warning(f"尝试过于频繁，已锁定 IP: {client_ip}（剩余 {remaining:.0f} 秒）")
+    return HttpException(
+        status_code=429,
+        message=get_message('error.access_login_locked'),
+        headers={'Retry-After': str(int(remaining))},
+    )
 
 
 def status(params=None, *args, **kwargs):
@@ -97,21 +124,20 @@ def login(params=None, *args, **kwargs):
     guard_key = f"login:{client_ip}"
     delay = _attempt_guard.acquire(guard_key)
     if delay is None:
-        logger.warning(f"登录尝试过于频繁，已锁定 IP: {client_ip}")
-        raise HttpException(
-            status_code=429,
-            message=get_message('error.access_login_locked'),
-        )
+        raise _locked_exception(guard_key, client_ip)
 
     salt_hex = auth.app_settings.get(auth.SETTINGS_KEY_SALT)
     pwd_hash_hex = auth.app_settings.get(auth.SETTINGS_KEY_HASH)
     if not auth.verify_password(password, salt_hex, pwd_hash_hex):
         logger.warning("访问密码校验失败")
-        time.sleep(delay)
         _attempt_guard.record_failure(guard_key)
+        # 本次失败刚好触发锁定则直接返回锁定状态，否则告知客户端本次退避等待时长
+        if _attempt_guard.is_locked(guard_key):
+            raise _locked_exception(guard_key, client_ip)
         raise HttpException(
             status_code=401,
             message=get_message('error.access_password_incorrect'),
+            headers={'Retry-After': str(int(delay))},
         )
     _attempt_guard.reset(guard_key)
     token = auth.issue_token(salt_hex, pwd_hash_hex)
@@ -142,20 +168,18 @@ def set_password(params=None, *args, **kwargs):
         guard_key = f"set_password:{client_ip}"
         delay = _attempt_guard.acquire(guard_key)
         if delay is None:
-            logger.warning(f"改密尝试过于频繁，已锁定 IP: {client_ip}")
-            raise HttpException(
-                status_code=429,
-                message=get_message('error.access_login_locked'),
-            )
+            raise _locked_exception(guard_key, client_ip)
         salt_hex = auth.app_settings.get(auth.SETTINGS_KEY_SALT)
         pwd_hash_hex = auth.app_settings.get(auth.SETTINGS_KEY_HASH)
         if not auth.verify_password(old_password, salt_hex, pwd_hash_hex):
             logger.warning("旧密码校验失败，拒绝修改/清除访问密码")
-            time.sleep(delay)
             _attempt_guard.record_failure(guard_key)
+            if _attempt_guard.is_locked(guard_key):
+                raise _locked_exception(guard_key, client_ip)
             raise HttpException(
                 status_code=401,
                 message=get_message('error.access_old_password_incorrect'),
+                headers={'Retry-After': str(int(delay))},
             )
         _attempt_guard.reset(guard_key)
     token = auth.set_password(password)

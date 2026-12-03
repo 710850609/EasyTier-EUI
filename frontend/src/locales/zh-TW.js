@@ -40,6 +40,7 @@ export default {
     confirmPasswordPlaceholder: '請再次輸入新存取密碼',
     login: '登入',
     loginFailed: '登入失敗，請檢查密碼',
+    retryAfter: '請等待 {seconds} 秒後重試',
     passwordRequired: '請輸入存取密碼',
     passwordMismatch: '兩次輸入的密碼不一致',
     oldPasswordPlaceholder: '請輸入舊存取密碼',

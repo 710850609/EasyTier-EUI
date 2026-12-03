@@ -40,6 +40,7 @@ export default {
     confirmPasswordPlaceholder: 'Bitte neues Zugriffspasswort erneut eingeben',
     login: 'Anmelden',
     loginFailed: 'Anmeldung fehlgeschlagen, bitte Passwort prüfen',
+    retryAfter: 'Bitte {seconds}s warten, bevor Sie es erneut versuchen',
     passwordRequired: 'Bitte Zugriffspasswort eingeben',
     passwordMismatch: 'Die beiden Passwörter stimmen nicht überein',
     oldPasswordPlaceholder: 'Bitte altes Zugriffspasswort eingeben',

@@ -40,6 +40,7 @@ export default {
     confirmPasswordPlaceholder: '请再次输入新访问密码',
     login: '登录',
     loginFailed: '登录失败，请检查密码',
+    retryAfter: '请等待 {seconds} 秒后重试',
     passwordRequired: '请输入访问密码',
     passwordMismatch: '两次输入的密码不一致',
     oldPasswordPlaceholder: '请输入旧访问密码',

@@ -40,6 +40,7 @@ export default {
     confirmPasswordPlaceholder: 'Veuillez saisir à nouveau le nouveau mot de passe d\'accès',
     login: 'Connexion',
     loginFailed: 'Échec de la connexion, veuillez vérifier le mot de passe',
+    retryAfter: 'Veuillez patienter {seconds}s avant de réessayer',
     passwordRequired: 'Veuillez saisir le mot de passe d\'accès',
     passwordMismatch: 'Les deux mots de passe ne correspondent pas',
     oldPasswordPlaceholder: 'Veuillez saisir l\'ancien mot de passe d\'accès',

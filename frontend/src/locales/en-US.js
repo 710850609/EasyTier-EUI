@@ -40,6 +40,7 @@ export default {
     confirmPasswordPlaceholder: 'Please enter the new access password again',
     login: 'Login',
     loginFailed: 'Login failed, please check the password',
+    retryAfter: 'Please wait {seconds}s before retrying',
     passwordRequired: 'Please enter the access password',
     passwordMismatch: 'The two passwords do not match',
     oldPasswordPlaceholder: 'Please enter the old access password',
