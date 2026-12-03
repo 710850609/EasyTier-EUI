@@ -27,6 +27,7 @@ class WebWin:
         self.port = result["port"]
 
         webview.settings['OPEN_EXTERNAL_LINKS_IN_BROWSER'] = True
+        webview.settings['IGNORE_SSL_ERRORS'] = True
 
         class Api:
             def window_open(self, url):

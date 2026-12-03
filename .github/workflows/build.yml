@@ -663,7 +663,7 @@ jobs:
   build-docker:
     needs: [build-linux-alpine, build-info]
     runs-on: ubuntu-latest
-    if: ${{ always() && !failure() && !cancelled() }}
+    if: ${{ github.event.inputs.build_linux_alpine == 'true' }}
     strategy:
       matrix:
         include:
@@ -760,7 +760,7 @@ jobs:
       - build-linux-alpine
       - build-docker
     runs-on: ubuntu-latest
-    if: ${{ always() && !failure() && !cancelled() }}
+    if: ${{ always() && github.event.inputs.build_linux_alpine == 'true' && !failure() && !cancelled() }}
     steps:
       - name: Login to GHCR
         uses: docker/login-action@v3

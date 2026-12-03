@@ -105,6 +105,7 @@ def run_webview_role(host, port):
 
     import webview
     webview.settings['OPEN_EXTERNAL_LINKS_IN_BROWSER'] = True
+    webview.settings['IGNORE_SSL_ERRORS'] = True
 
     title = f'易组网 {run_configs.build_version()}'
 
