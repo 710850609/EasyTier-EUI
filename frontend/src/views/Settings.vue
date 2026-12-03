@@ -435,14 +435,7 @@
       <var-collapse v-model="expandedBlocks" class="settings-collapse-inner">
         <var-collapse-item name="about">
       <template #title>
-        <div class="collapse-title"
-          @mousedown="startPress"
-          @mouseup="cancelPress"
-          @mouseleave="cancelPress"
-          @touchstart.prevent="startPress"
-          @touchend="cancelPress"
-          @touchcancel="cancelPress"
-          @touchmove="cancelPress">
+        <div class="collapse-title">
           <svg-icon type="mdi" :path="mdiInformation" width="24" height="24" color="var(--color-primary)" />
           <span class="block-title">{{ $t('settings.about.title') }}</span>
         </div>
@@ -451,7 +444,7 @@
         <!-- 版本信息卡片 -->
         <div class="about-version-card">
           <div class="version-main">
-            <img src="/icon.png" alt="Logo" style="width: 30px; height: 30px; border-radius: 50%; object-fit: cover;" />
+            <img src="/icon.png" alt="Logo" style="width: 30px; height: 30px; border-radius: 50%; object-fit: cover;cursor: pointer;" @click="onAboutTitleClick" />
             <span class="version-name">{{ $t('settings.about.appName') }} {{ forUser ? $t('settings.about.liteVersion') : '' }}</span>
           </div>
           <div class="version-actions">
@@ -485,113 +478,116 @@
       </template>
     </var-button>
 
-  <!-- GitHub辅助下载 -->
-  <var-dialog v-model:show="showGithubUrlPopup" :title="$t('settings.githubDownload')" :confirm-button-text="$t('settings.githubDownloadReadClipboard')" safe-area="false" @confirm="confirmGithubDownload" @cancel="showGithubUrlPopup = false">
-    <p>{{ $t('settings.githubDownloadDesc') }}</p>
-  </var-dialog>
+    <!-- GitHub辅助下载 -->
+    <var-dialog v-model:show="showGithubUrlPopup" :title="$t('settings.githubDownload')" :confirm-button-text="$t('settings.githubDownloadReadClipboard')" safe-area="false" @confirm="confirmGithubDownload" @cancel="showGithubUrlPopup = false">
+      <p>{{ $t('settings.githubDownloadDesc') }}</p>
+    </var-dialog>
 
-  <!-- 赞赏码 -->
-  <var-popup v-model:show="showRewardCdoe" :safe-area="true" :safe-area-top="true">
-    <var-result :description="$t('settings.about.rewardDesc')">
-      <template #image>
-        <img src="../../public/images/reward_code.jpg" style="width: 50%; height: 50%; border-radius: 50%; object-fit: cover;" />
-      </template>
-      <template #footer>
-        <var-button type="primary" @click="showRewardCdoe = false">{{ $t('common.close') }}</var-button>
-      </template>
-    </var-result>
-  </var-popup>
-
-  <!-- 弹窗更新说明 -->
-  <var-popup v-model:show="showEuiReleaseInfo" :safe-area="true" :safe-area-top="true">
-    <var-result type="info">
-      <template #image>
-         <MarkdownRenderer :content="`${euiChangeMarkdown}`" class="markdown-renderer" />
-      </template>
-      <template #footer>
-        <var-button type="primary" @click="showEuiReleaseInfo = false" style="margin: 10px;">{{ $t('common.close') }}</var-button>
-      </template>
-    </var-result>
-  </var-popup>
-
-  <!-- ET 版本更新说明 -->
-  <var-popup :default-style="false" v-model:show="showEtChangeLog" :safe-area="true" :safe-area-top="true">
-    <var-result type="info">
-      <template #image>
-        <MarkdownRenderer :content="etChangeLog" class="markdown-renderer" />
-      </template>
-      <template #footer>
-        <var-button type="primary" @click="showEtChangeLog = false">{{ $t('common.close') }}</var-button>
-      </template>
-    </var-result>
-  </var-popup>
-
-  <!-- 访问密码设置 -->
-  <var-dialog v-model:show="showAccessPasswordPopup" @before-close="beforeCloseAccessPassword" width="340px"
-    :close-on-click-overlay="false"
-    :confirm-button-text="$t('common.save')" :cancel-button-text="$t('common.cancel')">
-    <template #title>
-      <span>{{ accessPasswordEnabled ? $t('auth.changePassword') : $t('auth.setPassword') }}</span>
-    </template>
-    <div class="access-password-form">
-      <p class="auth-tip">{{ $t('auth.accessPasswordTip') }}</p>
-      <var-input
-        v-if="accessPasswordEnabled"
-        v-model="accessPasswordOld"
-        :type="showAccessPasswordOld ? 'text' : 'password'"
-        variant="outlined"
-        :placeholder="$t('auth.oldPasswordPlaceholder')"
-      >
-        <template #append-icon>
-          <svg-icon
-            type="mdi"
-            :path="showAccessPasswordOld ? mdiEyeOff : mdiEye"
-            width="18"
-            height="18"
-            @click="showAccessPasswordOld = !showAccessPasswordOld"
-            class="eye-icon"
-            size="8"
-          />
+    <!-- 赞赏码 -->
+    <var-popup v-model:show="showRewardCdoe" :safe-area="true" :safe-area-top="true">
+      <var-result :description="$t('settings.about.rewardDesc')">
+        <template #image>
+          <img src="../../public/images/reward_code.jpg" style="width: 50%; height: 50%; border-radius: 50%; object-fit: cover;" />
         </template>
-      </var-input>
-      <var-input
-        v-model="accessPasswordValue"
-        :type="showAccessPasswordValue ? 'text' : 'password'"
-        variant="outlined"
-        :placeholder="$t('auth.newPasswordPlaceholder')"
-      >
-        <template #append-icon>
-          <svg-icon
-            type="mdi"
-            :path="showAccessPasswordValue ? mdiEyeOff : mdiEye"
-            width="18"
-            height="18"
-            @click="showAccessPasswordValue = !showAccessPasswordValue"
-            class="eye-icon"
-            size="8"
-          />
+        <template #footer>
+          <var-button type="primary" @click="showRewardCdoe = false">{{ $t('common.close') }}</var-button>
         </template>
-      </var-input>
-      <var-input
-        v-model="accessPasswordConfirm"
-        :type="showAccessPasswordConfirm ? 'text' : 'password'"
-        variant="outlined"
-        :placeholder="$t('auth.confirmPasswordPlaceholder')"
-      >
-        <template #append-icon>
-          <svg-icon
-            type="mdi"
-            :path="showAccessPasswordConfirm ? mdiEyeOff : mdiEye"
-            width="18"
-            height="18"
-            @click="showAccessPasswordConfirm = !showAccessPasswordConfirm"
-            class="eye-icon"
-            size="8"
-          />
+      </var-result>
+    </var-popup>
+
+    <!-- 弹窗更新说明 -->
+    <var-popup v-model:show="showEuiReleaseInfo" :safe-area="true" :safe-area-top="true">
+      <var-result type="info">
+        <template #image>
+           <MarkdownRenderer :content="`${euiChangeMarkdown}`" class="markdown-renderer" />
         </template>
-      </var-input>
-    </div>
-  </var-dialog>
+        <template #footer>
+          <var-button type="primary" @click="showEuiReleaseInfo = false" style="margin: 10px;">{{ $t('common.close') }}</var-button>
+        </template>
+      </var-result>
+    </var-popup>
+
+    <!-- ET 版本更新说明 -->
+    <var-popup :default-style="false" v-model:show="showEtChangeLog" :safe-area="true" :safe-area-top="true">
+      <var-result type="info">
+        <template #image>
+          <MarkdownRenderer :content="etChangeLog" class="markdown-renderer" />
+        </template>
+        <template #footer>
+          <var-button type="primary" @click="showEtChangeLog = false">{{ $t('common.close') }}</var-button>
+        </template>
+      </var-result>
+    </var-popup>
+
+    <!-- 访问密码设置 -->
+    <var-dialog v-model:show="showAccessPasswordPopup" @before-close="beforeCloseAccessPassword" width="340px"
+      :close-on-click-overlay="false"
+      :confirm-button-text="$t('common.save')" :cancel-button-text="$t('common.cancel')">
+      <template #title>
+        <span>{{ accessPasswordEnabled ? $t('auth.changePassword') : $t('auth.setPassword') }}</span>
+      </template>
+      <div class="access-password-form">
+        <p class="auth-tip">{{ $t('auth.accessPasswordTip') }}</p>
+        <var-input
+          v-if="accessPasswordEnabled"
+          v-model="accessPasswordOld"
+          :type="showAccessPasswordOld ? 'text' : 'password'"
+          variant="outlined"
+          size="small"
+          :placeholder="$t('auth.oldPasswordPlaceholder')"
+        >
+          <template #append-icon>
+            <svg-icon
+              type="mdi"
+              :path="showAccessPasswordOld ? mdiEyeOff : mdiEye"
+              width="18"
+              height="18"
+              @click="showAccessPasswordOld = !showAccessPasswordOld"
+              class="eye-icon"
+              size="8"
+            />
+          </template>
+        </var-input>
+        <var-input
+          v-model="accessPasswordValue"
+          :type="showAccessPasswordValue ? 'text' : 'password'"
+          variant="outlined"
+          size="small"
+          :placeholder="$t('auth.newPasswordPlaceholder')"
+        >
+          <template #append-icon>
+            <svg-icon
+              type="mdi"
+              :path="showAccessPasswordValue ? mdiEyeOff : mdiEye"
+              width="18"
+              height="18"
+              @click="showAccessPasswordValue = !showAccessPasswordValue"
+              class="eye-icon"
+              size="8"
+            />
+          </template>
+        </var-input>
+        <var-input
+          v-model="accessPasswordConfirm"
+          :type="showAccessPasswordConfirm ? 'text' : 'password'"
+          variant="outlined"
+          size="small"
+          :placeholder="$t('auth.confirmPasswordPlaceholder')"
+        >
+          <template #append-icon>
+            <svg-icon
+              type="mdi"
+              :path="showAccessPasswordConfirm ? mdiEyeOff : mdiEye"
+              width="18"
+              height="18"
+              @click="showAccessPasswordConfirm = !showAccessPasswordConfirm"
+              class="eye-icon"
+              size="8"
+            />
+          </template>
+        </var-input>
+      </div>
+    </var-dialog>
   </div>
 </template>
 
@@ -608,7 +604,6 @@ import { useI18n } from 'vue-i18n'
 import SvgIcon from '@jamescoyle/vue-icon'
 import { mdiBrightness6, mdiDevTo, mdiMapOutline, mdiInformation, mdiWrench, mdiDraw, mdiEye, mdiEyeOff, mdiSecurity, mdiShieldHome } from '@mdi/js'
 
-const dev_toggle_timer = ref(null);
 // 手风琴折叠面板的展开状态（多开模式，非 accordion）
 const expandedBlocks = ref(['kernel', 'version'])
 const { t } = useI18n()
@@ -700,17 +695,27 @@ const toggleGlassEffect = (val) => {
 //     })
 // }
 
-const startPress = (e) => {
-  dev_toggle_timer.value = setTimeout(() => { 
-    getGithubMirrors()
-    loadPeerSource()
-    showDevContent.value = !showDevContent.value
-    toast.success(t(showDevContent.value ? 'settings.toast.devEnabled' : 'settings.toast.devDisabled'))
-  }, 3000);
-};
+const devClickCount = ref(0)
+let devClickResetTimer = null
 
-const cancelPress = () => {
-  clearTimeout(dev_toggle_timer.value);
+const enableDevContent = () => {
+  if (showDevContent.value) return
+  showDevContent.value = true
+  getGithubMirrors()
+  loadPeerSource()
+  toast.success(t('settings.toast.devEnabled'))
+}
+
+const onAboutTitleClick = () => {
+  if (showDevContent.value) return
+  devClickCount.value += 1
+  clearTimeout(devClickResetTimer)
+  devClickResetTimer = setTimeout(() => { devClickCount.value = 0 }, 1500)
+  if (devClickCount.value >= 5) {
+    devClickCount.value = 0
+    clearTimeout(devClickResetTimer)
+    enableDevContent()
+  }
 };
 
 const hasNewVersion = computed(() => etVersion.value.version && etVersion.value.version !== 'Nightly' && etVersion.value.latest_version && etVersion.value.version < etVersion.value.latest_version)
@@ -810,18 +815,24 @@ const restartWebService = async () => {
   try {
     await api.settings.restartWeb()
     toast.loading(t('settings.toast.restartWebService'))
-    setTimeout(() => waitForServerAndReload(), 2000)
+    const targetProtocol = httpsEnabled.value ? 'https:' : 'http:'
+    const targetUrl = `${targetProtocol}//${window.location.host}${window.location.pathname}${window.location.search}${window.location.hash}`
+    // https → http 降级：跨协议 fetch 会被混合内容策略拦截，改用顶层导航（不受限制）
+    const isDowngrade = window.location.protocol === 'https:' && !httpsEnabled.value
+    if (isDowngrade) {
+      setTimeout(() => { window.location.href = targetUrl }, 3000)
+    } else {
+      setTimeout(() => waitForServerAndReload(targetUrl), 1500)
+    }
   } catch (e) {
     restartingWeb.value = false
     console.error('restartWebService failed:', e)
   }
 }
 
-const waitForServerAndReload = (attempt = 0) => {
-  const targetProtocol = httpsEnabled.value ? 'https:' : 'http:'
-  const targetUrl = `${targetProtocol}//${window.location.host}${window.location.pathname}${window.location.search}${window.location.hash}`
-  const probeProtocol = (window.location.protocol === 'https:' && !httpsEnabled.value) ? 'http:' : window.location.protocol
-  const probeUrl = `${probeProtocol}//${window.location.host}/`
+const waitForServerAndReload = (targetUrl, attempt = 0) => {
+  // 只探测与当前页面同协议，保证不受混合内容限制
+  const probeUrl = `${window.location.protocol}//${window.location.host}/`
 
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 2000)
@@ -835,7 +846,7 @@ const waitForServerAndReload = (attempt = 0) => {
       if (attempt >= 30) {
         window.location.href = targetUrl
       } else {
-        setTimeout(() => waitForServerAndReload(attempt + 1), 1000)
+        setTimeout(() => waitForServerAndReload(targetUrl, attempt + 1), 1000)
       }
     })
 }
@@ -1351,6 +1362,11 @@ onMounted(() => {
     Promise.allSettled([loadVConsole(), loadPeerSource(), getGithubMirrors()])
   }
 
+  // 支持通过 URL #dev 打开开发者选项
+  if (window.location.hash === '#dev') {
+    enableDevContent()
+  }
+
   // 并行加载所有初始化数据（互不依赖，任一失败不影响其他）
   Promise.allSettled([
     getEuiInfo(),
@@ -1608,7 +1624,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 8px 0;
+  padding: 8px 15px;
 }
 
 .access-password-form .auth-tip {
