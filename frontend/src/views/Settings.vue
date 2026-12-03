@@ -414,6 +414,13 @@
               <var-switch variant :size="switchSize" v-model="testPeerSourceEnabled" :loading="changingPeerSource" @change="togglePeerSource" />
             </div>
             <div class="setting-row">
+              <span class="setting-label">{{ $t('settings.developer.visitUrl') }}</span>
+              <div class="setting-input-group">
+                <var-input v-model="visitUrl" variant="outlined" size="small" class="visit-url-input" :placeholder="$t('settings.developer.visitUrlPlaceholder')" blur-color="var(--color-primary)" />
+                <var-button type="primary" size="small" @click="jumpToUrl">{{ $t('settings.developer.jump') }}</var-button>
+              </div>
+            </div>
+            <div class="setting-row">
               <span class="setting-label">{{ $t('settings.developer.githubMirror') }}</span>
               <var-select v-model="githubMirror" variant="outlined" size="small" class="setting-select" placeholder="点击查看延迟">
                 <var-option v-for="item in githubMirrors" :key="item.url" :value="item.url" :label="item.label" class="version-option" disabled>
@@ -536,12 +543,12 @@
       :close-on-click-overlay="false"
       :confirm-button-text="$t('common.save')" :cancel-button-text="$t('common.cancel')">
       <template #title>
-        <span>{{ accessPasswordEnabled ? $t('auth.changePassword') : $t('auth.setPassword') }}</span>
+        <span>{{ $t('auth.setPassword') }}</span>
       </template>
       <div class="access-password-form">
         <p class="auth-tip">{{ $t('auth.accessPasswordTip') }}</p>
         <var-input
-          v-if="accessPasswordEnabled"
+          v-if="accessPasswordEnabled && !isLocal"
           v-model="accessPasswordOld"
           :type="showAccessPasswordOld ? 'text' : 'password'"
           variant="outlined"
@@ -560,6 +567,7 @@
             />
           </template>
         </var-input>
+        <div v-if="accessPasswordEnabled && !isLocal" class="access-password-form__forgot" @click="resetDialogRef.open()">{{ $t('auth.forgotPassword') }}</div>
         <var-input
           v-model="accessPasswordValue"
           :type="showAccessPasswordValue ? 'text' : 'password'"
@@ -600,11 +608,14 @@
         </var-input>
       </div>
     </var-dialog>
+
+    <ResetPasswordDialog ref="resetDialogRef" />
   </div>
 </template>
 
 <script setup>
 import MarkdownRenderer from '../components/MarkdownRenderer.vue'
+import ResetPasswordDialog from '../components/ResetPasswordDialog.vue'
 import { themeOptions, setThemeMode, themeMode, glassEffectEnabled, setGlassEffect } from '../config/theme.js'
 import { VCONSOLE_ENABLED_KEY } from '../config/storage-keys.js'
 import toast from '../components/toast.js'
@@ -634,6 +645,7 @@ const changingHttps = ref(false)
 const restartingWeb = ref(false)
 const systemTrayEnabled = ref(true)
 const accessPasswordEnabled = ref(false)
+const isLocal = ref(false)
 const showAccessPasswordPopup = ref(false)
 const showAccessPasswordOld = ref(false)
 const showAccessPasswordValue = ref(false)
@@ -641,6 +653,7 @@ const showAccessPasswordConfirm = ref(false)
 const accessPasswordOld = ref('')
 const accessPasswordValue = ref('')
 const accessPasswordConfirm = ref('')
+const resetDialogRef = ref(null)
 const changingPeerSource = ref(false)
 const testPeerSourceEnabled = ref(false)
 const vConsoleInstance = ref(null)
@@ -651,6 +664,7 @@ const etVersion = ref({ version: '', raw_version: '', latest_version: '', select
 const etVersionList = ref([])
 const githubMirror = ref('')
 const githubMirrors = ref([])
+const visitUrl = ref('')
 const buildVersion = ref('')
 const installPath = ref('')
 const forUser = ref(false)
@@ -885,8 +899,8 @@ const saveAccessPassword = async () => {
     toast.warning(t('auth.passwordTooShort'))
     return false
   }
-  // 已启用密码时，修改/清除均需校验旧密码
-  if (accessPasswordEnabled.value && !oldPwd) {
+  // 已启用密码且非本机访问时，修改/清除均需校验旧密码；本机访问免校验
+  if (accessPasswordEnabled.value && !isLocal.value && !oldPwd) {
     toast.warning(t('auth.oldPasswordRequired'))
     return false
   }
@@ -1080,6 +1094,13 @@ const getGithubMirrors = async (refresh = false) => {
   }
 }
 
+const jumpToUrl = () => {
+  const url = visitUrl.value.trim()
+  if (!url) return
+  const target = /^https?:\/\//i.test(url) ? url : `https://${url}`
+  window.open(target, '_blank')
+}
+
 const getEuiInfo = async () => {
   try {
     buildVersion.value = t('settings.toast.fetchingVersion')
@@ -1097,6 +1118,7 @@ const getEuiInfo = async () => {
     httpsEnabled.value = data.https_enabled !== undefined ? data.https_enabled : false
     systemTrayEnabled.value = data.system_tray_enabled !== undefined ? data.system_tray_enabled : true
     accessPasswordEnabled.value = data.access_password_enabled !== undefined ? data.access_password_enabled : false
+    isLocal.value = data.is_local !== undefined ? !!data.is_local : false
     if (euiReleaseInfo.value) {
       euiReleaseInfo.value = data.release_info
     }
@@ -1602,6 +1624,18 @@ onUnmounted(() => {
   color: var(--color-on-primary-container) !important;
 }
 
+.setting-input-group {
+  flex: 2;
+  min-width: 160px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.setting-input-group .visit-url-input {
+  flex: 1;
+}
+
 
 .setting-actions {
   display: flex;
@@ -1658,6 +1692,13 @@ onUnmounted(() => {
 
 .access-password-form .auth-tip {
   margin: 0;
+}
+
+.access-password-form__forgot {
+  font-size: 13px;
+  color: var(--color-primary);
+  cursor: pointer;
+  align-self: flex-end;
 }
 
 .eye-icon {

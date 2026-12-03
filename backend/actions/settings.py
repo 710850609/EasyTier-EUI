@@ -25,6 +25,7 @@ def eui_info(*args, **kwargs):
     install_path = Path(run_configs.log_dir()).parent
     install_path = install_path.resolve()
     is_docker = run_configs.is_docker()
+    client_ip = (kwargs or {}).get('client_ip')
     release_info = et_eui.get_release_info({'refresh': 'false', 'no_assets': 'true'}) or {}
     return {
         'build_version': run_configs.build_version(),
@@ -38,6 +39,7 @@ def eui_info(*args, **kwargs):
         'ignore_ssl_errors': app_settings.get('ignore_ssl_errors', False),
         'system_tray_enabled': app_settings.get('system_tray_enabled', True),
         'access_password_enabled': auth.is_enabled(),
+        'is_local': auth.is_local_ip(client_ip),
         'https_available': not run_configs.is_fn_system(),
         'https_enabled': (not run_configs.is_fn_system()) and app_settings.get('https_enabled', False),
         'release_info': release_info,

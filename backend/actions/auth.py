@@ -4,12 +4,16 @@
 访问鉴权相关 API
 """
 import logging
+import secrets
+import string
 import threading
 import time
+from pathlib import Path
 
 from http_dispatcher import auth
 from http_dispatcher.dispatcher import HttpException, HttpResponse
 from locales import get_message
+from utils import run_configs
 
 logger = logging.getLogger(__name__)
 
@@ -21,13 +25,14 @@ class _AttemptGuard:
     对外接口 acquire/record_failure/reset 保持不变，即可让所有使用方同时生效。
     """
 
-    def __init__(self, max_failures=5, base_delay=1.0, max_delay=30.0,
-                 lockout_seconds=60.0, reset_seconds=300.0):
+    def __init__(self, max_failures=7, base_delay=1.0, max_delay=30.0,
+                 lockout_seconds=60.0, reset_seconds=300.0, free_failures=0):
         self.max_failures = max_failures
         self.base_delay = base_delay
         self.max_delay = max_delay
         self.lockout_seconds = lockout_seconds
         self.reset_seconds = reset_seconds
+        self.free_failures = free_failures
         self._records = {}
         self._lock = threading.Lock()
 
@@ -44,6 +49,9 @@ class _AttemptGuard:
             else:
                 rec = {'failures': 0, 'locked_until': 0.0, 'last_failure': now}
                 self._records[key] = rec
+            # 前 free_failures 次失败免等待，之后开始指数退避
+            if rec['failures'] < self.free_failures:
+                return 0.0
             return min(self.base_delay * (2 ** rec['failures']), self.max_delay)
 
     def record_failure(self, key):
@@ -79,7 +87,7 @@ class _AttemptGuard:
 
 
 # 登录与改密共用的失败退避控制器，两个接口以不同 key 独立计数
-_attempt_guard = _AttemptGuard()
+_attempt_guard = _AttemptGuard(free_failures=2)
 
 
 def _client_ip_from_kwargs(kwargs):
@@ -163,8 +171,10 @@ def set_password(params=None, *args, **kwargs):
             status_code=400,
             message=get_message('error.access_password_too_short'),
         )
-    # 已启用密码时，修改/清除均需校验旧密码，防止凭证泄露后被篡改或清除
-    if auth.is_enabled():
+    # 已启用密码时，修改/清除均需校验旧密码，防止凭证泄露后被篡改或清除；
+    # 本机回环访问视为可信（等同物理接触），豁免旧密码校验
+    is_local = auth.is_local_ip(client_ip)
+    if auth.is_enabled() and not is_local:
         guard_key = f"set_password:{client_ip}"
         delay = _attempt_guard.acquire(guard_key)
         if delay is None:
@@ -200,3 +210,27 @@ def set_password(params=None, *args, **kwargs):
         },
         headers={'Set-Cookie': auth.clear_token_cookie_header()},
     )
+
+
+def reset_password(params=None, *args, **kwargs):
+    """忘记密码：生成 12 位随机新密码并写入 access_password.txt，返回密码文件路径。
+
+    新密码仅写入本机文件，接口本身不返回明文，避免密码在传输链路中泄露。
+    文件落盘位置：
+    - 飞牛系统：config_dir 的上一级（共享目录，可在文件管理器直接查看）
+    - 其余平台（Windows/Linux/macOS/Android）：log_dir 的上一级
+    """
+    alphabet = string.ascii_letters + string.digits
+    new_password = ''.join(secrets.choice(alphabet) for _ in range(12))
+    auth.set_password(new_password)
+
+    if run_configs.is_fn_system():
+        target_dir = Path(run_configs.config_dir()).parent
+    else:
+        target_dir = Path(run_configs.log_dir()).parent
+    target_dir.mkdir(parents=True, exist_ok=True)
+    password_file = target_dir / 'access_password.txt'
+    password_file.write_text(new_password, encoding='utf-8')
+
+    logger.info(f"已重置访问密码，密码文件: {password_file}")
+    return {'password_file': str(password_file)}

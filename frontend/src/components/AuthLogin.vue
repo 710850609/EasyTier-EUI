@@ -4,16 +4,21 @@
     :close-on-click-overlay="false"
     :close-on-key-escape="false"
     :cancel-button="false"
-    :confirm-button-text="$t('auth.login')"
+    :confirm-button-text="retryAfter > 0 ? $t('auth.retryAfter', { seconds: retryAfter }) : $t('auth.login')"
+    :confirm-button-text-color="retryAfter > 0 ? 'var(--color-warning)' : undefined"
     :confirm-button-loading="submitting"
     :confirm-button-disabled="retryAfter > 0"
     @before-close="beforeClose"
+    width="300px"
   >
     <template #title>
       <span>{{ $t('auth.loginTitle') }}</span>
     </template>
     <div class="auth-login">
-      <p class="auth-login__desc">{{ $t('auth.loginDesc') }}</p>
+      <div class="auth-login__header">
+        <p class="auth-login__desc">{{ $t('auth.loginDesc') }}</p>
+        <div class="auth-login__forgot" @click="resetDialogRef.open()">{{ $t('auth.forgotPassword') }}</div>
+      </div>
       <var-input
         v-model="password"
         :type="showPassword ? 'text' : 'password'"
@@ -34,10 +39,12 @@
           />
         </template>
       </var-input>
-      <p v-if="errorMessage" class="auth-login__error">{{ errorMessage }}</p>
-      <p v-if="retryAfter > 0" class="auth-login__countdown">{{ $t('auth.retryAfter', { seconds: retryAfter }) }}</p>
+      <p class="auth-login__error">{{ errorMessage }}</p>
     </div>
   </var-dialog>
+
+  <!-- 忘记密码：重置访问密码（独立组件） -->
+  <ResetPasswordDialog ref="resetDialogRef" />
 </template>
 
 <script setup>
@@ -47,6 +54,7 @@ import SvgIcon from '@jamescoyle/vue-icon'
 import { mdiEye, mdiEyeOff } from '@mdi/js'
 import api from '../utils/api.js'
 import { AUTH_REQUIRED_EVENT } from '../utils/auth.js'
+import ResetPasswordDialog from './ResetPasswordDialog.vue'
 
 const { t } = useI18n()
 
@@ -57,6 +65,8 @@ const submitting = ref(false)
 const showPassword = ref(false)
 const retryAfter = ref(0)
 let retryTimer = null
+
+const resetDialogRef = ref(null)
 
 const stopCountdown = () => {
   if (retryTimer) {
@@ -99,6 +109,10 @@ const submitLogin = async () => {
   const pwd = password.value || ''
   if (!pwd) {
     errorMessage.value = t('auth.passwordRequired')
+    return false
+  }
+  if (pwd.length < 4) {
+    errorMessage.value = t('auth.passwordTooShort')
     return false
   }
   errorMessage.value = ''
@@ -154,23 +168,38 @@ onUnmounted(() => {
   padding: 4px 0;
 }
 
+.auth-login__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
 .auth-login__desc {
-  margin: 0 0 16px;
+  margin: 0;
   font-size: 14px;
   color: var(--color-on-surface-variant);
   line-height: 1.6;
+  flex: 1;
+  min-width: 0;
 }
 
 .auth-login__error {
   margin: 8px 0 0;
   font-size: 12px;
+  line-height: 18px;
+  min-height: 18px;
   color: var(--color-danger);
 }
 
-.auth-login__countdown {
-  margin: 8px 0 0;
-  font-size: 12px;
-  color: var(--color-warning);
+.auth-login__forgot {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-primary);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .eye-icon {

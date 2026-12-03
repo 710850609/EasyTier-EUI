@@ -6,6 +6,7 @@
 - 变动：不再提供 armv7 和 x86 架构安卓版本
 ----
 - 新增：【设置】页面新增「安全访问」：访问密码 + HTTPS 访问
+- 新增：【设置】页面支持导出日志
 - 优化：STUN dynv6 的 httpToken 字段改为密码输入框，支持显示/隐藏
 - 优化：前端统一各页面配色
 - 优化：【节点】页面配置名过长显示问题
@@ -17,6 +18,7 @@
 - Changed: No longer providing armv7 and x86 architecture Android versions
 ---- 
 - New: Added "Secure Access" on the [Settings] page: access password + HTTPS access
+- New: [Settings] page supports exporting logs
 - Improved: STUN dynv6 httpToken field now uses a password input with show/hide toggle
 - Improved: Refactored the frontend unified colors across pages
 - Improved: [Node] Page configuration name too long display issues

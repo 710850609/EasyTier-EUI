@@ -241,8 +241,8 @@ def _enforce_access(request: HttpRequest, request_env=None):
     """鉴权闸门：仅在启用访问密码且非本机访问时校验令牌，返回续期后的新令牌"""
     if not auth.is_enabled():
         return None
-    # 登录接口本身无需令牌
-    if request.module_name == 'actions.auth' and request.function_name == 'login':
+    # 登录与重置密码接口本身无需令牌
+    if request.module_name == 'actions.auth' and request.function_name in ('login', 'reset_password'):
         return None
     if auth.is_local_client(request_env):
         # 本机回环豁免：仍需拦截浏览器跨站请求（CSRF），防止恶意网页向 localhost 发起状态变更

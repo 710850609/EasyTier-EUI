@@ -353,9 +353,9 @@ export const api = {
   },
   // 访问鉴权
   auth: {
-    status: () => get('/auth/status', {}, { toastError: false }),
     login: (password) => post('/auth/login', { password }, {}, { toastError: false }),
     setPassword: (password, oldPassword) => post('/auth/set_password', { password, old_password: oldPassword }, {}, { toastError: false }),
+    resetPassword: () => post('/auth/reset_password', {}, {}, { toastError: false }),
     getDownloadToken: () => get('/auth/get_download_token', {}, { toastError: false }),
   },
   // STUN 穿透相关
