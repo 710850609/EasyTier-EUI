@@ -60,6 +60,7 @@
 import { filteredMenuTree } from '../config/menu.js'
 import SvgIcon from '@jamescoyle/vue-icon'
 import { isVarletIcon, isImageIcon, isSvgIcon, getIconPath } from '../utils/iconHelper.js'
+import { vibrate } from '../utils/haptic.js'
 
 const props = defineProps({
   active: String
@@ -90,6 +91,7 @@ watch(() => props.active, (val) => {
 }, { immediate: true })
 
 const handleNavClick = (menu) => {
+  vibrate()
   // 如果有子菜单，显示弹窗
   if (menu?.children && menu.children.length > 0) {
     currentSubMenus.value = menu.children
@@ -103,6 +105,7 @@ const handleNavClick = (menu) => {
 }
 
 const handleSubMenuClick = (key) => {
+  vibrate()
   showSubMenu.value = false
   currentActive.value = currentParentKey.value
   emit('update:active', key)

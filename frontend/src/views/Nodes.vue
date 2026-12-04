@@ -491,6 +491,7 @@
 import { ref, reactive, computed, watch, onMounted, onUnmounted, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { copyToClipboard } from '../utils/clipboard.js'
+import { vibrate } from '../utils/haptic.js'
 import { api, cancelAllRequests } from '../utils/api.js'
 import toast from '../components/toast.js'
 import { Poller } from '../utils/poller.js'
@@ -1031,6 +1032,7 @@ const handleConfigChange = async () => {
 
 const startService = async () => {
   if (serviceOperating.value) return
+  vibrate()
   serviceOperating.value = true
   pendingAction.value = 'start'
   try {
@@ -1051,6 +1053,7 @@ const startService = async () => {
 
 const stopService = async () => {
   if (serviceOperating.value) return
+  vibrate()
   serviceOperating.value = true
   pendingAction.value = 'stop'
   try {

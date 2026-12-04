@@ -16,6 +16,9 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.PermissionRequest
@@ -730,6 +733,28 @@ class MainActivity : AppCompatActivity() {
                 return clip.getItemAt(0).text?.toString() ?: ""
             }
             return ""
+        }
+
+        @JavascriptInterface
+        fun vibrate(durationMs: Long) {
+            AppLogger.debug(TAG, "AndroidBridge.vibrate: $durationMs")
+            runOnUiThread {
+                val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val manager = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
+                    manager.defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+                }
+                if (vibrator.hasVibrator()) {
+                    vibrator.vibrate(
+                        VibrationEffect.createOneShot(
+                            durationMs,
+                            VibrationEffect.DEFAULT_AMPLITUDE
+                        )
+                    )
+                }
+            }
         }
     }
 }
