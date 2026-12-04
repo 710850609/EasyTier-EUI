@@ -903,6 +903,38 @@ html.dark .var-collapse-item {
   background: rgba(var(--color-surface-container-rgb, 51, 65, 85), 0.1) !important;
 }
 
+/* var-tooltip 内容自适应：长文本自动换行 + 限制最大宽度 */
+.var-tooltip__content-container {
+  /* pre-line 既支持 \n 手动换行，也允许长句自动折行 */
+  white-space: pre-line;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  line-height: 1.6;
+  max-width: 320px;
+}
+
+/* 移动端：Varlet 的 usePopover 只注册了 flip / offset / computeStyles，
+   没有 preventOverflow，浮层不会自动避让视口边缘，
+   长文本 tooltip 会横向溢出屏幕，因此改为屏幕居中固定展示 */
+@media (max-width: 767px) {
+  .var-tooltip__tooltip {
+    position: fixed !important;
+    left: 50% !important;
+    top: 50% !important;
+    /* 宽度交给内容决定，避免固定定位下被 left:50% 挤压成 50vw */
+    width: max-content !important;
+    max-width: calc(100vw - 32px) !important;
+    transform: translate(-50%, -50%) !important;
+  }
+
+  .var-tooltip__tooltip .var-tooltip__content-container {
+    /* 覆盖 Varlet 按 placement 生成的位移 */
+    transform: none !important;
+    max-width: calc(100vw - 32px) !important;
+    text-align: left;
+  }
+}
+
 /* ========== 性能优化：关闭毛玻璃效果 ========== */
 html.no-glass *,
 html.no-glass *::before,

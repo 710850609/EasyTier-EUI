@@ -3,6 +3,7 @@
 国际化支持 - 后端语言包
 """
 import re
+import sys
 from contextvars import ContextVar
 from typing import Dict, Any
 
@@ -156,3 +157,45 @@ def get_message(key: str, lang: str = None, **kwargs: Any) -> str:
         return match.group(0)
     
     return re.sub(r'\{(\w+)\}', replace_param, current)
+
+
+def get_system_lang() -> str:
+    """探测操作系统 UI 语言，映射到项目支持的语言代码。
+
+    用于 splash 等早于 HTTP 请求语言上下文建立的场景：此时用户语言尚未通过
+    Accept-Language 写入 _last_lang，只能依赖操作系统语言兜底。
+    探测失败时静默回退到默认语言。
+    """
+    try:
+        if sys.platform == 'win32':
+            import ctypes
+            langid = ctypes.windll.kernel32.GetUserDefaultUILanguage()
+            primary = langid & 0x3FF
+            if primary == 0x04:  # 中文
+                # 子语言区分简繁：0x0804 简体、0x0404 繁体、0x0C04 香港、0x1004 新加坡
+                return 'zh_TW' if langid in (0x0404, 0x0C04, 0x7C04) else 'zh_CN'
+            if primary == 0x09:  # 英语
+                return 'en_US'
+            if primary == 0x07:  # 德语
+                return 'de_DE'
+            if primary == 0x0C:  # 法语
+                return 'fr_FR'
+        elif sys.platform == 'darwin':
+            import subprocess
+            result = subprocess.run(
+                ['defaults', 'read', '-g', 'AppleLanguages'],
+                capture_output=True, text=True, timeout=2)
+            out = (result.stdout or '').lower()
+            if 'zh-hant' in out or 'zh-tw' in out or 'zh-hk' in out:
+                return 'zh_TW'
+            if 'zh' in out:
+                return 'zh_CN'
+            if 'en' in out:
+                return 'en_US'
+            if 'de' in out:
+                return 'de_DE'
+            if 'fr' in out:
+                return 'fr_FR'
+    except Exception:
+        pass
+    return DEFAULT_LANG

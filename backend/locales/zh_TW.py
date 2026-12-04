@@ -188,4 +188,7 @@ MESSAGES = {
         "stop_network_quit": "停組網並退出UI",
         "quit": "退出UI",
     },
+    "splash": {
+        "starting": "正在啟動，請稍候…",
+    },
 }

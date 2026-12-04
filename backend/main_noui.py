@@ -73,7 +73,8 @@ def _post_setup():
     elif run_configs.is_docker():
         services.start_all()
     from actions import stun
-    stun.start_enable()
+    # stun 自启放到后台线程，避免阻塞桌面 UI / 窗口启动
+    threading.Thread(target=stun.start_enable, daemon=True, name='stun-startup').start()
 
 
 def stop_server(handle: ServerHandle, port: int):

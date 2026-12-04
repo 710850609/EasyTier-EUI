@@ -188,4 +188,7 @@ MESSAGES = {
         "stop_network_quit": "Arrêter le réseau & quitter l'UI",
         "quit": "Quitter l'UI",
     },
+    "splash": {
+        "starting": "Démarrage en cours, veuillez patienter...",
+    },
 }

@@ -2479,10 +2479,3 @@ html.dark .traffic-item {
 }
 
 </style>
-
-<style>
-/* Nodes.vue: 使 tooltip 内容支持 \n 换行，如 hostname + Peer URI */
-.var-tooltip__content-container {
-  white-space: pre-line;
-}
-</style>

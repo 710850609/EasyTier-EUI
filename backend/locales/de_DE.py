@@ -188,4 +188,7 @@ MESSAGES = {
         "stop_network_quit": "Netzwerk stoppen & UI beenden",
         "quit": "UI beenden",
     },
+    "splash": {
+        "starting": "Wird gestartet, bitte warten...",
+    },
 }

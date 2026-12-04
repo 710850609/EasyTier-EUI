@@ -189,4 +189,7 @@ MESSAGES = {
         "stop_network_quit": "Stop Network & Exit UI",
         "quit": "Exit UI",
     },
+    "splash": {
+        "starting": "Starting, please wait...",
+    },
 }

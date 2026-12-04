@@ -122,14 +122,14 @@
                 </template>
               </var-select>
             </div>
-            <div class="setting-row" v-if="etVersion.selected_version != ''">
+            <div class="setting-row">
               <div class="setting-actions">
                 <var-chip v-if="hasNewVersion" type="warning" size="mini" plain>{{ $t('common.canUpgrade') }}</var-chip>
-                <var-button type="primary" size="small" @click="installEtCore(true)" auto-loading :loading="etInstallProgress.active">
-                  <!-- <var-icon name="download" /> -->
-                  {{ $t('common.install') }}
+                <var-button type="primary" size="small" @click="installEtCore(true)" auto-loading :loading="etInstallProgress.active" :disabled="!etVersion.selected_version">
+                    <!-- <var-icon name="download" /> -->
+                    {{ $t('common.install') }}
                 </var-button>
-                 <var-button type="primary" size="small" @click="handleShowEtChangeLog()">
+                <var-button type="primary" size="small" @click="handleShowEtChangeLog()" :disabled="!etVersion.selected_version">
                   <!-- <var-icon name="information-outline" /> -->
                   {{ $t('common.updateContent') }}
                 </var-button>
