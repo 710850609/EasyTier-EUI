@@ -11,6 +11,10 @@
 - 优化：前端统一各页面配色
 - 优化：【节点】页面配置名过长显示问题
 ----
+- 优化：移动端tip弹出溢出屏幕问题
+- 优化：win、mac版本启动显示等待画面
+- 优化：部分操作提供震动触感
+----
 - New: Added config options: auto-acquire public IPv6, share public IPv6 subnet, and public IPv6 subnet prefix
 - Improved: Shared network config now supports identifying mixed self-hosted STUN nodes or community nodes
 - Fixed: Windows now supports downloading natmap version 20261109
@@ -22,6 +26,10 @@
 - Improved: STUN dynv6 httpToken field now uses a password input with show/hide toggle
 - Improved: Refactored the frontend unified colors across pages
 - Improved: [Node] Page configuration name too long display issues
+----
+- Improved: Fixed the mobile tooltip overflowing off-screen issue
+- Improved: Windows and macOS versions show a waiting screen on startup
+- Improved: Added haptic feedback (vibration) for some actions
 ----
 
 ##  2.7
