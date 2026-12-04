@@ -739,13 +739,7 @@ class MainActivity : AppCompatActivity() {
         fun vibrate(durationMs: Long) {
             AppLogger.debug(TAG, "AndroidBridge.vibrate: $durationMs")
             runOnUiThread {
-                val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val manager = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
-                    manager.defaultVibrator
-                } else {
-                    @Suppress("DEPRECATION")
-                    getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-                }
+                val vibrator = getVibrator()
                 if (vibrator.hasVibrator()) {
                     vibrator.vibrate(
                         VibrationEffect.createOneShot(
@@ -754,6 +748,32 @@ class MainActivity : AppCompatActivity() {
                         )
                     )
                 }
+            }
+        }
+
+        @JavascriptInterface
+        fun hapticClick() {
+            AppLogger.debug(TAG, "AndroidBridge.hapticClick")
+            runOnUiThread {
+                val vibrator = getVibrator()
+                if (!vibrator.hasVibrator()) return@runOnUiThread
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    // Android 10+：系统预定义点击触感，短促自然，跟随系统触感强度设置
+                    vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
+                } else {
+                    // 兼容 Android 8/9：回退到短促点击震动
+                    vibrator.vibrate(VibrationEffect.createOneShot(10, VibrationEffect.DEFAULT_AMPLITUDE))
+                }
+            }
+        }
+
+        private fun getVibrator(): Vibrator {
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val manager = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
+                manager.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
             }
         }
     }
