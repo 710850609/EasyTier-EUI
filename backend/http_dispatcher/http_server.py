@@ -162,7 +162,10 @@ class ThreadedHTTPServer(ThreadingMixIn, HTTPServer):
                 tls_sock = self.tls_context.wrap_socket(sock, server_side=True)
                 return tls_sock, addr
             except Exception as e:
-                logging.warning(f"TLS 握手失败，按明文 HTTP 处理: {e}")
+                if isinstance(e, ssl.SSLError) and e.reason == 'SSLV3_ALERT_CERTIFICATE_UNKNOWN':
+                    logging.debug(f"客户端未信任证书")
+                else:
+                    logging.warning(f"[http_server] TLS 握手失败，按明文 HTTP 处理: {e}")
                 return sock, addr
         return sock, addr
 
