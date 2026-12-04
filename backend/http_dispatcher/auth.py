@@ -24,11 +24,12 @@ from utils import app_settings, run_configs
 
 logger = logging.getLogger(__name__)
 
-# 令牌有效期（秒）
-TOKEN_TTL_SECONDS = 30 * 60
+# 令牌有效期（秒）：默认 30 分钟，可在设置页「安全访问」中调整
+DEFAULT_TOKEN_TTL_SECONDS = 30 * 60
 
-# 续期阈值（秒）：剩余有效期低于该值时才重新签发，避免每次请求都签发
-RENEW_THRESHOLD_SECONDS = TOKEN_TTL_SECONDS // 2  # 15 分钟
+# 用户可配置的有效期上下界（秒），避免误设为 0 或过长
+MIN_TOKEN_TTL_SECONDS = 60
+MAX_TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60
 
 # 令牌 Cookie 名称（HttpOnly，前端 JS 无法读取，阻断 XSS 窃取）
 TOKEN_COOKIE_NAME = 'eui_token'
@@ -40,6 +41,7 @@ PBKDF2_ITERATIONS = 120000
 SETTINGS_KEY_SALT = 'access_password_salt'
 SETTINGS_KEY_HASH = 'access_password_hash'
 SETTINGS_KEY_LOCAL_AUTH = 'local_access_auth'
+SETTINGS_KEY_TOKEN_TTL = 'access_token_ttl_seconds'
 
 
 def is_enabled() -> bool:
@@ -80,6 +82,26 @@ def set_local_auth(enabled: bool) -> bool:
     return bool(enabled)
 
 
+def get_token_ttl() -> int:
+    """读取访问令牌有效期（秒），缺失或非法时回退默认值，并夹取到合法范围"""
+    try:
+        ttl = int(app_settings.get(SETTINGS_KEY_TOKEN_TTL, DEFAULT_TOKEN_TTL_SECONDS))
+    except (TypeError, ValueError):
+        ttl = DEFAULT_TOKEN_TTL_SECONDS
+    return max(MIN_TOKEN_TTL_SECONDS, min(MAX_TOKEN_TTL_SECONDS, ttl))
+
+
+def set_token_ttl(seconds: int) -> int:
+    """设置访问令牌有效期（秒），越界时夹取到合法范围后持久化"""
+    try:
+        ttl = int(seconds)
+    except (TypeError, ValueError):
+        ttl = DEFAULT_TOKEN_TTL_SECONDS
+    ttl = max(MIN_TOKEN_TTL_SECONDS, min(MAX_TOKEN_TTL_SECONDS, ttl))
+    app_settings.save(SETTINGS_KEY_TOKEN_TTL, ttl)
+    return ttl
+
+
 def set_password(password: str):
     """设置或清除访问密码。设置成功返回新令牌，清除返回 None"""
     if not password:
@@ -102,8 +124,9 @@ def _sign(payload: str, key: bytes) -> str:
     return hmac.new(key, payload.encode('utf-8'), hashlib.sha256).hexdigest()
 
 
-def issue_token(salt_hex: str, pwd_hash_hex: str, ttl: int = TOKEN_TTL_SECONDS) -> str:
+def issue_token(salt_hex: str, pwd_hash_hex: str, ttl: int = None) -> str:
     """签发令牌，令牌内容为过期时间戳，附加 HMAC 签名"""
+    ttl = get_token_ttl() if ttl is None else ttl
     exp = int(time.time()) + ttl
     payload = str(exp)
     sig = _sign(payload, _signing_key(salt_hex, pwd_hash_hex))
@@ -142,7 +165,7 @@ def verify_and_renew(token: str):
     if not result:
         return False, None
     remaining = result['exp'] - time.time()
-    if remaining <= RENEW_THRESHOLD_SECONDS:
+    if remaining <= get_token_ttl() // 2:
         return True, issue_token(salt_hex, pwd_hash_hex)
     return True, None
 
@@ -182,7 +205,7 @@ def token_cookie_header(token: str) -> str:
     """
     return (
         f"{TOKEN_COOKIE_NAME}={token}; "
-        f"Path=/; HttpOnly; SameSite=Strict; Max-Age={TOKEN_TTL_SECONDS}{_cookie_secure_flag()}"
+        f"Path=/; HttpOnly; SameSite=Strict; Max-Age={get_token_ttl()}{_cookie_secure_flag()}"
     )
 
 

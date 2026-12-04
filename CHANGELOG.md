@@ -11,6 +11,7 @@
 - 优化：前端统一各页面配色
 - 优化：【节点】页面配置名过长显示问题
 ----
+- 新增：【设置】页面支持设置牌有效期
 - 优化：移动端tip弹出溢出屏幕问题
 - 优化：win、mac版本启动显示等待画面
 - 优化：部分操作提供震动触感
@@ -27,6 +28,7 @@
 - Improved: Refactored the frontend unified colors across pages
 - Improved: [Node] Page configuration name too long display issues
 ----
+- New: [Settings] page now supports configuring Token Validity
 - Improved: Fixed the mobile tooltip overflowing off-screen issue
 - Improved: Windows and macOS versions show a waiting screen on startup
 - Improved: Added haptic feedback (vibration) for some actions

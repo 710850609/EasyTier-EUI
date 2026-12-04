@@ -152,7 +152,7 @@ def login(params=None, *args, **kwargs):
     logger.info("访问密码校验成功，已签发访问令牌")
     return HttpResponse(
         data={
-            'expires_in': auth.TOKEN_TTL_SECONDS,
+            'expires_in': auth.get_token_ttl(),
             'message': get_message('auth.login_success'),
         },
         headers={'Set-Cookie': auth.token_cookie_header(token)},
@@ -223,6 +223,15 @@ def set_local_access_auth(params=None, *args, **kwargs):
         raise HttpException(get_message('error.access_password_not_enabled'))
     auth.set_local_auth(enabled)
     return {'enabled': auth.is_local_auth_enabled()}
+
+
+def set_token_ttl(params=None, *args, **kwargs):
+    """设置访问令牌有效期（秒），越界时由后端夹取到合法范围"""
+    params = params or {}
+    seconds = params.get('seconds', auth.DEFAULT_TOKEN_TTL_SECONDS)
+    ttl = auth.set_token_ttl(seconds)
+    logger.info(f"已更新访问令牌有效期: {ttl} 秒")
+    return {'token_ttl': ttl}
 
 
 def reset_password(params=None, *args, **kwargs):

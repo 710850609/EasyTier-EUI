@@ -275,6 +275,26 @@
               </span>
               <var-switch variant :size="switchSize" v-model="localAccessAuth" :disabled="!accessPasswordEnabled" :loading="changingLocalAccessAuth" @change="toggleLocalAccessAuth" />
             </div>
+            <div class="setting-row" v-if="platform !== 'trim'">
+              <span class="setting-label">
+                {{ $t('auth.tokenTtl') }}
+                <var-tooltip :content="$t('auth.tokenTtlTip')" trigger="click">
+                  <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                </var-tooltip>
+              </span>
+              <var-select
+                class="setting-select"
+                v-model="tokenTtl"
+                variant="outlined"
+                size="small"
+                :disabled="!accessPasswordEnabled || changingTokenTtl"
+                @change="changeTokenTtl"
+                :options="tokenTtlOptions"
+                label-key="label"
+                value-key="value"
+              >
+              </var-select>
+            </div>
             <var-divider v-if="platform !== 'trim'" class="divider" />
             <div class="setting-row" v-if="platform !== 'trim'">
               <span class="setting-label">{{ $t('auth.restartWebService') }}</span>
@@ -656,6 +676,8 @@ const systemTrayEnabled = ref(true)
 const accessPasswordEnabled = ref(false)
 const localAccessAuth = ref(false)
 const changingLocalAccessAuth = ref(false)
+const tokenTtl = ref(30 * 60)
+const changingTokenTtl = ref(false)
 const isLocal = ref(false)
 const showAccessPasswordPopup = ref(false)
 const showAccessPasswordOld = ref(false)
@@ -712,6 +734,16 @@ const languageOptions = [
   { value: 'de', label: 'Deutsch' },
   { value: 'fr', label: 'Français' },
 ]
+
+const tokenTtlOptions = computed(() => [
+  { value: 5 * 60, label: t('auth.tokenTtlOptions.5m') },
+  { value: 15 * 60, label: t('auth.tokenTtlOptions.15m') },
+  { value: 30 * 60, label: t('auth.tokenTtlOptions.30m') },
+  { value: 60 * 60, label: t('auth.tokenTtlOptions.1h') },
+  { value: 2 * 60 * 60, label: t('auth.tokenTtlOptions.2h') },
+  { value: 12 * 60 * 60, label: t('auth.tokenTtlOptions.12h') },
+  { value: 24 * 60 * 60, label: t('auth.tokenTtlOptions.1d') },
+])
 
 const changeLanguage = (val) => {
   setLanguage(val)
@@ -861,6 +893,24 @@ const toggleLocalAccessAuth = async (val) => {
     console.error('toggleLocalAccessAuth failed:', e)
   } finally {
     changingLocalAccessAuth.value = false
+  }
+}
+
+let lastTokenTtl = 30 * 60
+
+const changeTokenTtl = async (val) => {
+  if (!accessPasswordEnabled.value) return
+  changingTokenTtl.value = true
+  try {
+    await api.auth.setTokenTtl({ seconds: val })
+    lastTokenTtl = val
+    tokenTtl.value = val
+    toast.success(t('auth.tokenTtlSaved'))
+  } catch (e) {
+    tokenTtl.value = lastTokenTtl
+    console.error('changeTokenTtl failed:', e)
+  } finally {
+    changingTokenTtl.value = false
   }
 }
 
@@ -1152,6 +1202,8 @@ const getEuiInfo = async () => {
     systemTrayEnabled.value = data.system_tray_enabled !== undefined ? data.system_tray_enabled : true
     accessPasswordEnabled.value = data.access_password_enabled !== undefined ? data.access_password_enabled : false
     localAccessAuth.value = data.local_access_auth !== undefined ? !!data.local_access_auth : false
+    tokenTtl.value = data.access_token_ttl !== undefined ? data.access_token_ttl : (30 * 60)
+    lastTokenTtl = tokenTtl.value
     isLocal.value = data.is_local !== undefined ? !!data.is_local : false
     if (euiReleaseInfo.value) {
       euiReleaseInfo.value = data.release_info

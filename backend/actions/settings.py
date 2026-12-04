@@ -40,6 +40,7 @@ def eui_info(*args, **kwargs):
         'system_tray_enabled': app_settings.get('system_tray_enabled', True),
         'access_password_enabled': auth.is_enabled(),
         'local_access_auth': auth.is_local_auth_enabled(),
+        'access_token_ttl': auth.get_token_ttl(),
         'is_local': auth.is_local_ip(client_ip),
         'https_available': not run_configs.is_fn_system(),
         'https_enabled': (not run_configs.is_fn_system()) and app_settings.get('https_enabled', False),
