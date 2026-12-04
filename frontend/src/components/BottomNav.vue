@@ -91,7 +91,7 @@ watch(() => props.active, (val) => {
 }, { immediate: true })
 
 const handleNavClick = (menu) => {
-  vibrate()
+  vibrate(10)
   // 如果有子菜单，显示弹窗
   if (menu?.children && menu.children.length > 0) {
     currentSubMenus.value = menu.children
@@ -105,7 +105,7 @@ const handleNavClick = (menu) => {
 }
 
 const handleSubMenuClick = (key) => {
-  vibrate()
+  vibrate(10)
   showSubMenu.value = false
   currentActive.value = currentParentKey.value
   emit('update:active', key)
