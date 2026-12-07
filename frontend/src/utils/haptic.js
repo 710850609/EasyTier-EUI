@@ -19,7 +19,7 @@ export const vibrate = () => {
   }
   // Web 环境回退到标准 Vibration API
   if (navigator.vibrate) {
-    navigator.vibrate(10)
+    navigator.vibrate(15)
   }
 }
 
