@@ -135,6 +135,25 @@ version_to_base36() {
     return 0
 }
 
+# 版本号转36进制数字（不补零，去掉左边0）
+version_to_base36_raw() {
+    local version="$1"
+    local base36_str
+    local result
+
+    base36_str=$(version_to_base36 "$version")
+    if [[ $? -ne 0 ]]; then
+        return 1
+    fi
+
+    # 去掉左边0，全部为0时返回 "0"
+    result=$(echo "$base36_str" | sed 's/^0*//')
+    [[ -z "$result" ]] && result="0"
+
+    echo "$result"
+    return 0
+}
+
 # 版本号转十进制数字
 version_to_num() {
     local version="$1"
@@ -205,16 +224,20 @@ two_char_to_dec() {
     return 0
 }
 
-# 36进制字符串（6位）转版本号
+# 36进制字符串转版本号（不足6位自动左边补0）
 base36_to_version() {
     local base36="$1"
     local v1 v2 v3
     
-    # 检查长度
-    if [[ ${#base36} -ne 6 ]]; then
-        echo "Error: 36进制字符串必须是6位" >&2
+    # 检查长度：超过6位报错，不足6位左边补0
+    if [[ ${#base36} -gt 6 ]]; then
+        echo "Error: 36进制字符串最多6位" >&2
         return 1
     fi
+    
+    while [[ ${#base36} -lt 6 ]]; do
+        base36="0${base36}"
+    done
     
     v1=$(two_char_to_dec "${base36:0:2}")
     v2=$(two_char_to_dec "${base36:2:2}")
@@ -246,15 +269,18 @@ show_usage() {
     echo "用法:"
     echo "  $0 -e <版本号>    # 编码为十进制数字 (如 2.5.0 → 3365712)"
     echo "  $0 -x <版本号>    # 编码为36进制字符串 (如 2.5.0 → 020500)"
+    echo "  $0 -r <版本号>    # 编码为36进制数字，去掉左边0 (如 2.5.0 → 20500)"
     echo "  $0 -d <数字>      # 解码十进制数字为版本号"
-    echo "  $0 -b <36进制>    # 解码36进制字符串为版本号 (如 10SDRR → 36.1021.999)"
+    echo "  $0 -b <36进制>    # 解码36进制字符串为版本号，不足6位自动左边补0 (如 10SDRR → 36.1021.999)"
     echo "  $0 -t             # 运行测试"
     echo ""
     echo "示例:"
     echo "  $0 -e 2.5.0       # 十进制: 3365712"
     echo "  $0 -x 2.5.0       # 36进制: 020500"
+    echo "  $0 -r 2.5.0       # 36进制数字: 20500"
     echo "  $0 -x 36.1021.999 # 36进制: 10SDRR"
     echo "  $0 -b 10SDRR      # 版本号: 36.1021.999"
+    echo "  $0 -b 20500       # 版本号: 2.5.0"
     echo "  $0 -d 61790391    # 版本号: 36.1021.999"
 }
 
@@ -354,6 +380,13 @@ case "$1" in
             exit 1
         fi
         version_to_base36 "$2"
+        ;;
+    -r|--raw-base36)
+        if [[ -z "$2" ]]; then
+            echo "Error: 请提供版本号" >&2
+            exit 1
+        fi
+        version_to_base36_raw "$2"
         ;;
     -d|--decode)
         if [[ -z "$2" ]]; then
