@@ -2217,7 +2217,7 @@ onMounted(async () => {
   if (window.location.href.includes('/cgi/ThirdParty/EasyTier-EUI.User/index.cgi')) {
     config.value.flags.no_tun = true
   }
-  api.settings.getEuiInfo().then(data => {
+  api.settings.getSysInfo().then(data => {
     platform.value = data.data.platform
   })
   getLanIps()

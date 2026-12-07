@@ -12,14 +12,16 @@ from pathlib import Path
 import tomlkit
 
 from actions import et_eui
+from actions.peers import get_peer_source
+from et_adapters import get_facade
 from http_dispatcher import auth
 from http_dispatcher.dispatcher import HttpException, HttpResponse
 from locales import get_message
-from utils import run_configs, github_util, log_util, app_settings
+from utils import run_configs, github_util, log_util, app_settings, et_run_info
 
 logger = logging.getLogger(__name__)
 
-def eui_info(*args, **kwargs):
+def sys_info(*args, **kwargs):
     platform = 'trim' if run_configs.is_fn_system() else sys.platform
     platform = 'android' if run_configs.IS_ANDROID else platform
     install_path = Path(run_configs.log_dir()).parent
@@ -27,6 +29,15 @@ def eui_info(*args, **kwargs):
     is_docker = run_configs.is_docker()
     client_ip = (kwargs or {}).get('client_ip')
     release_info = et_eui.get_release_info({'refresh': 'false', 'no_assets': 'true'}) or {}
+    try:
+        ver = get_facade().get_version()
+        dash_idx = ver.find('-')
+        et_version = ver[:dash_idx] if dash_idx > 0 else ver
+        et_log_level = et_run_info.get_log_level()
+    except Exception:
+        logger.exception('获取内核版本/日志级别失败')
+        et_version = ''
+        et_log_level = 'error'
     return {
         'build_version': run_configs.build_version(),
         'install_path': str(install_path),
@@ -34,7 +45,9 @@ def eui_info(*args, **kwargs):
         'for_user': run_configs.is_fn_system() and run_configs.DEFAULT_TRIM_APPNAME == 'EasyTier-EUI.User',
         'is_docker': is_docker,
         'log_level': get_log_level(),
-        # 'enabled_start_recovery': app_settings.get('enabled_start_recovery', True),
+        'et_version': f'{et_version}',
+        'et_log_level': et_log_level,
+        'peer_source_list': get_peer_source(),
         'webview_debug': app_settings.get('webview_debug', False),
         'ignore_ssl_errors': app_settings.get('ignore_ssl_errors', False),
         'system_tray_enabled': app_settings.get('system_tray_enabled', True),

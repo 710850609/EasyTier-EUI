@@ -690,7 +690,6 @@ const resetDialogRef = ref(null)
 const changingPeerSource = ref(false)
 const testPeerSourceEnabled = ref(false)
 const vConsoleInstance = ref(null)
-const isFetchingEtCoreVersion = ref(true)
 const isFetchingVersionList = ref(false)
 const isFetchingGithubMirrors = ref(true)
 const etVersion = ref({ version: '', raw_version: '', latest_version: '', selected_version: '' })
@@ -748,7 +747,7 @@ const tokenTtlOptions = computed(() => [
 const changeLanguage = (val) => {
   setLanguage(val)
   if (platform.value === 'android') {
-    api.settings.getEuiInfo()
+    api.settings.getSysInfo()
   }
 }
 
@@ -1034,20 +1033,6 @@ const loadPeerSource = async () => {
   }
 }
 
-const loadPeerSourceList = async () => {
-  try {
-    const { data } = await api.peers.getPeerSource()
-    if (Array.isArray(data)) {
-      data.forEach(e => {
-        peerSourceOptions.value.push({ value: e, label: e })
-      })
-      peerSource.value = data
-    }
-  } catch (e) {
-    console.error('获取可选节点失败:', e)
-  }
-}
-
 const savePeerSource = async () => {
   const loadingToast = toast.loading(t('settings.toast.saving'))
   await api.peers.setPeerSource({ peer_source: peerSource.value })
@@ -1071,21 +1056,6 @@ const addPeerSource = () => {
 }
 
 // 获取当前版本
-const getEtInfo = async () => {
-  try {
-    isFetchingEtCoreVersion.value = true
-    const { data } = await api.etCore.getConfig()
-    etLogLevel.value = data.log_level
-    delete data.log_level
-    etVersion.value = { ...etVersion.value, ...data }
-  } catch (e) {
-    console.error('获取内核版本失败:', e)
-    etVersion.value.raw_version = t('settings.getVersionFailed') + e.message
-  } finally {
-    isFetchingEtCoreVersion.value = false
-  }
-}
-
 const getEtReleaseInfo = async (refresh = false, showTip = true) => {
   isFetchingVersionList.value = true
   try {
@@ -1130,7 +1100,7 @@ const installEtCore = () => {
             etInstallProgress.value = { ...progress, active: false }
             loadingToast.clear()
             toast.success(progress.description || t('settings.toast.kernelInstalled', { version: etVersion.value.selected_version }))
-            getEtInfo()
+            getSysInfo()
             if (platform.value === 'android') {
               toast.success(t('settings.toast.restartToApply'))
             }
@@ -1184,16 +1154,22 @@ const jumpToUrl = () => {
   window.open(target, '_blank')
 }
 
-const getEuiInfo = async () => {
+const getSysInfo = async () => {
   try {
     buildVersion.value = t('settings.toast.fetchingVersion')
-    const { data } = await api.settings.getEuiInfo()
+    const { data } = await api.settings.getSysInfo()
     buildVersion.value = data.build_version
     installPath.value = data.install_path
     forUser.value = data.for_user
     platform.value = data.platform
     isDocker.value = data.is_docker
     logLevel.value = data.log_level
+    etVersion.value.version = data.et_version || ''
+    etLogLevel.value = data.et_log_level || 'error'
+    if (Array.isArray(data.peer_source_list)) {
+      peerSourceOptions.value = data.peer_source_list.map(e => ({ value: e, label: e }))
+      peerSource.value = data.peer_source_list
+    }
     // enabledStartRecovery.value = data.enabled_start_recovery || false
     webviewDebugEnabled.value = data.webview_debug || false
     ignoreSslErrors.value = data.ignore_ssl_errors || false
@@ -1288,11 +1264,11 @@ const waitForRestart = (targetVersion) => {
   const checkRestart = setInterval(async () => {
     retryCount++
     try {
-      const { data: euiInfo } = await api.settings.getEuiInfo()
-      if (euiInfo.build_version === targetVersion) {
+      const { data: sysInfo } = await api.settings.getSysInfo()
+      if (sysInfo.build_version === targetVersion) {
         clearInterval(checkRestart)
         waitingToast.clear()
-        buildVersion.value = euiInfo.build_version
+        buildVersion.value = sysInfo.build_version
         toast.success(t('settings.toast.updateCompleted'))
         window.location.reload()
       }
@@ -1506,9 +1482,7 @@ onMounted(() => {
 
   // 并行加载所有初始化数据（互不依赖，任一失败不影响其他）
   Promise.allSettled([
-    getEuiInfo(),
-    getEtInfo(),
-    loadPeerSourceList(),
+    getSysInfo(),
     getEtReleaseInfo(true, false),
     getEuiReleaseInfo(true, false),
   ])

@@ -22,7 +22,7 @@ EventTarget.prototype.addEventListener = function (type, listener, options) {
 }
 
 // const updateTitle = () => {
-//   api.settings.getEuiInfo()
+//   api.settings.getSysInfo()
 //   .then(res => document.title = `易组网 ${res.data.build_version}`)
 // }
 

@@ -285,7 +285,6 @@ export const api = {
     publicPeers: (params = {}) => get('/peers/public_peers', params),
     setEuiPeerSource: (params = {}) => post('/peers/set_eui_peer_source', params),
     getEuiPeerSource: (params = {}) => post('/peers/get_eui_peer_source', params),
-    getPeerSource: (params = {}) => post('/peers/get_peer_source', params),
     setPeerSource: (params = {}) => post('/peers/set_peer_source', params),
   },
   // 服务相关
@@ -318,7 +317,6 @@ export const api = {
   },
   // ET 核心相关
   etCore: {
-    getConfig: () => get('/et_core/get_config'),
     // getReleaseInfo: (data) => get('/et_core/get_release_info', data),
     getVersionList: (params = {}) => get('/et_core/version_list', params),
     install: (data) => post('/et_core/install', data, {}, {toastError: false}),
@@ -330,7 +328,7 @@ export const api = {
   // 设置相关
   settings: {
     shutdown: () => post('/settings/shutdown'),
-    getEuiInfo: () => get('/settings/eui_info', {}, { toastError: false }),
+    getSysInfo: () => get('/settings/sys_info', {}, { toastError: false }),
     getGithubMirrors: (params = {}) => get('/settings/github_mirrors', params),
     deleteCache: () => post('/settings/delete_cache'),
     releaseConfig: () => post('/settings/release_eui_config'),

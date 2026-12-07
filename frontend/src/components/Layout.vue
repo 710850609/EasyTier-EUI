@@ -129,7 +129,7 @@ onMounted(() => {
   window.addEventListener('resize', handleResizeDebounced)
   handleResize()
   loadVConsole()
-  api.settings.getEuiInfo().then(res => {
+  api.settings.getSysInfo().then(res => {
     if (res?.data?.platform) {
       setCurrentPlatform(res.data.platform)
     }

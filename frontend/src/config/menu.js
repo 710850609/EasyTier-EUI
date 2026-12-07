@@ -11,7 +11,7 @@
  * platforms 字段（可选）：限定菜单在哪些系统上显示
  *  - 未设置或为空数组：所有系统都显示
  *  - 设置为 ['win32', 'linux', 'trim']：仅在指定系统上显示
- *  - 平台值来自后端 /settings/eui_info 接口返回的 platform 字段
+ *  - 平台值来自后端 /settings/sys_info 接口返回的 platform 字段
  */
 
 import { ref, computed } from 'vue'
