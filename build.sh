@@ -7,6 +7,7 @@ declare -A PARAMS
 PARAMS[build_all]="false"
 PARAMS[download_proxy]="true"
 PARAMS[proxy_url]="https://ghfast.top"
+PARAMS[fnpack_url]="https://static2.fnnas.com/fnpack/fnpack-1.3.4-linux-amd64"
 PARAMS[arch]="x86_64"
 PARAMS[app_name]="EasyTier-EUI"
 # 解析 key=value 格式的参数
@@ -36,12 +37,14 @@ fi
 build_all="${PARAMS[build_all]}"
 download_proxy="${PARAMS[download_proxy]}"
 proxy_url="${PARAMS[proxy_url]}"
+fnpack_url="${PARAMS[fnpack_url]}"
 arch="${PARAMS[arch]}"
 app_name="${PARAMS[app_name]}"
 bin_dir="${app_name}/app/bin"
 echo "build_all: ${build_all}"
 echo "download_proxy: ${download_proxy}"
 echo "proxy_url: ${proxy_url}"
+echo "fnpack_url: ${fnpack_url}"
 echo "arch: ${arch}"
 echo "app_name: ${app_name}"
 echo "bin_dir: ${bin_dir}"
@@ -211,13 +214,28 @@ build_fpk() {
     echo "设置 manifest 的 os_min_version 为: ${os_min_version}"
 
     echo "开始打包 fpk"
-    if command -v fnpack >/dev/null 2>&1; then
-        echo "使用系统已安装的 fnpack 进行打包"
-        fnpack build --directory "${app_name}/"  || { echo "打包失败"; exit 1; }
-    else
-        echo "使用本地 fnpack 脚本进行打包"
-        ./fnpack.sh build --directory "${app_name}" || { echo "打包失败"; exit 1; }
-    fi 
+    # 检查签名证书与密钥文件是否存在，缺失则中止
+    if [ ! -f "./developer.key" ] || [ ! -f "./developer.crt" ]; then
+        echo "错误：缺少签名文件 ./developer.key 或 ./developer.crt"
+        exit 1
+    fi
+
+    # 当前目录没有 fnpack 可执行文件时，下载并重命名为 fnpack
+    if [ ! -x "./fnpack" ]; then
+        echo "未找到本地 fnpack，开始下载: ${fnpack_url}"
+        wget -O "fnpack" "${fnpack_url}"
+        if [ ! -f "./fnpack" ]; then
+            echo "下载 fnpack 失败"
+            exit 1
+        fi
+        chmod +x "./fnpack"
+    fi
+
+    # 导入签名证书
+    ./fnpack cert import -key ./developer.key -crt ./developer.crt
+
+    # 执行打包
+    ./fnpack build --directory "${app_name}/" || { echo "打包失败"; exit 1; }
 
     fpk_name="${app_name}-fnos-${arch}-${fpk_version}.fpk"
     rm -f "${fpk_name}"
