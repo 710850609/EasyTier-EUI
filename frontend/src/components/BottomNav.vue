@@ -28,6 +28,7 @@
     v-model:show="showSubMenu" 
     position="bottom"
     :safe-area="false"
+    :teleport="false"
   >
     <div class="submenu-popup">
       <div class="popup-title">{{ $t(currentSubMenuTitle) }}</div>
@@ -114,7 +115,7 @@ const handleSubMenuClick = (key) => {
 
 <style scoped>
 .bottom-nav {
-  position: fixed;
+  position: absolute;
   bottom: 0;
   left: 0;
   right: 0;
@@ -187,6 +188,11 @@ const handleSubMenuClick = (key) => {
 
 .submenu-popup {
   padding: 16px;
+  padding-bottom: calc(16px + var(--safe-area-inset-bottom, 0px));
+  max-height: calc(var(--app-height, 100vh) - 40px - var(--safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   background: rgba(var(--color-surface-container-rgb, 226, 236, 250), 0.08);
   backdrop-filter: blur(20px) saturate(140%);
   -webkit-backdrop-filter: blur(20px) saturate(140%);

@@ -243,9 +243,9 @@
             <div class="setting-row" v-if="httpsAvailable">
               <span class="setting-label">
                 {{ $t('auth.httpsEnabled') }}
-                <var-tooltip :content="$t('auth.httpsTip')" trigger="click">
+                <help-tip trigger="hover" :content="$t('auth.httpsTip')">
                   <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                </var-tooltip>
+                </help-tip>
               </span>
               <var-switch variant :size="switchSize" v-model="httpsEnabled" :loading="changingHttps" @change="toggleHttpsEnabled" />
             </div>
@@ -255,9 +255,9 @@
                 <var-chip :type="accessPasswordEnabled ? 'success' : 'info'" size="mini">
                   {{ accessPasswordEnabled ? $t('auth.enabled') : $t('auth.disabled') }}
                 </var-chip>
-                <var-tooltip :content="$t('auth.accessPasswordTip')" trigger="click">
+                <help-tip trigger="hover" :content="$t('auth.accessPasswordTip')">
                   <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                </var-tooltip>
+                </help-tip>
               </div>
               <div class="auth-actions">
                 <var-button type="primary" size="small" @click="openAccessPasswordPopup">
@@ -269,18 +269,18 @@
             <div class="setting-row" v-if="platform !== 'trim'">
               <span class="setting-label">
                 {{ $t('auth.localAccessAuth') }}
-                <var-tooltip :content="$t('auth.localAccessAuthTip')" trigger="click">
+                <help-tip trigger="hover" :content="$t('auth.localAccessAuthTip')">
                   <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                </var-tooltip>
+                </help-tip>
               </span>
               <var-switch variant :size="switchSize" v-model="localAccessAuth" :disabled="!accessPasswordEnabled" :loading="changingLocalAccessAuth" @change="toggleLocalAccessAuth" />
             </div>
             <div class="setting-row" v-if="platform !== 'trim'">
               <span class="setting-label">
                 {{ $t('auth.tokenTtl') }}
-                <var-tooltip :content="$t('auth.tokenTtlTip')" trigger="click">
+                <help-tip trigger="hover" :content="$t('auth.tokenTtlTip')">
                   <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                </var-tooltip>
+                </help-tip>
               </span>
               <var-select
                 class="setting-select"
@@ -385,9 +385,9 @@
             <div class="setting-row">
               <span class="setting-label">
                 {{ $t('settings.exportLog') }}
-                <var-tooltip :content="$t('settings.exportLogTip')" trigger="click">
+                <help-tip trigger="hover" :content="$t('settings.exportLogTip')">
                   <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                </var-tooltip>
+                </help-tip>
               </span>
               <var-button type="primary" size="small" @click="downloadLog">
                 <var-icon name="download" size="18" />
@@ -645,6 +645,7 @@
 <script setup>
 import MarkdownRenderer from '../components/MarkdownRenderer.vue'
 import ResetPasswordDialog from '../components/ResetPasswordDialog.vue'
+import HelpTip from '../components/HelpTip.vue'
 import { themeOptions, setThemeMode, themeMode, glassEffectEnabled, setGlassEffect } from '../config/theme.js'
 import { VCONSOLE_ENABLED_KEY } from '../config/storage-keys.js'
 import toast from '../components/toast.js'

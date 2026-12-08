@@ -21,6 +21,23 @@ EventTarget.prototype.addEventListener = function (type, listener, options) {
   originalAddEventListener.call(this, type, listener, opts)
 }
 
+// 维护 --app-height：以 visualViewport 实际可见视口高度为准。
+// 解决移动端地址栏收缩/展开、键盘弹出、以及不支持 dvh 的旧内核下
+// 100vh 大于真实可见视口而导致的底部导航/弹出层溢出问题。
+function setAppHeight() {
+  const vh = window.visualViewport
+    ? Math.round(window.visualViewport.height)
+    : window.innerHeight
+  document.documentElement.style.setProperty('--app-height', `${vh}px`)
+}
+setAppHeight()
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', setAppHeight)
+  window.visualViewport.addEventListener('scroll', setAppHeight)
+}
+window.addEventListener('resize', setAppHeight)
+window.addEventListener('orientationchange', setAppHeight)
+
 // const updateTitle = () => {
 //   api.settings.getSysInfo()
 //   .then(res => document.title = `易组网 ${res.data.build_version}`)

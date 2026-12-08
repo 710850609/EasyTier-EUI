@@ -20,6 +20,7 @@
     "@lezer/highlight": "^1.2.3",
     "@mdi/js": "^7.4.47",
     "@mdi/light-js": "^0.2.63",
+    "@popperjs/core": "^2.11.8",
     "@varlet/touch-emulator": "^3.14.0",
     "@varlet/ui": "^3.3.2",
     "codemirror": "^6.0.2",

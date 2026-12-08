@@ -10,6 +10,7 @@ import AuthLogin from './components/AuthLogin.vue'
 
 <style>
 :root {
+  --app-height: 100vh;
   --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
   --safe-area-inset-right: env(safe-area-inset-right, 0px);
   --safe-area-inset-left: env(safe-area-inset-left, 0px);
@@ -259,7 +260,6 @@ html body .var-checkbox-group--vertical .var-checkbox__wrap:not(:last-child)::af
   background: rgba(var(--color-surface-container-rgb, 212, 223, 250), 0.16) !important;
   backdrop-filter: blur(20px) saturate(130%) !important;
   -webkit-backdrop-filter: blur(20px) saturate(130%) !important;
-  will-change: backdrop-filter !important;
   border: none !important;
   box-shadow:
     0 4px 24px rgba(0, 0, 0, 0.10),
@@ -274,6 +274,26 @@ html.dark .var-popup__content[var-popup-cover] {
     0 8px 40px rgba(0, 0, 0, 0.3),
     inset 0 1px 0 rgba(255, 255, 255, 0.04),
     inset 0 -2px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+/* 毛玻璃入场时序修复
+ * Varlet 的 var-fade 作用在 .var-popup 根容器上，容器 opacity < 1 会形成 backdrop root，
+ * 子元素的 backdrop-filter 只能采样 root 内部，导致动画期间模糊失效（先清晰文字后突然变玻璃）。
+ * 这里让根容器恒为 opacity: 1，把淡入下沉到遮罩层与内容层自身，模糊全程有效。
+ */
+.var-popup.var-fade-enter-from,
+.var-popup.var-fade-leave-to {
+  opacity: 1 !important;
+}
+
+.var-popup.var-fade-enter-from .var-popup__overlay,
+.var-popup.var-fade-leave-to .var-popup__overlay {
+  opacity: 0;
+}
+
+.var-popup.var-fade-enter-from .var-popup__content,
+.var-popup.var-fade-leave-to .var-popup__content {
+  opacity: 0;
 }
 
 /* 弹窗顶部高光条 —— 模拟玻璃边缘反光 */
@@ -432,6 +452,26 @@ html.dark .var-popup__content.var-popup--left::before {
 .var-select__menu {
   border-radius: 12px;
 }
+/* 移动端：teleport 到 body 的弹窗（如节点页右上角设置面板）
+   锚定可见视口高度，避免 fixed 的 inset:0 锚定布局视口导致溢出 */
+@media (max-width: 767px) {
+  .var-popup {
+    position: fixed;
+    top: 0;
+    bottom: auto;
+    height: var(--app-height, 100vh);
+  }
+}
+
+/* 移动端：底部二级菜单弹窗不 teleport，留在 .layout 内，
+   用 absolute 填充已知精确高度（--app-height）的容器，
+   与底部导航同机制。选择器更具体，优先于上条全局规则 */
+.layout.is-mobile .var-popup {
+  position: absolute;
+  inset: 0;
+  height: auto;
+}
+
 /* 底部弹出层圆角 */
 .var-popup--bottom {
   border-radius: 20px 20px 0 0 !important;
@@ -848,7 +888,7 @@ html body .var-menu__menu.var--box.var-menu--menu-background-color:not(:has(.var
   border: none !important;
   border-left: 2px solid rgba(255, 255, 255, 0.25) !important;
   border-right: 2px solid rgba(255, 255, 255, 0.25) !important;
-  border-radius: 12px !important;
+  border-radius: 16px !important;
   box-shadow:
     0 2px 4px rgba(0, 0, 0, 0.32),
     0 8px 24px rgba(0, 0, 0, 0.22),
@@ -901,38 +941,6 @@ html.dark body .var-menu__menu.var--box.var-menu--menu-background-color:not(:has
 
 html.dark .var-collapse-item {
   background: rgba(var(--color-surface-container-rgb, 51, 65, 85), 0.1) !important;
-}
-
-/* var-tooltip 内容自适应：长文本自动换行 + 限制最大宽度 */
-.var-tooltip__content-container {
-  /* pre-line 既支持 \n 手动换行，也允许长句自动折行 */
-  white-space: pre-line;
-  overflow-wrap: break-word;
-  word-break: break-word;
-  line-height: 1.6;
-  max-width: 320px;
-}
-
-/* 移动端：Varlet 的 usePopover 只注册了 flip / offset / computeStyles，
-   没有 preventOverflow，浮层不会自动避让视口边缘，
-   长文本 tooltip 会横向溢出屏幕，因此改为屏幕居中固定展示 */
-@media (max-width: 767px) {
-  .var-tooltip__tooltip {
-    position: fixed !important;
-    left: 50% !important;
-    top: 50% !important;
-    /* 宽度交给内容决定，避免固定定位下被 left:50% 挤压成 50vw */
-    width: max-content !important;
-    max-width: calc(100vw - 32px) !important;
-    transform: translate(-50%, -50%) !important;
-  }
-
-  .var-tooltip__tooltip .var-tooltip__content-container {
-    /* 覆盖 Varlet 按 placement 生成的位移 */
-    transform: none !important;
-    max-width: calc(100vw - 32px) !important;
-    text-align: left;
-  }
 }
 
 /* ========== 性能优化：关闭毛玻璃效果 ========== */

@@ -186,12 +186,12 @@
                   </span>
                 </template>
                 <template v-else>
-                  <var-tooltip v-if="'hostname' == col.key" :content="parseNode(node, col.key) + (node['peer_uri'] ? '\n' + node['peer_uri'] : '')">
+                  <help-tip v-if="'hostname' == col.key" trigger="hover" :content="parseNode(node, col.key) + (node['peer_uri'] ? '\n' + node['peer_uri'] : '')">
                     <span class="cell-text" @click="handleClickCell(node, col.key)">{{ parseNode(node, col.key) }}</span>
-                  </var-tooltip>
-                  <var-tooltip v-else-if="['tunnel_proto'].includes(col.key)" :content="parseNode(node, col.key)">
+                  </help-tip>
+                  <help-tip v-else-if="['tunnel_proto'].includes(col.key)" trigger="hover" :content="parseNode(node, col.key)">
                     <span class="cell-text" @click="handleClickCell(node, col.key)">{{ parseNode(node, col.key) }}</span>
-                  </var-tooltip>
+                  </help-tip>
                   <span v-else class="cell-text" @click="handleClickCell(node, col.key)">{{ parseNode(node, col.key) }}</span>
                 </template>
               </td>
@@ -204,12 +204,12 @@
                     <div class="relay-section-header">
                       <span class="relay-section-title">{{ $t('nodes.nextRelayHop') }}</span>
                       <span class="relay-connector">→</span>
-                      <var-tooltip :content="node.relay_path[0]?.hostname || ''">
+                      <help-tip trigger="hover" :content="node.relay_path[0]?.hostname || ''">
                         <span class="relay-hop-name">{{ node.relay_path[0]?.hostname || '?' }}</span>
-                      </var-tooltip>
-                      <var-tooltip v-if="node.relay_path[0]?.remote_addrs?.length" :content="node.relay_path[0].remote_addrs[0]">
+                      </help-tip>
+                      <help-tip v-if="node.relay_path[0]?.remote_addrs?.length" trigger="hover" :content="node.relay_path[0].remote_addrs[0]">
                         <span class="relay-hop-url relay-hop-url-single">{{ formatRelayUrl(node.relay_path[0].remote_addrs[0]) }}</span>
-                      </var-tooltip>
+                      </help-tip>
                     </div>
                   </div>
                   <div v-if="showProxyInfo && node.proxy_cidrs && node.proxy_cidrs.length && expandedProxyNodes.has(node.id)" class="proxy-section">
@@ -321,9 +321,9 @@
                     <span class="relay-hop-name">{{ node.relay_path[0]?.hostname || '?' }}</span>
                   </div>
                   <div v-if="node.relay_path[0]?.remote_addrs?.length" class="relay-hop-url-line">
-                    <var-tooltip :content="node.relay_path[0].remote_addrs[0]">
+                    <help-tip trigger="hover" :content="node.relay_path[0].remote_addrs[0]">
                       <span class="relay-hop-url">{{ formatRelayUrl(node.relay_path[0].remote_addrs[0]) }}</span>
-                    </var-tooltip>
+                    </help-tip>
                   </div>
                 </div>
               </div>
@@ -500,6 +500,7 @@ import { mdiCircle, mdiArrowDecisionOutline, mdiVectorLink, mdiTextBoxSearchOutl
 import { mdilArrowDown, mdilArrowUp } from '@mdi/light-js'
 import SvgIcon from '@jamescoyle/vue-icon'
 import LogViewer from '../components/LogViewer.vue'
+import HelpTip from '../components/HelpTip.vue'
 
 const { t } = useI18n()
 
@@ -1178,7 +1179,7 @@ onUnmounted(() => {
 }
 
 .nodes-page.card-mode .mobile-node-list {
-  padding-bottom: 64px;
+  padding-bottom: calc(64px + var(--safe-area-inset-bottom, 0px) + 16px);
 }
 
 .stats-bar {

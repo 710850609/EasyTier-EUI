@@ -202,8 +202,10 @@ onUnmounted(() => {
 /* 移动端样式 - 使用类名控制 */
 .layout.is-mobile {
   flex-direction: column;
-  height: 100vh;
+  height: var(--app-height, 100vh);
   padding: 0;
+  /* 作为底部导航/弹出层的定位基准，使它们锚定在真实可见视口内 */
+  position: relative;
 }
 
 .layout.is-mobile .main-content {
@@ -242,8 +244,9 @@ onUnmounted(() => {
 @media (max-width: 767px) {
   .layout {
     flex-direction: column;
-    height: 100vh;
+    height: var(--app-height, 100vh);
     padding: 0;
+    position: relative;
   }
   
   .side-menu {

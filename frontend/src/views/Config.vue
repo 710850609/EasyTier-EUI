@@ -348,40 +348,25 @@
                         <var-checkbox v-model="config.flags[feature.key]">
                           {{ $t(feature.label) }}
                         </var-checkbox>
-                        <var-tooltip v-if="feature.tooltip" teleport="body">
+                        <help-tip v-if="feature.tooltip" trigger="hover" :content="$t(feature.tooltip)">
                           <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                          <template #content>
-                            <div class="tooltip-multiline">
-                              {{ $t(feature.tooltip) }}
-                            </div>
-                          </template>
-                        </var-tooltip>
+                        </help-tip>
                       </div>
                       <div class="feature-item">
                         <var-checkbox v-model="config.ipv6_public_addr_provider">
                           {{ $t('config.flags.ipv6_public_addr_provider.label') }}
                         </var-checkbox>
-                        <var-tooltip teleport="body">
+                        <help-tip trigger="hover" :content="$t('config.flags.ipv6_public_addr_provider.tooltip')">
                           <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                          <template #content>
-                            <div class="tooltip-multiline">
-                              {{ $t('config.flags.ipv6_public_addr_provider.tooltip') }}
-                            </div>
-                          </template>
-                        </var-tooltip>
+                        </help-tip>
                       </div>
                       <div class="feature-item">
                         <var-checkbox v-model="config.ipv6_public_addr_auto">
                           {{ $t('config.flags.ipv6_public_addr_auto.label') }}
                         </var-checkbox>
-                        <var-tooltip teleport="body">
+                        <help-tip trigger="hover" :content="$t('config.flags.ipv6_public_addr_auto.tooltip')">
                           <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                          <template #content>
-                            <div class="tooltip-multiline">
-                              {{ $t('config.flags.ipv6_public_addr_auto.tooltip') }}
-                            </div>
-                          </template>
-                        </var-tooltip>
+                        </help-tip>
                       </div>
                     </div>
                   </div>
@@ -400,27 +385,19 @@
 
                   <div class="input-row">
                     <div class="input-section">
-                      <var-tooltip trigger="click">
+                      <help-tip trigger="hover" :content="$t('config.tunNameHint')">
                         <div class="section-subtitle">{{ $t('config.tunName') }}
                           <var-icon name="help-circle-outline" size="16" class="help-icon" />
                         </div>
-                        <template #content>
-                          <div class="tooltip-multiline">
-                            {{ $t('config.tunNameHint') }}
-                          </div>
-                        </template>
-                      </var-tooltip>
+                      </help-tip>
                       <var-input v-model="config.flags.dev_name" :placeholder="$t('config.tunNamePlaceholder')" variant="outlined" size="small" />
                     </div>
                     <div class="input-section">
-                      <var-tooltip trigger="click">
+                      <help-tip trigger="hover" :content="$t('config.tunMtuHint')">
                         <div class="section-subtitle">{{ $t('config.tunMtu') }}
                           <var-icon name="help-circle-outline" size="16" class="help-icon" />
                         </div>
-                        <template #content>
-                          <div class="tooltip-multiline">{{ $t('config.tunMtuHint') }}</div>
-                        </template>
-                      </var-tooltip>
+                      </help-tip>
                       <var-input
                         v-model="mtuStr"
                         type="number"
@@ -434,25 +411,19 @@
 
                   <div class="input-row">
                     <div class="input-section">
-                      <var-tooltip trigger="click">
+                      <help-tip trigger="hover" :content="$t('config.tldDnsZoneHint')">
                         <div class="section-subtitle">{{ $t('config.tldDnsZone') }}
                           <var-icon name="help-circle-outline" size="16" class="help-icon" />
                         </div>
-                        <template #content>
-                          <div class="tooltip-multiline">{{ $t('config.tldDnsZoneHint') }}</div>
-                        </template>
-                      </var-tooltip>
+                      </help-tip>
                       <var-input v-model="config.flags.tld_dns_zone" :placeholder="$t('config.tldDnsZonePlaceholder')" :rules="(v) => (v == null || v === '' || v.endsWith('.')) || $t('config.tldDnsZoneError')" variant="outlined" size="small" />
                     </div>
                     <div class="input-section">
-                      <var-tooltip trigger="click">
+                      <help-tip trigger="hover" :content="$t('config.ipv6PublicAddrPrefixHint')">
                         <div class="section-subtitle">{{ $t('config.ipv6PublicAddrPrefix') }}
                           <var-icon name="help-circle-outline" size="16" class="help-icon" />
                         </div>
-                        <template #content>
-                          <div class="tooltip-multiline">{{ $t('config.ipv6PublicAddrPrefixHint') }}</div>
-                        </template>
-                      </var-tooltip>
+                      </help-tip>
                       <var-input v-model="config.ipv6_public_addr_prefix" :placeholder="$t('config.ipv6PublicAddrPrefixPlaceholder')" variant="outlined" size="small" />
                     </div>
                   </div>
@@ -482,14 +453,9 @@
                         <var-checkbox v-model="config.flags[feature.key]">
                           {{ $t(feature.label) }}
                         </var-checkbox>
-                        <var-tooltip v-if="feature.tooltip" teleport="body">
+                        <help-tip v-if="feature.tooltip" trigger="hover" :content="$t(feature.tooltip)">
                           <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                          <template #content>
-                            <div class="tooltip-multiline">
-                              {{ $t(feature.tooltip) }}
-                            </div>
-                          </template>
-                        </var-tooltip>
+                        </help-tip>
                       </div>
                     </div>
                   </div>
@@ -506,14 +472,9 @@
                         <var-checkbox v-model="config.flags[feature.key]">
                           {{ $t(feature.label) }}
                         </var-checkbox>
-                        <var-tooltip v-if="feature.tooltip" teleport="body">
+                        <help-tip v-if="feature.tooltip" trigger="hover" :content="$t(feature.tooltip)">
                           <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                          <template #content>
-                            <div class="tooltip-multiline">
-                              {{ $t(feature.tooltip) }}
-                            </div>
-                          </template>
-                        </var-tooltip>
+                        </help-tip>
                       </div>
                     </div>
                   </div>
@@ -538,9 +499,9 @@
 
                   <div class="input-section">
                     <div class="section-subtitle">{{ $t('config.listeners') }}
-                      <var-tooltip :content="$t('config.listenersHint')" trigger="click">
+                      <help-tip trigger="hover" :content="$t('config.listenersHint')">
                           <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                      </var-tooltip>
+                      </help-tip>
                     </div>
                     <var-select
                       v-model="config.listeners"
@@ -591,14 +552,9 @@
                         <var-checkbox v-model="config.flags[feature.key]">
                           {{ $t(feature.label) }}
                         </var-checkbox>
-                        <var-tooltip v-if="feature.tooltip" teleport="body">
+                        <help-tip v-if="feature.tooltip" trigger="hover" :content="$t(feature.tooltip)">
                           <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                          <template #content>
-                            <div class="tooltip-multiline">
-                              {{ $t(feature.tooltip) }}
-                            </div>
-                          </template>
-                        </var-tooltip>
+                        </help-tip>
                       </div>
                     </div>
                   </div>
@@ -606,11 +562,11 @@
 
                   <div class="input-row">
                     <div class="input-section">
-                      <var-tooltip :content="$t('config.workerCountHint')" trigger="click">
+                      <help-tip trigger="hover" :content="$t('config.workerCountHint')">
                         <div class="section-subtitle">{{ $t('config.workerCount') }}
                           <var-icon name="help-circle-outline" size="16" class="help-icon" />
                         </div>
-                      </var-tooltip>
+                      </help-tip>
                       <var-input
                         v-model="multiThreadCountStr"
                         :placeholder="$t('config.workerCountPlaceholder')"
@@ -649,11 +605,11 @@
                       </var-select>
                     </div>
                     <div class="input-section">
-                      <var-tooltip :content="$t('config.rateLimitRxHint')" trigger="click">
+                      <help-tip trigger="hover" :content="$t('config.rateLimitRxHint')">
                         <div class="section-subtitle">{{ $t('config.rateLimitRx') }}
                           <var-icon name="help-circle-outline" size="16" class="help-icon" />
                         </div>
-                      </var-tooltip>
+                      </help-tip>
                       <var-input
                         v-model="config.flags.instance_recv_bps_limit"
                         :placeholder="$t('config.rateLimitRxPlaceholder')"
@@ -685,40 +641,25 @@
                           <var-checkbox v-model="config.flags.enable_exit_node">
                             {{ $t('config.flags.enable_exit_node.label') }}
                           </var-checkbox>
-                          <var-tooltip teleport="body">
+                          <help-tip trigger="hover" :content="$t('config.flags.enable_exit_node.tooltip')">
                             <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                            <template #content>
-                              <div class="tooltip-multiline">
-                                {{ $t('config.flags.enable_exit_node.tooltip') }}
-                              </div>
-                            </template>
-                          </var-tooltip>
+                          </help-tip>
                         </div>
                         <div class="feature-item">
                           <var-checkbox v-model="config.flags.relay_all_peer_rpc">
                             {{ $t('config.flags.relay_all_peer_rpc.label') }}
                           </var-checkbox>
-                          <var-tooltip teleport="body">
+                          <help-tip trigger="hover" :content="$t('config.flags.relay_all_peer_rpc.tooltip')">
                             <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                            <template #content>
-                              <div class="tooltip-multiline">
-                                {{ $t('config.flags.relay_all_peer_rpc.tooltip') }}
-                              </div>
-                            </template>
-                          </var-tooltip>
+                          </help-tip>
                         </div>
                         <div class="feature-item">
                           <var-checkbox v-model="config.flags.proxy_forward_by_system">
                             {{ $t('config.flags.proxy_forward_by_system.label') }}
                           </var-checkbox>
-                          <var-tooltip teleport="body">
+                          <help-tip trigger="hover" :content="$t('config.flags.proxy_forward_by_system.tooltip')">
                             <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                            <template #content>
-                              <div class="tooltip-multiline">
-                                {{ $t('config.flags.proxy_forward_by_system.tooltip') }}
-                              </div>
-                            </template>
-                          </var-tooltip>
+                          </help-tip>
                         </div>
                       </div>
                     </div>
@@ -726,9 +667,9 @@
                     <div class="input-row">
                       <div class="input-section">
                         <div class="section-subtitle">{{ $t('config.socks5Port') }}
-                          <var-tooltip :content="$t('config.socks5PortHint')" trigger="click">
+                          <help-tip trigger="hover" :content="$t('config.socks5PortHint')">
                             <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                          </var-tooltip>
+                          </help-tip>
                         </div>
                         <var-input
                           v-model="config.socks5_proxy"
@@ -740,11 +681,11 @@
                         />
                       </div>
                       <div class="input-section">
-                        <var-tooltip :content="$t('config.forwardWhitelistHint')" trigger="click">
+                        <help-tip trigger="hover" :content="$t('config.forwardWhitelistHint')">
                           <div class="section-subtitle">{{ $t('config.forwardWhitelist') }}
                             <var-icon name="help-circle-outline" size="16" class="help-icon" />
                           </div>
-                        </var-tooltip>
+                        </help-tip>
                         <var-input
                           v-model="config.flags.relay_network_whitelist"
                           multiple
@@ -757,11 +698,11 @@
                       </div>
                     <div class="input-row">
                       <div class="input-section">
-                        <var-tooltip :content="$t('config.exitNodesHint')" trigger="click">
+                        <help-tip trigger="hover" :content="$t('config.exitNodesHint')">
                           <div class="section-subtitle">{{ $t('config.exitNodes') }}
                             <var-icon name="help-circle-outline" size="16" class="help-icon" />
                           </div>
-                        </var-tooltip>
+                        </help-tip>
                         <var-select
                           v-model="config.exit_nodes"
                           :placeholder="$t('config.exitNodesPlaceholder')"
@@ -786,11 +727,11 @@
                         </var-select>
                       </div>
                       <div class="input-section">
-                        <var-tooltip :content="$t('config.customRoutesHint')" trigger="click">
+                        <help-tip trigger="hover" :content="$t('config.customRoutesHint')">
                           <div class="section-subtitle">{{ $t('config.customRoutes') }}
                             <var-icon name="help-circle-outline" size="16" class="help-icon" />
                           </div>
-                        </var-tooltip>
+                        </help-tip>
                         <var-select
                           v-model="config.routes"
                           :placeholder="$t('config.customRoutesPlaceholder')"
@@ -817,16 +758,13 @@
                     </div>
                     <var-divider />
                     <div class="forward-section">
-                      <var-tooltip teleport="body" trigger="click" :offset-x="80">
+                      <help-tip trigger="hover" :offset-x="80" :content="$t('config.subnetProxyHint')">
                         <template #default>
                           <div class="section-subtitle">{{ $t('config.subnetProxy') }}
                             <var-icon name="help-circle-outline" size="16" class="help-icon" />
                           </div>
                         </template>
-                        <template #content>
-                          <div class="tooltip-multiline">{{ $t('config.subnetProxyHint') }}</div>
-                        </template>
-                      </var-tooltip>
+                      </help-tip>
                       <div class="port-forward-table">
                         <div class="port-forward-row port-forward-header subnet-proxy-row">
                           <div class="port-forward-cell">{{ $t('config.subnetCidr') }}</div>
@@ -875,16 +813,13 @@
                     </div>
                     <var-divider />
                     <div class="forward-section">
-                      <var-tooltip teleport="body" trigger="click" :offset-x="80">
+                      <help-tip trigger="hover" :offset-x="80" :content="$t('config.portForwardHint')">
                         <template #default>
                           <div class="section-subtitle">{{ $t('config.portForward') }}
                             <var-icon name="help-circle-outline" size="16" class="help-icon" />
                           </div>
                         </template>
-                        <template #content>
-                          <div class="tooltip-multiline">{{ $t('config.portForwardHint') }}</div>
-                        </template>
-                      </var-tooltip>
+                      </help-tip>
                       <div class="port-forward-table">
                         <div class="port-forward-row port-forward-header">
                           <div class="port-forward-cell">{{ $t('config.protocol') }}</div>
@@ -1083,6 +1018,7 @@ import { useI18n } from 'vue-i18n'
 import toast from '../components/toast.js'
 import { api } from '../utils/api.js'
 import CodeEditor from '../components/CodeEditor.vue'
+import HelpTip from '../components/HelpTip.vue'
 import SvgIcon from '@jamescoyle/vue-icon'
 import { mdiEye, mdiEyeOff, mdiHomeEdit, mdiRouterNetwork, mdiMonitor, mdiLanConnect, mdiTuneVariant, mdiPlus, mdiDrawPen, mdiShareOutline, mdiSquareEditOutline, mdiTrashCanOutline, mdiDraw, mdiShapeSquareRoundedPlus, mdiClipboardTextMultipleOutline, mdiLineScan, mdiRotateRight, mdiFlashlight, mdiFlashlightOff, mdiHeadDotsHorizontalOutline } from '@mdi/js'
 import { mdilAccount, mdilLock } from '@mdi/light-js'
@@ -2997,12 +2933,6 @@ html.dark .sk-breathe {
   gap: 16px;
 }
 
-.tooltip-multiline {
-  white-space: pre-line;   /* 识别 \n 换行 */
-  line-height: 1.6;        /* 行间距 */
-  max-width: 300px;
-}
-
 .forward-content {
   display: flex;
   flex-direction: column;
@@ -3394,11 +3324,6 @@ html.dark .sk-breathe {
 
   .editor-title {
     font-size: 14px;
-  }
-  
-  :global(.var-tooltip__content-container.var-tooltip--default) {
-    margin-left: 20px !important;
-    --tooltip-border-radius: 10px
   }
 
   /* 端口转发移动端卡片布局 */
