@@ -125,7 +125,7 @@
             <!-- 弹出菜单遮罩层，用于关闭菜单 -->
             <div v-if="showMoreMenu" class="menu-click-outside" @click="showMoreMenu = false"></div>
             <var-menu v-model:show="showMoreMenu" trigger="manual" placement="bottom-end" :offset-y="10" :offset-x="12" v-if="showMode === 0">
-              <var-button text round class="column-btn" @click="showMoreMenu = !showMoreMenu">
+              <var-button text round class="column-btn" @click="showMoreMenu = !showMoreMenu; vibrate()">
                 <var-icon name="menu" size="20" color="var(--color-on-surface)" />
               </var-button>
               <template #menu>
@@ -1019,6 +1019,7 @@ import toast from '../components/toast.js'
 import { api } from '../utils/api.js'
 import CodeEditor from '../components/CodeEditor.vue'
 import HelpTip from '../components/HelpTip.vue'
+import { vibrate } from '../utils/haptic.js'
 import SvgIcon from '@jamescoyle/vue-icon'
 import { mdiEye, mdiEyeOff, mdiHomeEdit, mdiRouterNetwork, mdiMonitor, mdiLanConnect, mdiTuneVariant, mdiPlus, mdiDrawPen, mdiShareOutline, mdiSquareEditOutline, mdiTrashCanOutline, mdiDraw, mdiShapeSquareRoundedPlus, mdiClipboardTextMultipleOutline, mdiLineScan, mdiRotateRight, mdiFlashlight, mdiFlashlightOff, mdiHeadDotsHorizontalOutline } from '@mdi/js'
 import { mdilAccount, mdilLock } from '@mdi/light-js'

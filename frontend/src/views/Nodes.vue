@@ -75,7 +75,7 @@
           text
           round
           class="column-btn"
-          @click="showFilterMenu = true"
+          @click="showFilterMenu = true; vibrate()"
         >
           <var-icon name="menu" size="24" color="var(--color-on-surface)" />
         </var-button>
