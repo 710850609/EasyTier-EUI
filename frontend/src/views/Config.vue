@@ -481,6 +481,28 @@
                   </div>
                   <var-divider />
 
+                  <div class="feature-section">
+                    <div class="section-subtitle udp-fec-title">
+                      <span>{{ $t('config.udpFec') }}</span>
+                      <var-chip class="udp-fec-chip" size="mini">{{ $t('config.experimental') }}</var-chip>
+                    </div>
+                    <div class="feature-grid">
+                      <div
+                        v-for="feature in udpFecSwitches"
+                        :key="feature.key"
+                        class="feature-item"
+                      >
+                        <var-checkbox v-model="config.flags[feature.key]">
+                          {{ $t(feature.label) }}
+                        </var-checkbox>
+                        <help-tip v-if="feature.tooltip" trigger="hover" :content="$t(feature.tooltip)">
+                          <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                        </help-tip>
+                      </div>
+                    </div>
+                  </div>
+                  <var-divider />
+
                   <div class="input-row">
                     <div class="input-section">
                       <div class="section-subtitle">{{ $t('config.defaultProtocol') }}</div>
@@ -1196,6 +1218,12 @@ const connectionProxySwitches = [
   { key: 'enable_quic_proxy', label: 'config.flags.enable_quic_proxy.label', tooltip: 'config.flags.enable_quic_proxy.tooltip' },
   { key: 'disable_quic_input', label: 'config.flags.disable_quic_input.label', tooltip: 'config.flags.disable_quic_input.tooltip' },
   { key: 'use_smoltcp', label: 'config.flags.use_smoltcp.label', tooltip: 'config.flags.use_smoltcp.tooltip' },
+]
+
+const udpFecSwitches = [
+  { key: 'enable_udp_fec', label: 'config.flags.enable_udp_fec.label', tooltip: 'config.flags.enable_udp_fec.tooltip' },
+  { key: 'enable_udp_fec_kcp', label: 'config.flags.enable_udp_fec_kcp.label', tooltip: 'config.flags.enable_udp_fec_kcp.tooltip' },
+  { key: 'enable_udp_fec_quic', label: 'config.flags.enable_udp_fec_quic.label', tooltip: 'config.flags.enable_udp_fec_quic.tooltip' },
 ]
 
 const performanceSwitches = [
@@ -3036,6 +3064,17 @@ html.dark .sk-breathe {
   font-weight: 600;
   color: var(--color-text);
   margin-bottom: 12px;
+}
+
+.udp-fec-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.udp-fec-title :deep(.var-chip) {
+  background: #FFF8DC !important;
+  color: #8B6914 !important;
 }
 
 .feature-section {

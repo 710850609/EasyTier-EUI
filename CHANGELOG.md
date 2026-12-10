@@ -16,7 +16,8 @@
 - 优化：win、mac版本启动显示等待画面
 - 优化：部分操作提供震动触感
 ----
-- 优化：提示组件渲染
+- 新增：【配置】页面支持压缩算法 LZO、 UDP 向前纠错（需要内核>=2.7.1）
+- 优化：界面UI
 ----
 - New: Added config options: auto-acquire public IPv6, share public IPv6 subnet, and public IPv6 subnet prefix
 - Improved: Shared network config now supports identifying mixed self-hosted STUN nodes or community nodes
@@ -34,6 +35,9 @@
 - Improved: Fixed the mobile tooltip overflowing off-screen issue
 - Improved: Windows and macOS versions show a waiting screen on startup
 - Improved: Added haptic feedback (vibration) for some actions
+----
+- Added: The [Configuration] page now supports the LZO compression algorithm and UDP Forward Error Correction (FEC) (requires kernel >= 2.7.1)
+- Improved: UI
 ----
 
 ##  2.7
