@@ -31,14 +31,36 @@ defineProps({
 <style scoped>
 .page-toolbar {
   flex-shrink: 0;
+  position: relative;
+  /* 分割线两端渐变宽度：窄屏至少 32px，宽屏按 5% 自适应拉长 */
+  --pt-divider-fade: max(32px, 5%);
   margin: var(--pt-margin, -16px -16px 12px);
   padding: var(--pt-pad-y, 14px) var(--pt-pad-x, 16px);
   border-radius: 0;
   background: var(--color-body);
-  border-bottom: 1px solid var(--color-outline-variant);
   min-width: 0;
   z-index: 10;
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  transition: box-shadow 0.2s ease;
+}
+
+/* 底部分割线：中段实线，两端各在 --pt-divider-fade 内渐变淡出。
+   工具栏背景是全宽铺满的，内边距只作用于内容，因此线一定会比内容宽；
+   统一在此处用"实线 + 两端淡出"收口，所有使用该组件的页面自动生效 */
+.page-toolbar::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0,
+    var(--color-outline-variant) var(--pt-divider-fade),
+    var(--color-outline-variant) calc(100% - var(--pt-divider-fade)),
+    transparent 100%
+  );
 }
 
 .page-toolbar.is-scrolled {

@@ -125,7 +125,7 @@ export default {
     },
     optionalInitialNodes: 'Optional Initial Nodes',
     initialNodes: {
-      eui: 'EasyTier-EUI Maintained Node',
+      eui: 'Built-in',
       placeholder: 'Enter optional node',
     },
 

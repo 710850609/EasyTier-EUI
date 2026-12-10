@@ -121,7 +121,7 @@ export default {
     },
     optionalInitialNodes: '可選初始節點',
     initialNodes: {
-      eui: '易組網維護節點',
+      eui: '內建',
       placeholder: '輸入可選節點',
     },
 

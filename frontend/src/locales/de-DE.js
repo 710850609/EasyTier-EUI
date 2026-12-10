@@ -94,7 +94,7 @@ export default {
     theme: { light: 'Hell', dark: 'Dunkel', auto: 'Auto' },
     optionalInitialNodes: 'Optionale Startknoten',
     initialNodes: {
-      eui: 'EasyTier-EUI Wartungsknoten',
+      eui: 'Integriert',
       placeholder: 'Optionalen Knoten eingeben',
     },
     language: { label: 'Sprache' },

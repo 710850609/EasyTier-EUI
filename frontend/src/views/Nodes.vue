@@ -1213,8 +1213,12 @@ onUnmounted(() => {
 }
 
 .nodes-page.card-mode .list-header {
-  border-bottom: none;
+  background: transparent;
   padding: 4px 8px 8px 14px;
+}
+
+.nodes-page.card-mode .list-header::after {
+  display: none;
 }
 
 
@@ -1245,8 +1249,21 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: 12px;
   padding: 4px 12px 4px 16px;
-  border-bottom: 1px solid var(--color-outline-variant);
+  background: var(--color-surface-container-high);
   flex-shrink: 0;
+  position: relative;
+}
+
+/* 统计条与表头同色，用渐变线做分组提示而非硬分割 */
+.list-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--divider-gradient);
+  pointer-events: none;
 }
 
 .list-stats {
@@ -1440,7 +1457,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   background: var(--color-surface-container-low) !important;
-  border: none;
+  border: var(--card-border);
   box-shadow: var(--card-shadow);
   /*margin-bottom: var(--safe-area-inset-bottom, 0px);*/
 }
@@ -1453,6 +1470,31 @@ onUnmounted(() => {
   position: relative;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+}
+
+/* PC 端加宽滚动条命中区域：滚动条本身撑大便于鼠标拖拽，
+   thumb 再用透明边框内缩，可见粗细保持克制，不破坏表格扁平观感 */
+@media (min-width: 768px) {
+  .table-wrapper::-webkit-scrollbar {
+    width: 8px;
+    height: 10px;
+  }
+
+  .table-wrapper::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .table-wrapper::-webkit-scrollbar-thumb {
+    background: var(--color-outline);
+    background-clip: padding-box;
+    border: 2px solid transparent;
+    border-radius: 5px;
+  }
+
+  .table-wrapper::-webkit-scrollbar-thumb:hover {
+    background: var(--color-on-surface-variant);
+    background-clip: padding-box;
+  }
 }
 
 @media (max-width: 767px) {
@@ -1520,11 +1562,11 @@ onUnmounted(() => {
   min-width: 800px;
 }
 
-/* 首行固定 - 所有表头统一样式，使用 surface-container 背景 */
+/* 首行固定 - 所有表头统一样式，使用 surface-container-high 背景以形成可感知的层级抬升 */
 .fixed-header th {
   position: sticky;
   top: 0;
-  background: var(--color-surface-container);
+  background: var(--color-surface-container-high);
   z-index: 20;
 }
 
@@ -1534,14 +1576,14 @@ onUnmounted(() => {
   top: 0;
   left: 0;
   z-index: 25;
-  background: var(--color-surface-container);
+  background: var(--color-surface-container-high);
 }
 
 /* 首列固定 */
 .fixed-col {
   position: sticky;
   left: 0;
-  background: var(--color-surface-container);
+  background: var(--color-surface-container-high);
   z-index: 10;
 }
 
@@ -1550,7 +1592,7 @@ th {
   text-align: left;
   font-weight: 600;
   color: var(--color-on-surface);
-  border-bottom: 2px solid var(--color-outline);
+  border-bottom: 1px solid var(--color-outline-variant);
   white-space: nowrap;
 }
 

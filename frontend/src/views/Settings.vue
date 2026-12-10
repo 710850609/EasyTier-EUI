@@ -66,7 +66,7 @@
             <div class="setting-row" v-if="platform !== 'android'">
               <span class="setting-label">{{ $t('settings.etLogLevel.label') }}</span>
               <var-select
-                class="setting-select"
+                class="setting-select setting-row--stack"
                 :placeholder="$t('settings.etLogLevel.placeholder')"
                 v-model="etLogLevel"
                 variant="outlined"
@@ -80,10 +80,10 @@
               </var-select>
             </div>
             <!-- <var-divider /> -->
-            <div class="setting-row setting-row--stack">
+            <div class="setting-row">
               <span class="setting-label">{{ $t('settings.currentVersion') }} {{ etVersion.version || $t('settings.unknownVersion') }}</span>
               <var-select
-                class="setting-select"
+                class="setting-select setting-row--stack"
                 variant="outlined"
                 :placeholder="$t('settings.optionalVersion')"
                 size="small"
@@ -440,8 +440,12 @@
             <div class="setting-row">
               <span class="setting-label">{{ $t('settings.developer.visitUrl') }}</span>
               <div class="setting-input-group">
-                <var-input v-model="visitUrl" variant="outlined" size="small" class="visit-url-input" :placeholder="$t('settings.developer.visitUrlPlaceholder')" blur-color="var(--color-primary)" />
-                <var-button type="primary" size="small" @click="jumpToUrl">{{ $t('settings.developer.jump') }}</var-button>
+                <var-input v-model="visitUrl" variant="outlined" size="small" class="visit-url-input" :placeholder="$t('settings.developer.visitUrlPlaceholder')" blur-color="var(--color-primary)">
+                  <template #append-icon>
+                    <var-icon class="append-icon" name="share" :size="20" @click="jumpToUrl"/>
+                  </template>
+                </var-input>
+<!--                <var-button type="primary" size="small" @click="jumpToUrl">{{ $t('settings.developer.jump') }}</var-button>-->
               </div>
             </div>
             <div class="setting-row">
@@ -1890,6 +1894,7 @@ onUnmounted(() => {
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
+    min-width: 180px;
   }
 
   .setting-row--stack .setting-label {
@@ -1905,7 +1910,7 @@ onUnmounted(() => {
 
   .about-version-card {
     flex-direction: column;
-    gap: 12px;
+    gap: 8px;
     text-align: center;
   }
 

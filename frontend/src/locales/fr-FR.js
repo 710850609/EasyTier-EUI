@@ -94,7 +94,7 @@ export default {
     theme: { light: 'Clair', dark: 'Sombre', auto: 'Auto' },
     optionalInitialNodes: 'Nœuds initiaux optionnels',
     initialNodes: {
-      eui: 'Nœud maintenu par EasyTier-EUI',
+      eui: 'Intégré',
       placeholder: 'Saisir un nœud optionnel',
     },
     language: { label: 'Langue' },

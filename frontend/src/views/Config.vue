@@ -1099,6 +1099,9 @@ const shareQrDataUrl = ref('')
 const showCodePage = ref(false)
 const isLoadingConfig = ref(false)
 const isLoadingConfigList = ref(true)
+// 配置是否已完成首次加载：加载前 config 还是默认对象（且用户版还会改写 no_tun），
+// 与快照必然不一致，此时一律按"未修改"展示，避免按钮先蓝后灰闪烁
+const configLoaded = ref(false)
 
 const skSections = [
   { inputRow: true, chipSelect: true },
@@ -1634,6 +1637,10 @@ const loadConfig = (profile) => {
   return api.configs.get(profile).then(data => {
     const json = data.data
     config.value = formatBackendConfigToConfig(json)
+    // 快照与 config 赋值同拍写入，避免中间态被判为"脏"而闪一次蓝色
+    configSnapshot.value = JSON.stringify(config.value)
+    configLoaded.value = true
+    // 渲染后若子组件对 config 做过规整，再用规整后的值校准一次快照
     nextTick(() => {
       configSnapshot.value = JSON.stringify(config.value)
     })
@@ -1781,9 +1788,11 @@ const onCreateDialogClosed = () => {
   stopQrScanner()
 }
 
-const configSnapshot = ref('')
+// 快照初值直接对齐 config 的初始对象，让首帧就判定为"未修改"
+const configSnapshot = ref(JSON.stringify(config.value))
 const isConfigDirty = computed(() => {
   if (showMode.value !== 0) return true
+  if (!configLoaded.value) return false
   return configSnapshot.value !== JSON.stringify(config.value)
 })
 
@@ -2278,15 +2287,32 @@ onUnmounted(() => {
 /* ── 工具栏骨架 ── */
 .sk-toolbar {
   flex-shrink: 0;
+  position: relative;
   margin: 0 0 12px;
   padding: 14px 16px;
   border-radius: 0;
   background: var(--color-body);
-  border-bottom: 1px solid var(--color-outline-variant);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+
+.sk-toolbar::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0,
+    var(--color-outline-variant) max(32px, 5%),
+    var(--color-outline-variant) calc(100% - max(32px, 5%)),
+    transparent 100%
+  );
 }
 
 .sk-toolbar-right {
