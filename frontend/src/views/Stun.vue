@@ -26,45 +26,51 @@
       </div>
       <var-divider />
 
-      <div class="setting-row">
-        <div class="version-info-block">
-          <a class="setting-label setting-link" href="https://github.com/heiher/natmap" target="_blank" rel="noopener">{{ $t('stun.natmap') }}</a>
-          <span class="version-value" v-if="existsNatmap">{{ natmapVersion || $t('stun.unknownVersion') }}</span>
-          <span class="version-value" v-else style="color: var(--color-text-disabled);">{{ $t('stun.notInstalled') }}</span>
-        </div>
-        <var-button v-if="!existsNatmap" type="primary" size="small" @click="installNatmap" :loading="natmapInstalling">
-          <var-icon name="download" />
-          {{ $t('stun.installNatmap') }}
-        </var-button>
-        <var-button v-else type="primary" size="small" @click="checkNatmapVersion" auto-loading>
-          <var-icon name="refresh" />
-          {{ $t('stun.checkVersion') }}
-        </var-button>
+      <div v-if="initialLoading" class="core-row">
+        <div class="sk-pill sk-line"><div class="sk-breathe"></div></div>
+        <div class="sk-pill sk-line"><div class="sk-breathe"></div></div>
       </div>
-      <div class="setting-row">
-        <div class="version-info-block">
-          <span class="setting-label" v-if="!natTypeResult">{{ $t('stun.natType') }}</span>
-          <template v-if="natTypeResult">
-            <span class="nat-protocol-label">TCP</span>
-            <var-chip :type="getNatTypeChipType(natTypeResult.tcp)" size="mini" plain>
-              {{ getNatTypeName(natTypeResult.tcp) }}
-            </var-chip>
-            <span class="nat-protocol-label">UDP</span>
-            <var-chip :type="getNatTypeChipType(natTypeResult.udp)" size="mini" plain>
-              {{ getNatTypeName(natTypeResult.udp) }}
-            </var-chip>
-          </template>
-          <span v-else class="version-value" style="color: var(--color-text-disabled);">{{ $t('stun.notChecked') }}</span>
+      <template v-else>
+        <div class="core-row">
+          <a class="setting-link" href="https://github.com/heiher/natmap" target="_blank" rel="noopener">{{ $t('stun.natmap') }}</a>
+          <span class="version-value" :class="{ 'version-value--muted': !existsNatmap }">
+            {{ existsNatmap ? (natmapVersion || $t('stun.unknownVersion')) : $t('stun.notInstalled') }}
+          </span>
+          <div class="core-actions">
+            <var-button class="core-btn" type="primary" size="small" @click="checkNatType" :loading="natTypeChecking">
+              <var-icon name="magnify" />
+              {{ $t('stun.checkNatType') }}
+            </var-button>
+            <var-button v-if="!existsNatmap" class="core-btn" type="primary" size="small" @click="installNatmap" :loading="natmapInstalling">
+              <var-icon name="download" />
+              {{ $t('stun.installNatmap') }}
+            </var-button>
+            <var-button v-else class="core-btn" type="primary" size="small" @click="checkNatmapVersion" :loading="natmapChecking">
+              <var-icon name="refresh" />
+              {{ $t('stun.checkVersion') }}
+            </var-button>
+          </div>
         </div>
-        <var-button type="primary" size="small" @click="checkNatType" auto-loading>
-          <var-icon name="refresh" />
-          {{ $t('stun.checkNatType') }}
-        </var-button>
-      </div>
 
-      <div v-if="natTypeResult" class="setting-row nat-hint-row" :class="isNatGood ? 'nat-hint--success' : 'nat-hint--warning'">
-        <span>{{ isNatGood ? $t('stun.natGoodHint') : $t('stun.natBadHint') }}</span>
-      </div>
+        <div class="nat-result-row" v-if="natTypeResult">
+          <span class="setting-label">{{ $t('stun.natType') }}:</span>
+          <span class="nat-protocol-label">TCP</span>
+          <var-chip :type="getNatTypeChipType(natTypeResult.tcp)" size="mini" plain>
+            {{ getNatTypeName(natTypeResult.tcp) }}
+          </var-chip>
+          <span class="nat-protocol-label">UDP</span>
+          <var-chip :type="getNatTypeChipType(natTypeResult.udp)" size="mini" plain>
+            {{ getNatTypeName(natTypeResult.udp) }}
+          </var-chip>
+        </div>
+<!--        <div class="nat-result-row nat-result-row&#45;&#45;muted" v-else>-->
+<!--          <span class="nat-result-empty">{{ $t('stun.notChecked') }}</span>-->
+<!--        </div>-->
+
+        <div v-if="natTypeResult" class="nat-hint-row" :class="isNatGood ? 'nat-hint--success' : 'nat-hint--warning'">
+          <span>{{ isNatGood ? $t('stun.natGoodHint') : $t('stun.natBadHint') }}</span>
+        </div>
+      </template>
     </var-paper>
 
     <!-- 3.1 Nat 穿透 -->
@@ -85,7 +91,10 @@
       <var-divider />
 
       <!-- 空状态 -->
-      <div class="profile-empty" v-if="profiles.length === 0">
+      <div class="profile-empty" v-if="initialLoading">
+        <div class="sk-pill sk-profile-line" v-for="n in 2" :key="n"><div class="sk-breathe"></div></div>
+      </div>
+      <div class="profile-empty" v-else-if="profiles.length === 0">
         <span class="profile-empty-text">{{ $t('stun.noProfiles') }}</span>
       </div>
 
@@ -99,16 +108,22 @@
           <div class="profile-row-line profile-row-line--header">
             <span
               class="status-dot"
+              aria-hidden="true"
               :style="{ background: p.running ? 'var(--color-success)' : 'var(--color-text-disabled)' }"
             />
-            <span class="profile-row-name">{{ p.name }}</span>
-            <var-chip size="mini" plain :type="getProtocolChipType(p.stunConfig.listenProtocol)">
+            <button
+              type="button"
+              class="profile-row-name"
+              :aria-current="!isDraft && idx === activeProfileIndex ? 'true' : undefined"
+              @click.stop="switchProfile(idx)"
+            >{{ p.name }}</button>
+            <var-chip size="mini" plain type="primary">
               <template v-if="p.stunConfig.listenProtocol">
                 {{ p.stunConfig.listenProtocol }}:{{ p.stunConfig.listenPort }}
               </template>
             </var-chip>
             <var-chip size="mini" plain type="warning">
-              stun | {{ p.stunConfig.protocol }}{{ p.stunConfig.bindPort ? ":" + p.stunConfig.bindPort : "" }}
+              stun | {{ ['tcp', 'ws', 'wss'].includes(p.stunConfig.listenProtocol) ? 'tcp' : 'udp' }}{{ p.stunConfig.bindPort ? ":" + p.stunConfig.bindPort : "" }}
             </var-chip>
             <div class="profile-row-actions" @click.stop>
               <var-button
@@ -133,18 +148,39 @@
           </div>
           <div class="profile-row-line" v-if="p.running && p.mapping">
             <span class="profile-row-arrow">stun →</span>
-            <span class="profile-row-mapping" @click.stop="copyText(`${p.stunConfig.listenProtocol}://${p.mapping.public_addr}:${p.mapping.public_port}`)">
+            <span
+              class="profile-row-mapping"
+              role="button"
+              tabindex="0"
+              @click.stop="copyText(`${p.stunConfig.listenProtocol}://${p.mapping.public_addr}:${p.mapping.public_port}`)"
+              @keydown.enter.prevent.stop="copyText(`${p.stunConfig.listenProtocol}://${p.mapping.public_addr}:${p.mapping.public_port}`)"
+              @keydown.space.prevent.stop="copyText(`${p.stunConfig.listenProtocol}://${p.mapping.public_addr}:${p.mapping.public_port}`)"
+            >
               {{ p.stunConfig.listenProtocol }}://{{ p.mapping.public_addr }}:{{ p.mapping.public_port }}
             </span>
           </div>
           <div class="profile-row-line" v-if="p.running && p.mapping && p.mapping.dns_record">
             <span class="profile-row-arrow">dns →</span>
-            <span class="profile-row-dns" @click.stop="copyText(p.mapping.dns_record)">
+            <span
+              class="profile-row-dns"
+              role="button"
+              tabindex="0"
+              @click.stop="copyText(p.mapping.dns_record)"
+              @keydown.enter.prevent.stop="copyText(p.mapping.dns_record)"
+              @keydown.space.prevent.stop="copyText(p.mapping.dns_record)"
+            >
               {{ p.mapping.dns_record }}
             </span>
           </div>
           <div class="profile-row-line" v-if="p.running && p.error_msg">
-            <span class="profile-row-error" @click.stop="copyText(p.error_msg)">{{ p.error_msg }}</span>
+            <span
+              class="profile-row-error"
+              role="button"
+              tabindex="0"
+              @click.stop="copyText(p.error_msg)"
+              @keydown.enter.prevent.stop="copyText(p.error_msg)"
+              @keydown.space.prevent.stop="copyText(p.error_msg)"
+            >{{ p.error_msg }}</span>
           </div>
         </div>
         <var-divider v-if="idx < profiles.length - 1" />
@@ -157,8 +193,9 @@
       <div class="block-header">
         <svg-icon type="mdi" :path="mdiTune" size="24" color="var(--color-primary)"></svg-icon>
         <span class="block-title">{{ isDraft ? $t('stun.newSettings') : activeProfile.name }} {{ $t('stun.natmapSettings') }}</span>
+        <span class="dirty-badge" v-if="isDirty">{{ $t('stun.unsaved') }}</span>
         <div class="block-header-actions">
-          <var-button type="danger" size="small" @click="removeProfile" auto-loading>
+          <var-button type="danger" size="small" @click="removeProfile">
             <var-icon :name="isDraft ? 'window-close' : 'delete'" />
             {{ $t('stun.deleteProfile') }}
           </var-button>
@@ -205,6 +242,8 @@
           <var-input
             variant="outlined"
             size="small"
+            type="number"
+            inputmode="numeric"
             v-model="activeProfile.stunConfig.listenPort"
           />
         </div>
@@ -214,6 +253,8 @@
           <var-input
             variant="outlined"
             size="small"
+            type="number"
+            inputmode="numeric"
             v-model="activeProfile.stunConfig.bindPort"
             :placeholder="$t('stun.forwardBindPortPlaceholder')"
           />
@@ -237,11 +278,12 @@
             variant="outlined"
             size="small"
             v-model="activeProfile.changeConfig.dnsProvider"
+            :placeholder="$t('stun.dnsProviderPlaceholder')"
           >
             <var-option
               v-for="(meta, key) in dnsProviderMeta"
               :key="key"
-              :label="key"
+              :label="key === '' ? $t('common.none') : key"
               :value="key"
             />
           </var-select>
@@ -272,20 +314,35 @@
       </div>
 
       <div class="block-footer">
-        <var-button type="primary" @click="saveCurrentConfig" auto-loading>
+        <var-button type="primary" @click="saveCurrentConfig" :loading="saving">
           <var-icon name="content-save" />
           {{ $t('common.save') }}
         </var-button>
-<!--        <var-button @click="testPushTxtRecord" auto-loading>-->
-<!--          <var-icon name="send" />-->
-<!--          {{ $t('stun.testPush') }}-->
-<!--        </var-button>-->
       </div>
     </var-paper>
 
-    <var-dialog v-model:show="showDeleteConfirm" :title="deleteConfirmTitle" @confirm="confirmDeleteProfile">
+    <var-dialog
+      v-model:show="showDeleteConfirm"
+      :title="deleteConfirmTitle"
+      :confirm-button-loading="deleting"
+      @confirm="confirmDeleteProfile"
+    >
       <p style="color: var(--color-text-secondary); font-size: 14px; margin: 0;">
         {{ $t('stun.confirmDeleteDesc') }}
+      </p>
+    </var-dialog>
+
+    <var-dialog
+      v-model:show="showUnsavedConfirm"
+      :title="$t('stun.unsaved')"
+      :confirm-button-text="$t('common.confirm')"
+      :cancel-button-text="$t('common.cancel')"
+      @confirm="confirmDiscard"
+      @cancel="pendingAction = null"
+      @click-overlay="pendingAction = null"
+    >
+      <p style="color: var(--color-text-secondary); font-size: 14px; margin: 0;">
+        {{ $t('stun.unsavedSwitchTip') }}
       </p>
     </var-dialog>
   </div>
@@ -306,6 +363,7 @@ import { copyToClipboard } from '../utils/clipboard.js'
 import SvgIcon from '@jamescoyle/vue-icon'
 import toast from '../components/toast.js'
 import api from '../utils/api.js'
+import { createPoller } from '../utils/poller.js'
 
 const { t } = useI18n()
 
@@ -321,7 +379,7 @@ const listenPortDefaults = {
 
 // DNS 服务商元数据：key 为 dnsProvider 值，fields 定义该服务商需要的输入项
 // 新增服务商时只需在此处添加元数据即可
-const dnsProviderMeta = {
+const dnsProviderMeta = computed(() => ({
   '': {website: '', fields: []},
   dynv6: {
     website: 'https://dynv6.com',
@@ -330,7 +388,7 @@ const dnsProviderMeta = {
       { key: 'httpToken', name: t('stun.dynv6.httpToken'), tip: t('stun.dynv6.httpTokenTip'), required: true, type: 'password' },
     ]
   }
-}
+}))
 
 function createDefaultProfile(item, index) {
   return reactive({
@@ -361,26 +419,25 @@ const fieldPasswordVisible = reactive({})
 
 const currentProviderFields = computed(() => {
   const provider = activeProfile.value?.changeConfig?.dnsProvider
-  return dnsProviderMeta[provider]?.fields || []
+  return dnsProviderMeta.value[provider]?.fields || []
 })
 
 const currentProviderWebsite = computed(() => {
   const provider = activeProfile.value?.changeConfig?.dnsProvider
-  return dnsProviderMeta[provider]?.website || ''
+  return dnsProviderMeta.value[provider]?.website || ''
 })
-
-function getProtocolChipType(protocol) {
-  const typeMap = { tcp: 'primary', udp: 'warning', quic: 'success', wg: 'info', ws: 'success', wss: 'info', faketcp: 'warning' }
-  // return typeMap[protocol] || 'default'
-  return 'primary'
-}
 
 // Natmap 信息
 const natmapVersion = ref('')
 const existsNatmap = ref(false)
 const natmapInstalling = ref(false)
+const natmapChecking = ref(false)
+const natTypeChecking = ref(false)
 const natTypeResult = ref(null)
 const showTipPopup = ref(false)
+const initialLoading = ref(true)
+const saving = ref(false)
+const deleting = ref(false)
 
 const isNatGood = computed(() => {
   if (!natTypeResult.value) return null
@@ -393,11 +450,11 @@ const isNatGood = computed(() => {
 // 多配置
 const profiles = reactive([])
 const activeProfileIndex = ref(0)
-const natmapOperating = ref(false)
 const draftProfile = ref(null)
 const editProfile = ref(null)
 const showDeleteConfirm = ref(false)
 const deleteTargetIdx = ref(-1)
+const draftBaseline = ref(null)
 
 const activeProfile = computed(() => {
   if (draftProfile.value) return draftProfile.value
@@ -406,10 +463,24 @@ const activeProfile = computed(() => {
 
 const isDraft = computed(() => !!draftProfile.value)
 
-const publicUri = computed(() => {
-  const m = activeProfile.value?.mapping
-  if (!m) return ''
-  return `${m.protocol}://${m.public_addr}:${m.public_port}`
+function snapshotProfile(profile) {
+  return JSON.stringify({
+    name: profile.name,
+    stunConfig: profile.stunConfig,
+    changeConfig: profile.changeConfig
+  })
+}
+
+// 未保存变更检测
+const isDirty = computed(() => {
+  if (draftProfile.value) {
+    if (draftBaseline.value === null) return true
+    return snapshotProfile(draftProfile.value) !== draftBaseline.value
+  }
+  if (!editProfile.value) return false
+  const origin = profiles[activeProfileIndex.value]
+  if (!origin) return false
+  return snapshotProfile(editProfile.value) !== snapshotProfile(origin)
 })
 
 // 从后端加载配置
@@ -418,9 +489,10 @@ async function loadConfig() {
     const { data } = await api.stun.listStun()
     if (data && Array.isArray(data) && data.length > 0) {
       draftProfile.value = null
+      draftBaseline.value = null
       profiles.length = 0
       data.forEach((item, idx) => {
-        const profile = createDefaultProfile(item)
+        const profile = createDefaultProfile(item, idx)
         if (item.stunConfig) Object.assign(profile.stunConfig, item.stunConfig)
         if (item.changeConfig) Object.assign(profile.changeConfig, item.changeConfig)
         if (item.mapping) profile.mapping = item.mapping
@@ -430,31 +502,69 @@ async function loadConfig() {
       })
       activeProfileIndex.value = 0
       editProfile.value = JSON.parse(JSON.stringify(profiles[0]))
+    } else {
+      profiles.length = 0
+      activeProfileIndex.value = 0
+      editProfile.value = null
     }
   } catch (e) {
     console.error('Failed to load STUN config:', e)
+    toast.error(t('stun.configLoadFailed'))
+  } finally {
+    initialLoading.value = false
   }
 }
 
 // 切换配置
 function switchProfile(index) {
-  draftProfile.value = null
-  activeProfileIndex.value = index
-  if (profiles[index]) {
-    editProfile.value = JSON.parse(JSON.stringify(profiles[index]))
-  }
+  if (!isDraft.value && index === activeProfileIndex.value) return
+  guardDirty(() => {
+    draftProfile.value = null
+    draftBaseline.value = null
+    activeProfileIndex.value = index
+    if (profiles[index]) {
+      editProfile.value = JSON.parse(JSON.stringify(profiles[index]))
+    }
+  })
 }
 
 // 添加配置
 function addProfile() {
-  draftProfile.value = createDefaultProfile('', profiles.length)
+  guardDirty(() => {
+    const draft = createDefaultProfile({}, profiles.length)
+    draftProfile.value = draft
+    draftBaseline.value = snapshotProfile(draft)
+  })
+}
+
+// 未保存变更守卫：有修改时先确认
+const showUnsavedConfirm = ref(false)
+const pendingAction = ref(null)
+
+function guardDirty(action) {
+  if (isDirty.value) {
+    pendingAction.value = action
+    showUnsavedConfirm.value = true
+    return
+  }
+  action()
+}
+
+function confirmDiscard() {
+  const action = pendingAction.value
+  pendingAction.value = null
+  showUnsavedConfirm.value = false
+  if (action) action()
 }
 
 // 删除配置
 function removeProfile() {
   if (isDraft.value) {
     draftProfile.value = null
-    editProfile.value = null
+    draftBaseline.value = null
+    editProfile.value = profiles[activeProfileIndex.value]
+      ? JSON.parse(JSON.stringify(profiles[activeProfileIndex.value]))
+      : null
     return
   }
   deleteTargetIdx.value = activeProfileIndex.value
@@ -470,38 +580,43 @@ async function confirmDeleteProfile() {
   const idx = deleteTargetIdx.value
   if (idx < 0 || idx >= profiles.length) return
   const profileId = profiles[idx].id
-  profiles.splice(idx, 1)
-  if (profiles.length === 0) {
-    activeProfileIndex.value = 0
-    editProfile.value = null
-  } else if (activeProfileIndex.value >= profiles.length) {
-    activeProfileIndex.value = profiles.length - 1
-    editProfile.value = JSON.parse(JSON.stringify(profiles[activeProfileIndex.value]))
-  } else {
-    editProfile.value = JSON.parse(JSON.stringify(profiles[activeProfileIndex.value]))
-  }
+  deleting.value = true
   try {
     await api.stun.deleteStun(profileId)
+    profiles.splice(idx, 1)
+    if (profiles.length === 0) {
+      activeProfileIndex.value = 0
+      editProfile.value = null
+    } else {
+      activeProfileIndex.value = Math.min(activeProfileIndex.value, profiles.length - 1)
+      editProfile.value = JSON.parse(JSON.stringify(profiles[activeProfileIndex.value]))
+    }
     toast.success(t('stun.configDeleted'))
   } catch (e) {
     toast.error(t('stun.configDeleteFailed'))
+  } finally {
+    deleting.value = false
+    showDeleteConfirm.value = false
   }
-  showDeleteConfirm.value = false
 }
 
 // 检查 Natmap 版本
 async function checkNatmapVersion() {
+  natmapChecking.value = true
   try {
     const { data } = await api.stun.getNatmapVersion()
     existsNatmap.value = data.exists_natmap || false
     natmapVersion.value = data.current_version || ''
   } catch (e) {
     toast.error(t('stun.checkVersionFailed'))
+  } finally {
+    natmapChecking.value = false
   }
 }
 
 // 检测 NAT 类型
 async function checkNatType() {
+  natTypeChecking.value = true
   try {
     const { data } = await api.stun.natCheck()
     if (data) {
@@ -509,6 +624,8 @@ async function checkNatType() {
     }
   } catch (e) {
     toast.error(t('stun.checkNatTypeFailed'))
+  } finally {
+    natTypeChecking.value = false
   }
 }
 
@@ -546,26 +663,22 @@ async function installNatmap() {
 
 // 启动 Natmap
 async function startStun(idx) {
-  switchProfile(idx)
-  natmapOperating.value = true
   const profile = profiles[idx]
+  if (!profile) return
   try {
     await api.stun.startStun({id: profile.id})
     profile.running = true
     toast.success(t('stun.startSuccess'))
     fetchStunStatus()
-  // } catch (e) {
-  //   toast.error(t('stun.startFailed'))
-  } finally {
-    natmapOperating.value = false
+  } catch (e) {
+    toast.error(t('stun.startFailed'))
   }
 }
 
 // 停止 Natmap
 async function stopStun(idx) {
-  switchProfile(idx)
-  natmapOperating.value = true
   const profile = profiles[idx]
+  if (!profile) return
   try {
     await api.stun.stopStun(profile.id)
     profile.running = false
@@ -574,14 +687,14 @@ async function stopStun(idx) {
     toast.success(t('stun.stopSuccess'))
   } catch (e) {
     toast.error(t('stun.stopFailed'))
-  } finally {
-    natmapOperating.value = false
   }
 }
 
 // 轮询 STUN 状态
-let statusPollTimer = null
+const statusPoller = createPoller({ interval: 5000, immediate: false })
+
 async function fetchStunStatus() {
+  if (document.hidden) return
   try {
     const { data } = await api.stun.listStun()
     if (data && Array.isArray(data)) {
@@ -589,22 +702,15 @@ async function fetchStunStatus() {
       data.forEach(item => { statusMap[item.id] = item })
       profiles.forEach(p => {
         const info = statusMap[p.id]
-        if (info) {
-          p.id = info.id
-          p.stunConfig = info.stunConfig || {}
-          p.running = info.running || false
-          p.mapping = info.mapping || null
-          p.error_msg = info.error_msg || ''
-        }
+        if (!info) return
+        p.running = info.running || false
+        p.mapping = info.mapping || null
+        p.error_msg = info.error_msg || ''
       })
     }
   } catch (e) {
     // 静默失败
   }
-}
-function pollStunStatus() {
-  if (statusPollTimer) clearInterval(statusPollTimer)
-  statusPollTimer = setInterval(fetchStunStatus, 5000)
 }
 
 // 保存当前配置
@@ -634,6 +740,7 @@ async function saveCurrentConfig() {
     }
   }
 
+  saving.value = true
   try {
     if (isDraft.value) {
       const res = await api.stun.saveStun(profileToSave.id, {
@@ -644,36 +751,29 @@ async function saveCurrentConfig() {
       profileToSave.id = res.data.id
       profiles.push(profileToSave)
       draftProfile.value = null
+      draftBaseline.value = null
       activeProfileIndex.value = profiles.length - 1
       editProfile.value = JSON.parse(JSON.stringify(profiles[activeProfileIndex.value]))
     } else {
-      // 同步编辑副本回 profiles
-      if (editProfile.value) {
-        Object.assign(profiles[activeProfileIndex.value], JSON.parse(JSON.stringify(editProfile.value)))
-      }
       const p = profiles[activeProfileIndex.value]
       await api.stun.saveStun(p.id, {
-        name: p.name,
-        stunConfig: { ...p.stunConfig },
-        changeConfig: { ...p.changeConfig }
+        name: profileToSave.name,
+        stunConfig: { ...profileToSave.stunConfig },
+        changeConfig: { ...profileToSave.changeConfig }
       })
+      Object.assign(p, {
+        name: profileToSave.name,
+        stunConfig: JSON.parse(JSON.stringify(profileToSave.stunConfig)),
+        changeConfig: JSON.parse(JSON.stringify(profileToSave.changeConfig))
+      })
+      editProfile.value = JSON.parse(JSON.stringify(p))
       fetchStunStatus()
     }
     toast.success(t('stun.configSaved'))
   } catch (e) {
-    // toast.error(t('stun.configSaveFailed'))
-  }
-}
-
-// 测试推送 TXT 记录
-async function testPushTxtRecord() {
-  try {
-    const { data } = await api.stun.testPushTxtRecord(activeProfile.value.changeConfig)
-    if (data.success) {
-      toast.success(t('stun.pushSuccess'))
-    }
-  } catch (e) {
-    toast.error(t('stun.pushFailed'))
+    toast.error(t('stun.configSaveFailed'))
+  } finally {
+    saving.value = false
   }
 }
 
@@ -690,21 +790,35 @@ async function copyText(text) {
 onMounted(() => {
   loadConfig()
   checkNatmapVersion()
-  pollStunStatus()
+  statusPoller.start(fetchStunStatus)
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  window.addEventListener('beforeunload', onBeforeUnload)
 })
 
 onUnmounted(() => {
-  if (statusPollTimer) {
-    clearInterval(statusPollTimer)
-    statusPollTimer = null
-  }
+  statusPoller.stop()
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  window.removeEventListener('beforeunload', onBeforeUnload)
 })
+
+function onVisibilityChange() {
+  if (document.hidden) {
+    statusPoller.stop()
+  } else {
+    statusPoller.start(fetchStunStatus)
+  }
+}
+
+function onBeforeUnload(e) {
+  if (!isDirty.value) return
+  e.preventDefault()
+  e.returnValue = ''
+}
 </script>
 
 <style scoped>
 .stun-page {
   padding: 16px;
-  padding-bottom: calc(16px + var(--safe-area-inset-bottom, 0px));
   max-width: 800px;
   margin: 0 auto;
 }
@@ -727,6 +841,10 @@ onUnmounted(() => {
   font-size: 16px;
   font-weight: 600;
   color: var(--color-on-surface);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tip-popup-content {
@@ -775,27 +893,33 @@ onUnmounted(() => {
   text-decoration: none;
   font-size: 14px;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .setting-link:hover {
   text-decoration: underline;
-  color: var(--color-primary);
 }
 
-.setting-row {
+.core-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 8px 0;
-  gap: 12px;
-}
-
-.version-info-block {
-  display: flex;
-  align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
-  flex: 1;
+  padding: 8px 0;
+}
+
+.core-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.core-btn {
+  flex: 0 0 auto;
 }
 
 .setting-label {
@@ -807,6 +931,33 @@ onUnmounted(() => {
 .nat-protocol-label {
   font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
+}
+
+.nat-result-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 2px 0 8px;
+}
+
+.nat-result-row--muted {
+  padding-bottom: 8px;
+}
+
+.nat-result-empty {
+  font-size: 13px;
+  color: var(--color-text-disabled);
+}
+
+.dirty-badge {
+  font-size: 11px;
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 10px;
+  color: var(--color-on-warning-container);
+  background: var(--color-warning-container);
   white-space: nowrap;
 }
 
@@ -835,6 +986,69 @@ onUnmounted(() => {
   font-size: 14px;
   font-weight: 500;
   color: var(--color-on-surface);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.version-value--muted {
+  color: var(--color-text-disabled);
+}
+
+/* 骨架屏 */
+.sk-pill {
+  border-radius: 7px;
+  background: rgba(var(--color-on-surface-rgb, 0, 0, 0), 0.05);
+  overflow: hidden;
+  position: relative;
+}
+
+html.dark .sk-pill {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.sk-breathe {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(99, 132, 255, 0.12) 20%,
+    rgba(127, 90, 240, 0.18) 40%,
+    rgba(99, 132, 255, 0.12) 60%,
+    transparent 80%
+  );
+  animation: sk-breathe 2.4s ease-in-out infinite;
+  will-change: opacity;
+}
+
+html.dark .sk-breathe {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(99, 132, 255, 0.2) 20%,
+    rgba(167, 139, 250, 0.28) 40%,
+    rgba(99, 132, 255, 0.2) 60%,
+    transparent 80%
+  );
+}
+
+@keyframes sk-breathe {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+
+.sk-line {
+  height: 20px;
+  width: 140px;
+}
+
+.sk-profile-line {
+  height: 44px;
+  width: 100%;
+  border-radius: 8px;
 }
 
 /* 配置列表 */
@@ -870,6 +1084,12 @@ onUnmounted(() => {
   background: var(--color-surface-container-highest);
 }
 
+.profile-row-name:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 .profile-row--active {
   background: var(--color-primary-container);
   border-left: 3px solid var(--color-primary);
@@ -897,17 +1117,18 @@ onUnmounted(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .profile-row-arrow {
   font-size: 13px;
   color: var(--color-text-disabled);
-  font-family: 'Consolas', 'JetBrains Mono', monospace;
-}
-
-.profile-row-port {
-  font-size: 13px;
-  color: var(--color-text-secondary);
   font-family: 'Consolas', 'JetBrains Mono', monospace;
 }
 
@@ -981,33 +1202,6 @@ onUnmounted(() => {
   margin-left: auto;
 }
 
-.mapping-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 0;
-}
-
-.mapping-label {
-  font-size: 13px;
-  color: var(--color-text-secondary);
-  min-width: 80px;
-}
-
-.mapping-value {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--color-on-surface);
-  font-family: monospace;
-  flex: 1;
-}
-
-.mapping-uri {
-  color: var(--color-primary);
-  cursor: pointer;
-  user-select: all;
-}
-
 .form-row {
   margin-bottom: 18px;
 }
@@ -1023,16 +1217,9 @@ onUnmounted(() => {
   gap: 0 16px;
 }
 
-.form-row-full {
-  grid-column: 1 / -1;
-}
-
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   .form-grid {
     grid-template-columns: 1fr;
-  }
-  .form-row-full {
-    grid-column: 1;
   }
 }
 
@@ -1047,35 +1234,11 @@ onUnmounted(() => {
   padding: 6px 0;
 }
 
-.section-label > span {
-  font-weight: 400;
-  font-size: 13px;
-  color: var(--color-text-secondary);
-}
-
 .form-label {
   display: block;
   font-size: 13px;
   color: var(--color-text-secondary);
   margin-bottom: 8px;
-}
-
-.switch-with-tip {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 0px 8px 0px;
-}
-
-.switch-tip-text {
-  font-size: 12px;
-  color: var(--color-text-hint, var(--color-text-disabled));
-}
-
-.input-with-btn {
-  display: flex;
-  gap: 8px;
-  align-items: center;
 }
 
 .block-footer {
@@ -1085,35 +1248,11 @@ onUnmounted(() => {
   padding-top: 8px;
 }
 
-.stun-textarea {
-  width: 100%;
-  padding: 8px 12px;
-  font-size: 14px;
-  font-family: inherit;
-  line-height: 1.5;
-  color: var(--color-on-surface);
-  background: var(--color-surface-container-low);
-  border: 1px solid var(--color-outline);
-  border-radius: 4px;
-  outline: none;
-  resize: vertical;
-  box-sizing: border-box;
-  transition: border-color 0.2s;
-}
-
-.stun-textarea:focus {
-  border-color: var(--color-primary);
-}
-
-.stun-textarea::placeholder {
-  color: var(--color-text-disabled);
-}
-
 /* 移动端适配 */
 @media (max-width: 767px) {
   .stun-page {
     padding: 16px;
-    padding-bottom: calc(64px + var(--safe-area-inset-bottom, 0px));
+    padding-bottom: calc(64px + var(--safe-area-inset-bottom, 0px) + 16px);
   }
 
   .stun-block {
@@ -1121,8 +1260,32 @@ onUnmounted(() => {
     margin-bottom: 12px;
   }
 
-  .setting-row {
-    flex-wrap: wrap;
+  .core-row {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .core-actions {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .core-btn {
+    flex: 0 0 auto;
+  }
+
+  .version-value {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .nat-result-row {
+    gap: 6px;
+  }
+
+  .profile-row {
+    padding: 10px;
   }
 
   .block-footer {

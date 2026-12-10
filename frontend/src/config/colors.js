@@ -40,15 +40,15 @@ export const freshLightTheme = {
   '--color-disabled': '#e2e8f0',
   '--color-text-disabled': '#94a3b8',
 
-  // 背景色 - 清透天空蓝，轻盈通透
-  '--color-body': '#f8fafc',
-  '--color-surface': '#fdfdfe',
-  '--color-surface-rgb': '253, 253, 254',
-  '--color-surface-container': '#eaf0f8',
-  '--color-surface-container-rgb': '234, 240, 248',
-  '--color-surface-container-low': '#f4f7fb',
-  '--color-surface-container-high': '#d8e2f0',
-  '--color-surface-container-highest': '#c0d0e4',
+  // 背景色 - 画布压暗，卡片纯白浮起，形成可感知的层级
+  '--color-body': '#eef2f8',
+  '--color-surface': '#ffffff',
+  '--color-surface-rgb': '255, 255, 255',
+  '--color-surface-container': '#f4f7fc',
+  '--color-surface-container-rgb': '244, 247, 252',
+  '--color-surface-container-low': '#ffffff',
+  '--color-surface-container-high': '#e6edf7',
+  '--color-surface-container-highest': '#d8e3f1',
 
   // 文字色（更清晰的对比度）
   '--color-text': '#1e293b',
@@ -61,9 +61,9 @@ export const freshLightTheme = {
   '--color-inverse-surface': '#11263d',
 
   // 边框和轮廓（与容器层级呼应，柔和过渡）
-  '--color-outline': '#aebcc8',
-  '--color-outline-variant': '#c0cfe5',
-  '--color-outline-variant-rgb': '192, 207, 229',
+  '--color-outline': '#b6c4d4',
+  '--color-outline-variant': '#cddcee',
+  '--color-outline-variant-rgb': '205, 220, 238',
 
   // Checkbox 样式
   '--checkbox-unchecked-color': '#94a3b8',
@@ -117,15 +117,15 @@ export const freshDarkTheme = {
   '--color-disabled': '#1e293b',
   '--color-text-disabled': '#475569',
 
-  // 背景色 - 通透蓝灰，轻盈不沉闷
-  '--color-body': '#0d1117',
-  '--color-surface': '#161b24',
-  '--color-surface-rgb': '22, 27, 36',
-  '--color-surface-container': '#1e2435',
-  '--color-surface-container-rgb': '30, 36, 53',
-  '--color-surface-container-low': '#111620',
-  '--color-surface-container-high': '#272e42',
-  '--color-surface-container-highest': '#313a55',
+  // 背景色 - 画布更深，卡片上浮，形成可感知的层级
+  '--color-body': '#090c12',
+  '--color-surface': '#141a24',
+  '--color-surface-rgb': '20, 26, 36',
+  '--color-surface-container': '#1b2331',
+  '--color-surface-container-rgb': '27, 35, 49',
+  '--color-surface-container-low': '#161d28',
+  '--color-surface-container-high': '#222c3d',
+  '--color-surface-container-highest': '#2b3648',
 
   // 文字色 - 更高对比度
   '--color-text': '#f1f5f9',
@@ -138,9 +138,9 @@ export const freshDarkTheme = {
   '--color-inverse-surface': '#f1f5f9',
 
   // 边框和轮廓
-  '--color-outline': '#2d3548',
-  '--color-outline-variant': '#1e2433',
-  '--color-outline-variant-rgb': '30, 36, 51',
+  '--color-outline': '#3a465b',
+  '--color-outline-variant': '#2b3547',
+  '--color-outline-variant-rgb': '43, 53, 71',
 
   // Checkbox 样式
   '--checkbox-unchecked-color': 'rgba(255, 255, 255, 0.3)',

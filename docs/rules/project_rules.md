@@ -18,3 +18,7 @@
 - **Python 版本**: 3.12（通过 Chaquopy 17.0.0 嵌入）
 - **前端**: Vue 3 + Varlet UI
 - **FFI**: Python `ctypes` 调用 `libeasytier_ffi.so`（纯 Python FFI，无 JNI 层）
+
+## 规范文档索引
+
+- [前端布局开发规范（移动 Web App Shell）](./frontend-layout-standard.md) — **修改任何页面布局 / 滚动 / 工具栏 / 底部导航前必须阅读**。核心约束：单一高度源 `--app-height`、全链路 `min-height: 0`、单屏单滚动容器、固定元素靠 flex 而非 `sticky`、滚动模式用 `data-scroll` 显式声明。

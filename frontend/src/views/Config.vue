@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="config-page">
     <div v-if="isLoadingConfigList" class="config-skeleton">
       <div class="sk-toolbar">
@@ -81,91 +81,92 @@
 
     <div v-else class="config-else-wrapper">
 <!--      工具栏 -->
-      <var-paper class="toolbar" :elevation="1" v-if="!fastSettingMode">
-        <div class="toolbar-row">
-          <div class="toolbar-left">
-            <var-select
-              class="config-switcher"
-              v-model="selectedConfig"
-              :placeholder="$t('config.selectConfig')"
-              variant="outlined"
-              size="small"
-              @change="onConfigSwitch"
+      <PageToolbar v-if="!fastSettingMode" class="config-page-toolbar" :scrolled="toolbarScrolled">
+        <template #leading>
+          <var-select
+            class="config-switcher"
+            v-model="selectedConfig"
+            :placeholder="$t('config.selectConfig')"
+            variant="outlined"
+            size="small"
+            @change="onConfigSwitch"
+          >
+            <template #selected>
+              <div class="config-option">
+                <svg-icon type="mdi" :path="mdiRotateRight" :size="16" :color="currentConfigData.autostart ? 'var(--color-primary)' : 'var(--color-text-disabled)'"></svg-icon>
+                <span>{{ truncateText(currentConfigData.name) }}</span>
+              </div>
+            </template>
+            <var-option
+              v-for="cfg in configList"
+              :key="cfg.profile"
+              :label="cfg.name"
+              :value="cfg.profile"
             >
-              <template #selected>
-                <div class="config-option">
-                  <svg-icon type="mdi" :path="mdiRotateRight" :size="16" :color="currentConfigData.autostart ? 'var(--color-primary)' : 'var(--color-text-disabled)'"></svg-icon>
-                  <span>{{ truncateText(currentConfigData.name) }}</span>
-                </div>
-              </template>
-              <var-option
-                v-for="cfg in configList"
-                :key="cfg.profile"
-                :label="cfg.name"
-                :value="cfg.profile"
-              >
-                <div class="config-option">
-                  <svg-icon type="mdi" :path="mdiRotateRight" :size="16" :color="cfg.autostart ? 'var(--color-primary)' : 'var(--color-text-disabled)'"></svg-icon>
-                  <span>{{ truncateText(cfg.name) }}</span>
-                </div>
-              </var-option>
-            </var-select>
+              <div class="config-option">
+                <svg-icon type="mdi" :path="mdiRotateRight" :size="16" :color="cfg.autostart ? 'var(--color-primary)' : 'var(--color-text-disabled)'"></svg-icon>
+                <span>{{ truncateText(cfg.name) }}</span>
+              </div>
+            </var-option>
+          </var-select>
 
-            <div class="config-actions-group" v-if="selectedConfig">
-              <label class="toggle-item" v-if="showMode === 0">
-                <var-switch variant :size="switchSize" :loading="changingAutostart" v-model="currentConfigAutostart" @change="(val) => handleSwitchChange(currentConfigData, 'autostart', val)"></var-switch>
-              </label>
-              <span class="toggle-label" v-if="showMode === 0 && platform !== 'android'">{{ $t('config.autostart') }}</span>
-              <span class="toggle-label" v-if="showMode === 0 && platform === 'android'">{{ $t('config.androidAutostart') }}</span>
-            </div>
+          <div class="config-actions-group" v-if="selectedConfig && showMode === 0">
+            <var-switch variant :size="switchSize" :loading="changingAutostart" v-model="currentConfigAutostart" @change="(val) => handleSwitchChange(currentConfigData, 'autostart', val)"></var-switch>
+            <span class="toggle-label" @click="toggleAutostart">{{ platform === 'android' ? $t('config.androidAutostart') : $t('config.autostart') }}</span>
           </div>
-          <div class="toolbar-right" v-if="selectedConfig">
-            <var-button size="small" type="danger" @click="exitAddMode()" :loading="isDeletingConfig" v-if="showMode !== 0">{{ $t('config.exitAdd') }}</var-button>
-            <var-button type="primary" size="small" @click="saveConfig" auto-loading>{{ $t('config.save') }}</var-button>
-            <!-- 弹出菜单遮罩层，用于关闭菜单 -->
-            <div v-if="showMoreMenu" class="menu-click-outside" @click="showMoreMenu = false"></div>
-            <var-menu v-model:show="showMoreMenu" trigger="manual" placement="bottom-end" :offset-y="10" :offset-x="12" v-if="showMode === 0">
-              <var-button text round class="column-btn" @click="showMoreMenu = !showMoreMenu; vibrate()">
-                <var-icon name="menu" size="20" color="var(--color-on-surface)" />
-              </var-button>
-              <template #menu>
-                <div class="more-menu">
-                  <var-button text block class="menu-item-btn" @click="onMenuScanAdd">
-                    <svg-icon type="mdi" :path="mdiPlus" class="menu-icon"></svg-icon>
-                    <span>{{ $t('config.scanAdd') }}</span>
-                  </var-button>
-                  <var-button text block class="menu-item-btn" @click="onMenuClipboardAdd">
-                    <svg-icon type="mdi" :path="mdiPlus" class="menu-icon"></svg-icon>
-                    <span>{{ $t('config.clipboardAdd') }}</span>
-                  </var-button>
-                  <var-button text block class="menu-item-btn" @click="showCreateDialog = true; showMode = 1; showMoreMenu = false">
-                    <svg-icon type="mdi" :path="mdiPlus" class="menu-icon"></svg-icon>
-                    <span>{{ $t('config.editAdd') }}</span>
-                  </var-button>
-                  <var-button text block class="menu-item-btn" @click="startEditName(); showMoreMenu = false" :loading="isRenaming">
-                    <svg-icon type="mdi" :path="mdiSquareEditOutline" class="menu-icon"></svg-icon>
-                    <span>{{ $t('config.rename') }}</span>
-                  </var-button>
-                  <var-button text block class="menu-item-btn" @click="showShareConfigType = true; showMoreMenu = false">
-                    <svg-icon type="mdi" :path="mdiShareOutline" class="menu-icon"></svg-icon>
-                    <span>{{ $t('config.shareNetwork') }}</span>
-                  </var-button>
-                  <var-button text block class="menu-item-btn" @click="openCodePage(); showMoreMenu = false" auto-loading>
-                    <svg-icon type="mdi" :path="mdiDrawPen" class="menu-icon"></svg-icon>
-                    <span>{{ $t('config.editFile') }}</span>
-                  </var-button>
-                  <var-button text block class="menu-item-btn delete-btn" @click="showDeleteDialog = true; showMoreMenu = false" :loading="isDeletingConfig">
-                    <svg-icon type="mdi" :path="mdiTrashCanOutline" class="menu-icon"></svg-icon>
-                    <span>{{ $t('config.delete') }}</span>
+        </template>
+
+        <template #actions v-if="selectedConfig">
+          <var-button v-if="showMode !== 0" text class="exit-add-btn" @click="exitAddMode()" :loading="isDeletingConfig">
+            <svg-icon type="mdi" :path="mdiArrowLeft" size="18"></svg-icon>
+            <span class="exit-add-label">{{ $t('config.exitAdd') }}</span>
+          </var-button>
+          <var-button
+            :type="isConfigDirty ? 'primary' : 'default'"
+            size="normal"
+            class="save-btn"
+            :class="{ 'save-btn-idle': !isConfigDirty }"
+            @click="saveConfig"
+            auto-loading
+          >{{ $t('config.save') }}</var-button>
+        </template>
+
+        <template #trailing v-if="selectedConfig && showMode === 0">
+          <var-menu
+            v-model:show="showMoreMenu"
+            trigger="click"
+            close-on-click-reference
+            placement="bottom-end"
+            :offset-y="10"
+            :offset-x="isMobile ? 0 : 12"
+          >
+            <var-button text round class="toolbar-icon-btn" @click="vibrate()">
+              <svg-icon type="mdi" :path="mdiDotsHorizontal" size="20" color="var(--color-on-surface)"></svg-icon>
+            </var-button>
+            <template #menu>
+              <div class="more-menu" :class="{ 'more-menu-mobile': isMobile }">
+                <div v-for="(group, gi) in moreMenuGroups" :key="gi" class="more-menu-group">
+                  <var-button
+                    v-for="item in group"
+                    :key="item.key"
+                    text
+                    block
+                    class="menu-item-btn"
+                    :class="{ 'delete-btn': item.danger }"
+                    :loading="item.loading"
+                    @click="item.action"
+                  >
+                    <svg-icon type="mdi" :path="item.icon" class="menu-icon"></svg-icon>
+                    <span>{{ $t(item.label) }}</span>
                   </var-button>
                 </div>
-              </template>
-            </var-menu>
-          </div>
-        </div>
-      </var-paper>
+              </div>
+            </template>
+          </var-menu>
+        </template>
+      </PageToolbar>
 
-      <div class="content-area" v-if="selectedConfig || fastSettingMode">
+      <div class="content-area" @scroll="handleContentScroll" v-if="selectedConfig || fastSettingMode">
         <var-form ref="form">
           <!-- 骨架屏遮罩层：覆盖在内容上方 -->
           <div v-if="isLoadingConfig" class="sk-overlay"></div>
@@ -885,7 +886,7 @@
     </div>
 
     <!-- 编辑配置弹窗 -->
-    <var-popup v-model:show="showCodePage" class="code-editor-popup" :close-on-click-overlay="false" :style="{ width: '100vw', height: '100vh', position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, margin: 0, padding: 'var(--safe-area-inset-top, 0px) 0 0 0', maxWidth: 'none', maxHeight: 'none' }">
+    <var-popup v-model:show="showCodePage" class="code-editor-popup" :close-on-click-overlay="false" :style="{ width: '100%', height: 'var(--app-height, 100vh)', position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, margin: 0, padding: 'var(--safe-area-inset-top, 0px) 0 0 0', maxWidth: 'none', maxHeight: 'none' }">
       <div class="code-editor-wrapper">
         <div class="code-editor-header">
           <span class="editor-title">{{ $t('config.editConfigTitle', { name: currentConfigData.name }) }}</span>
@@ -1019,9 +1020,10 @@ import toast from '../components/toast.js'
 import { api } from '../utils/api.js'
 import CodeEditor from '../components/CodeEditor.vue'
 import HelpTip from '../components/HelpTip.vue'
+import PageToolbar from '../components/PageToolbar.vue'
 import { vibrate } from '../utils/haptic.js'
 import SvgIcon from '@jamescoyle/vue-icon'
-import { mdiEye, mdiEyeOff, mdiHomeEdit, mdiRouterNetwork, mdiMonitor, mdiLanConnect, mdiTuneVariant, mdiPlus, mdiDrawPen, mdiShareOutline, mdiSquareEditOutline, mdiTrashCanOutline, mdiDraw, mdiShapeSquareRoundedPlus, mdiClipboardTextMultipleOutline, mdiLineScan, mdiRotateRight, mdiFlashlight, mdiFlashlightOff, mdiHeadDotsHorizontalOutline } from '@mdi/js'
+import { mdiEye, mdiEyeOff, mdiHomeEdit, mdiRouterNetwork, mdiMonitor, mdiLanConnect, mdiTuneVariant, mdiPlus, mdiDrawPen, mdiShareOutline, mdiSquareEditOutline, mdiTrashCanOutline, mdiDraw, mdiShapeSquareRoundedPlus, mdiClipboardTextMultipleOutline, mdiLineScan, mdiRotateRight, mdiFlashlight, mdiFlashlightOff, mdiHeadDotsHorizontalOutline, mdiArrowLeft, mdiDotsHorizontal } from '@mdi/js'
 import { mdilAccount, mdilLock } from '@mdi/light-js'
 import QrScanner from 'qr-scanner'
 import QRCode from 'qrcode'
@@ -1030,8 +1032,8 @@ import QRCode from 'qrcode'
 // 显示模式： 0 修改 1 快速新增 2 自定义新增 3 扫码新增 4 读剪切板新增
 const { t } = useI18n()
 
-const isMobile = ref(window.innerWidth <= 768)
-const switchSize = computed(() => (isMobile.value ? 16 : 16))
+const isMobile = ref(window.innerWidth < 768)
+const switchSize = computed(() => (isMobile.value ? 18 : 20))
 let resizeHandler = null
 
 const segmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
@@ -1439,6 +1441,7 @@ const saveConfig = () => {
 
     api.configs.save(data).then(async res => {
       toast.success(t('config.saveSuccess'))
+      configSnapshot.value = JSON.stringify(config.value)
       if (fastSettingMode.value || (platform.value === 'android' && configList.value.length === 1)) {
         // 快速设置模式，自动开启启动服务
         await autoStart()
@@ -1631,6 +1634,9 @@ const loadConfig = (profile) => {
   return api.configs.get(profile).then(data => {
     const json = data.data
     config.value = formatBackendConfigToConfig(json)
+    nextTick(() => {
+      configSnapshot.value = JSON.stringify(config.value)
+    })
   }).finally(() => {
     isLoadingConfig.value = false
   })
@@ -1775,13 +1781,66 @@ const onCreateDialogClosed = () => {
   stopQrScanner()
 }
 
+const configSnapshot = ref('')
+const isConfigDirty = computed(() => {
+  if (showMode.value !== 0) return true
+  return configSnapshot.value !== JSON.stringify(config.value)
+})
+
+const moreMenuGroups = computed(() => [
+  [
+    { key: 'scan', label: 'config.scanAdd', icon: mdiPlus, action: onMenuScanAdd },
+    { key: 'clipboard', label: 'config.clipboardAdd', icon: mdiPlus, action: onMenuClipboardAdd },
+    {
+      key: 'custom',
+      label: 'config.editAdd',
+      icon: mdiPlus,
+      action: () => { showCreateDialog.value = true; showMode.value = 1; showMoreMenu.value = false; vibrate() }
+    }
+  ],
+  [
+    {
+      key: 'rename',
+      label: 'config.rename',
+      icon: mdiSquareEditOutline,
+      loading: isRenaming.value,
+      action: () => { startEditName(); showMoreMenu.value = false; vibrate() }
+    },
+    {
+      key: 'share',
+      label: 'config.shareNetwork',
+      icon: mdiShareOutline,
+      action: () => { showShareConfigType.value = true; showMoreMenu.value = false; vibrate() }
+    },
+    {
+      key: 'editFile',
+      label: 'config.editFile',
+      icon: mdiDrawPen,
+      loading: false,
+      action: () => { openCodePage(); showMoreMenu.value = false; vibrate() }
+    }
+  ],
+  [
+    {
+      key: 'delete',
+      label: 'config.delete',
+      icon: mdiTrashCanOutline,
+      danger: true,
+      loading: isDeletingConfig.value,
+      action: () => { showDeleteDialog.value = true; showMoreMenu.value = false; vibrate() }
+    }
+  ]
+])
+
 const onMenuScanAdd = () => {
+  vibrate();
   showMoreMenu.value = false
   showMode.value = 3
   onStartScan()
 }
 
 const onMenuClipboardAdd = () => {
+  vibrate();
   showMoreMenu.value = false
   showMode.value = 4
   onClipboardAdd()
@@ -2008,6 +2067,12 @@ const confirmEditName = async (action, done) => {
   }
 }
 
+const toggleAutostart = () => {
+  if (changingAutostart.value) return
+  vibrate()
+  handleSwitchChange(currentConfigData.value, 'autostart', !currentConfigAutostart.value)
+}
+
 const handleSwitchChange = async (cfg, field, val) => {
   cfg[field] = val
   if (field === 'autostart') {
@@ -2145,9 +2210,15 @@ const removePortForward = (index) => {
   config.value.port_forward.splice(index, 1)
 }
 
+const toolbarScrolled = ref(false)
+
+const handleContentScroll = (e) => {
+  toolbarScrolled.value = e.target.scrollTop > 4
+}
+
 onMounted(async () => {
   resizeHandler = () => {
-    isMobile.value = window.innerWidth <= 768
+    isMobile.value = window.innerWidth < 768
   }
   window.addEventListener('resize', resizeHandler)
   // 如果是用户版（非管理员权限），则开启no_tun
@@ -2182,7 +2253,10 @@ onUnmounted(() => {
 .config-page {
   display: flex;
   flex-direction: column;
+  flex: 1 1 0%;
   height: 100%;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -2204,10 +2278,11 @@ onUnmounted(() => {
 /* ── 工具栏骨架 ── */
 .sk-toolbar {
   flex-shrink: 0;
-  margin: 12px 16px 0;
-  padding: 12px 20px;
-  border-radius: 20px;
-  background: var(--color-surface-container);
+  margin: 0 0 12px;
+  padding: 14px 16px;
+  border-radius: 0;
+  background: var(--color-body);
+  border-bottom: 1px solid var(--color-outline-variant);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2233,13 +2308,13 @@ html.dark .sk-pill {
 }
 
 .sk-pill-select {
-  height: 32px;
-  width: 160px;
+  height:40px;
+  width: 180px;
   border-radius: 8px;
 }
 
 .sk-pill-btn {
-  height: 32px;
+  height: 40px;
   width: 64px;
   border-radius: 8px;
 }
@@ -2476,53 +2551,51 @@ html.dark .sk-breathe {
   /*background-color: var(--color-surface-container);*/
 }
 
-.toolbar {
-  flex-shrink: 0;
-  margin: 24px 16px 8px;
-  padding: 16px 20px;
-  border-radius: 20px;
-  background: var(--color-surface-container) !important;
-}
-
-.toolbar-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: nowrap;
-}
-
-.toolbar-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-  flex-wrap: nowrap;
-  min-width: 0;
-}
-
-.toolbar-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
-  position: relative;
-  z-index: 2;
+.config-page-toolbar {
+  --pt-margin: 0 0 12px;
+  --pt-margin-mobile: 0 0 12px;
 }
 
 .config-actions-group {
   display: flex;
   align-items: center;
-  gap: 1px;
-  margin-left: 3px;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
-.config-actions-group .var-switch {
-  margin-right: 4px;
+.config-actions-group .toggle-label {
+  cursor: pointer;
+  user-select: none;
+  padding: 4px 0;
 }
 
-.column-btn {
-  margin-left: auto;
+.exit-add-btn {
+  color: var(--color-on-surface-variant) !important;
+  padding-left: 0 !important;
+  padding-right: 8px !important;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.exit-add-label {
+  margin-left: 2px;
+}
+
+.save-btn {
+  min-width: 72px;
+}
+
+.save-btn-idle {
+  color: var(--color-on-surface-variant) !important;
+  background: var(--color-surface-container) !important;
+  box-shadow: none !important;
+}
+
+.toolbar-icon-btn {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  flex-shrink: 0;
 }
 
 .config-switcher {
@@ -2548,15 +2621,6 @@ html.dark .sk-breathe {
   background: var(--color-success);
 }
 
-.toggle-item {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  cursor: pointer;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-
 .toggle-label {
   display: inline-block;
   font-size: 12px;
@@ -2578,8 +2642,15 @@ html.dark .sk-breathe {
 .config-section {
   margin: 0 0 16px;
   padding: 20px;
-  border-radius: 20px;
+  border-radius: 16px;
   background: var(--color-surface-container-low) !important;
+  border: none;
+  box-shadow: var(--card-shadow);
+}
+
+.config-section::before,
+.config-section::after {
+  display: none;
 }
 
 .merged-section {
@@ -2587,6 +2658,8 @@ html.dark .sk-breathe {
   flex-direction: column;
   padding-bottom: 20px;
   background: var(--color-surface-container-low) !important;
+  border: none;
+  box-shadow: var(--card-shadow);
 }
 
 .section-header {
@@ -2623,7 +2696,7 @@ html.dark .sk-breathe {
 }
 
 .section-title {
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--color-text);
 }
@@ -2690,7 +2763,7 @@ html.dark .sk-breathe {
   align-items: center;
   gap: 8px;
   padding: 12px 16px;
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-outline-variant);
   /* background: var(--color-surface-container-high); */
 }
 
@@ -2857,9 +2930,20 @@ html.dark .sk-breathe {
 /* ===== 配置面板通用样式 ===== */
 .config-section-panel {
   margin-top: 12px;
-  border-radius: 20px;
+  border-radius: 16px;
   overflow: hidden;
   background: var(--color-surface-container-low) !important;
+  border: none;
+  box-shadow: var(--card-shadow);
+}
+
+.config-section-panel::before,
+.config-section-panel::after {
+  display: none;
+}
+
+.config-section + .config-section-panel {
+  margin-top: 0;
 }
 
 :deep(.panel-section-inner .var-collapse-item) {
@@ -3079,8 +3163,8 @@ html.dark .sk-breathe {
 }
 
 .code-editor-popup-container {
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: var(--app-height, 100vh);
   position: fixed;
   top: 0;
   left: 0;
@@ -3218,6 +3302,8 @@ html.dark .sk-breathe {
     display: flex;
     flex-direction: column;
     height: 100%;
+    min-width: 0;
+    min-height: 0;
     overflow: hidden;
     /*padding-bottom: calc(64px + var(--safe-area-inset-bottom, 0px) + 16px);*/
   }
@@ -3227,38 +3313,51 @@ html.dark .sk-breathe {
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    min-width: 0;
     min-height: 0;
   }
 
-  .toolbar {
-    flex-shrink: 0;
-    margin: 16px 12px 4px;
-    padding: 12px;
-    border-radius: 16px;
-    position: relative;
-    z-index: 10;
-    overflow: visible !important;
+  .config-switcher {
+    min-width: 0;
+    max-width: none;
+    flex: 1 1 auto;
   }
 
-  .toolbar-row {
-    gap: 6px;
+  .config-page-toolbar {
+    --pt-pad-x-mobile: 12px;
+    --pt-margin-mobile: 12px 0 8px;
   }
 
-  .toolbar-left {
-    flex: 0 1 auto;
-  }
-
-  .toolbar-right {
-    margin-left: auto;
+  .toggle-label {
+    font-size: 11px;
+    max-width: 88px;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    word-break: normal;
   }
 
   .config-actions-group {
-    margin-left: auto;
+    gap: 4px;
   }
 
-  .config-switcher {
-    min-width: 120px;
-    max-width: 120px;
+  .save-btn {
+    min-width: 64px;
+  }
+
+  .exit-add-label {
+    display: none;
+  }
+
+  .exit-add-btn {
+    padding-right: 4px !important;
+  }
+
+  .toolbar-icon-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
   }
 
   .content-area {
@@ -3304,10 +3403,10 @@ html.dark .sk-breathe {
 
   .code-editor-popup {
     :deep(.var-popup__content) {
-      width: 100vw !important;
-      height: 100vh !important;
-      max-width: 100vw !important;
-      max-height: 100vh !important;
+      width: 100% !important;
+      height: var(--app-height, 100vh) !important;
+      max-width: 100% !important;
+      max-height: var(--app-height, 100vh) !important;
       border-radius: 0 !important;
     }
 
@@ -3340,7 +3439,7 @@ html.dark .sk-breathe {
     grid-template-columns: 1fr;
     gap: 4px;
     padding: 12px;
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--color-outline-variant);
     border-radius: 12px;
     background: rgba(var(--color-surface-container-rgb, 226, 236, 250), 0.08);
     color: var(--color-text);
@@ -3362,12 +3461,23 @@ html.dark .sk-breathe {
   }
 }
 
+@media (max-width: 400px) {
+  .toggle-label {
+    max-width: 60px;
+    font-size: 10px;
+  }
+
+  .config-actions-group {
+    gap: 2px;
+  }
+}
+
 /* 移动端端口转发暗色模式 */
 html.dark .port-forward-row {
   background: rgba(var(--color-surface-container-rgb, 51, 65, 85), 0.1);
 }
 
-@media (max-width: 480px) {
+@media (max-width: 767px) {
   .feature-grid {
     grid-template-columns: 1fr;
   }
@@ -3509,7 +3619,7 @@ html.dark .port-forward-row {
 .share-qr-img {
   width: 280px;
   height: 280px;
-  border: 2px solid var(--color-border);
+  border: 2px solid var(--color-outline);
   border-radius: 12px;
 }
 
@@ -3531,7 +3641,7 @@ html.dark .port-forward-row {
 
 .var-select-dropdown .var-cell {
   padding: 8px 12px;
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-outline-variant);
 }
 
 .var-select-dropdown .var-cell__title {
@@ -3669,15 +3779,22 @@ html.dark .port-forward-row {
 
 /* ========== 更多菜单弹出层 ========== */
 .more-menu {
-  min-width: 170px;
+  min-width: 180px;
   padding: 6px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  background: transparent !important;
-  border-left: 1px solid transparent;
-  border-right: 1px solid transparent;
-  border-image: linear-gradient(to bottom, transparent, rgba(255, 255, 255, 0.5), transparent) 1;
+  gap: 6px;
+}
+
+.more-menu-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0;
+}
+
+.more-menu-group + .more-menu-group {
+  border-top: 1px solid var(--color-outline-variant);
 }
 
 .more-menu .var-button {
@@ -3687,8 +3804,7 @@ html.dark .port-forward-row {
   font-size: 14px;
   font-weight: 500;
   border-radius: 10px;
-  gap: 98px;
-  /*color: var(--color-on-surface);*/
+  gap: 12px;
   min-height: 44px;
   background: transparent !important;
   border: none !important;
@@ -3702,12 +3818,8 @@ html.dark .port-forward-row {
 .more-menu .menu-icon {
   width: 22px;
   height: 22px;
-  margin-right: 12px;
+  margin-right: 4px;
   flex-shrink: 0;
-}
-
-.more-menu .menu-divider {
-  margin: 4px 0;
 }
 
 .more-menu .menu-item-btn {
@@ -3718,25 +3830,30 @@ html.dark .port-forward-row {
   color: var(--color-danger) !important;
 }
 
-/* 按钮间渐变分割线 */
-.more-menu .menu-item-btn:not(.delete-btn) {
-  position: relative;
+.more-menu-mobile {
+  min-width: 160px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(var(--app-height, 100vh) - 120px);
+  overflow-y: auto;
+  padding: 4px;
+  gap: 4px;
 }
 
-.more-menu .menu-item-btn:not(.delete-btn)::after {
-  content: '';
-  position: absolute;
-  bottom: -2px;
-  left: 12px;
-  right: 12px;
-  height: 1px;
-  background: var(--divider-gradient);
-  pointer-events: none;
+.more-menu-mobile .more-menu-group {
+  padding: 2px 0;
+  gap: 0;
 }
 
-.menu-click-outside {
-  position: fixed;
-  inset: 0;
-  z-index: 1;
+.more-menu-mobile .var-button {
+  min-height: 42px;
+  padding: 8px 12px;
+  font-size: 14px;
+  gap: 10px;
+}
+
+.more-menu-mobile .menu-icon {
+  width: 20px;
+  height: 20px;
+  margin-right: 2px;
 }
 </style>

@@ -31,8 +31,8 @@ export function setCurrentPlatform(platform) {
 
 // 菜单树结构（每个节点单行）
 export const menuTree = [
-  { key: 'nodes', label: 'menu.nodes.label', icon: 'format-list-checkbox', title: 'menu.nodes.title', component: 'Nodes' },
-  { key: 'config', label: 'menu.config.label', icon: 'bookmark-outline', title: 'menu.config.title', component: 'Config' },
+  { key: 'nodes', label: 'menu.nodes.label', icon: 'format-list-checkbox', title: 'menu.nodes.title', component: 'Nodes', scrollMode: 'inner' },
+  { key: 'config', label: 'menu.config.label', icon: 'bookmark-outline', title: 'menu.config.title', component: 'Config', scrollMode: 'inner' },
   { key: 'stun', label: 'menu.stun.label', icon: { type: 'mdi', name: 'mdiAccessPointNetwork' }, title: 'menu.stun.title', component: 'Stun', platforms: ['win32', 'linux', 'trim'] },
   { key: 'software', label: 'menu.software.label', icon: 'shopping-outline', title: 'menu.software.title',
     children: [

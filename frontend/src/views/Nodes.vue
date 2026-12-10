@@ -1,89 +1,93 @@
-<template>
+﻿<template>
   <div class="nodes-page" :class="{ 'card-mode': isMobile && useMobileList }">
-    <!-- 统计标题栏 -->
-    <var-paper class="stats-bar" :elevation="1">
-      <div class="stats-content">
-        <!-- 选择配置 -->
-        <div class="config-section">
-          <var-select
-            variant="outlined"
-            class="config-select"
-            size="small"
-            v-model="selectedConfig"
-            @change="handleConfigChange"
-            :placeholder="$t('nodes.selectConfig')"
+    <!-- 页面工具栏 -->
+    <PageToolbar :scrolled="toolbarScrolled">
+      <template #leading>
+        <var-select
+          variant="outlined"
+          class="config-select"
+          size="small"
+          v-model="selectedConfig"
+          @change="handleConfigChange"
+          :placeholder="$t('nodes.selectConfig')"
+        >
+          <template #selected>
+            <div class="config-option">
+              <svg-icon size="16" type="mdi" :path="mdiCircle" :color="serviceRunning ? 'var(--color-success)' : 'var(--color-text-disabled)'"></svg-icon>
+              <span>{{ truncateText(selectedConfig?.replace('.toml', '')) }}</span>
+            </div>
+          </template>
+          <var-option
+            v-for="cfg in configList"
+            :key="cfg.profile"
+            :label="cfg.name"
+            :value="cfg.profile"
           >
-            <template #selected>
-              <div class="config-option">
-                <svg-icon size="16" type="mdi" :path="mdiCircle" :color="serviceRunning ? 'var(--color-success)' : 'var(--color-text-disabled)'"></svg-icon>
-                <span>{{ truncateText(selectedConfig?.replace('.toml', '')) }}</span>
-              </div>
-            </template>
-            <var-option
-              v-for="cfg in configList"
-              :key="cfg.profile"
-              :label="cfg.name"
-              :value="cfg.profile"
-            >
-              <div class="config-option">
-                <svg-icon size="16" type="mdi" :path="mdiCircle" :color="cfg.running ? 'var(--color-success)' : 'var(--color-text-disabled)'"></svg-icon>
-                <span>{{ truncateText(cfg.name) }}</span>
-              </div>
-            </var-option>
-          </var-select>
-          <div class="service-actions">
-            <var-button
-              type="primary"
-              size="small"
-              @click="showLogViewer = true"
-            >
-              <svg-icon type="mdi" :path="mdiTextBoxSearchOutline" size="17"></svg-icon>
-              {{ $t('nodes.log') }}
-            </var-button>
-            <var-loading type="circle" v-if="serviceOperating" />
-            <var-button
-              type="primary"
-              size="small"
-              auto-loading
-              @click="startService"
-              v-if="selectedConfig && !serviceRunning && !serviceOperating"
-            >
-              {{ $t('nodes.start') }}
-            </var-button>
-            <var-button
-              type="danger"
-              size="small"
-              auto-loading
-              @click="stopService"
-              v-if="serviceRunning && !serviceOperating"
-            >
-              {{ $t('nodes.stop') }}
-            </var-button>
-          </div>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">{{ $t('nodes.normalNodes') }}</span>
-          <span class="stat-value">{{ normalNodes.length }}</span>
-        </div>
-        <div class="divider"></div>
-        <div class="stat-item">
-          <span class="stat-label">{{ $t('nodes.serverNodes') }}</span>
-          <span class="stat-value">{{ serverNodes.length }}</span>
-        </div>
+            <div class="config-option">
+              <svg-icon size="16" type="mdi" :path="mdiCircle" :color="cfg.running ? 'var(--color-success)' : 'var(--color-text-disabled)'"></svg-icon>
+              <span>{{ truncateText(cfg.name) }}</span>
+            </div>
+          </var-option>
+        </var-select>
+      </template>
 
+      <template #actions>
         <var-button
           text
-          round
-          class="column-btn"
-          @click="showFilterMenu = true; vibrate()"
+          class="toolbar-text-btn"
+          @click="showLogViewer = true; vibrate()"
         >
-          <var-icon name="menu" size="24" color="var(--color-on-surface)" />
+          <svg-icon type="mdi" :path="mdiTextBoxSearchOutline" size="18"></svg-icon>
+          <span class="toolbar-btn-label">{{ $t('nodes.log') }}</span>
         </var-button>
-      </div>
-    </var-paper>
+        <var-loading type="circle" v-if="serviceOperating" />
+        <var-button
+          type="primary"
+          size="normal"
+          auto-loading
+          class="service-btn"
+          @click="startService"
+          v-if="selectedConfig && !serviceRunning && !serviceOperating"
+        >
+          {{ $t('nodes.start') }}
+        </var-button>
+        <var-button
+          outline
+          type="danger"
+          size="normal"
+          auto-loading
+          class="service-btn"
+          @click="showStopConfirm = true; vibrate()"
+          v-if="serviceRunning && !serviceOperating"
+        >
+          {{ $t('nodes.stop') }}
+        </var-button>
+      </template>
+    </PageToolbar>
 
     <!-- 数据表格 -->
     <var-paper class="table-container" :elevation="0">
+      <div class="list-header">
+        <div class="list-stats">
+          <span class="stat-item">
+            <span class="stat-label">{{ $t('nodes.normalNodes') }}</span>
+            <span class="stat-value">{{ normalNodes.length }}</span>
+          </span>
+          <span class="stat-sep"></span>
+          <span class="stat-item">
+            <span class="stat-label">{{ $t('nodes.serverNodes') }}</span>
+            <span class="stat-value">{{ serverNodes.length }}</span>
+          </span>
+        </div>
+        <var-button
+          text
+          round
+          class="toolbar-icon-btn"
+          @click="showFilterMenu = true; vibrate()"
+        >
+          <svg-icon type="mdi" :path="mdiTune" size="20" color="var(--color-on-surface-variant)"></svg-icon>
+        </var-button>
+      </div>
       <div class="table-wrapper" ref="tableWrapper">
         <!-- 骨架屏 - PC 表格骨架 -->
         <div v-if="loadingSkeleton && !useMobileList" class="skeleton-container skeleton-pc">
@@ -474,6 +478,17 @@
 
     <LogViewer v-model:show="showLogViewer" />
 
+    <var-dialog
+      v-model:show="showStopConfirm"
+      :title="$t('nodes.stop')"
+      :confirm-button-text="$t('nodes.stop')"
+      :cancel-button-text="$t('common.cancel')"
+      confirm-button-color="var(--color-danger)"
+      @confirm="doStopService"
+    >
+      <p class="stop-confirm-text">{{ $t('nodes.confirmStopDesc') }}</p>
+    </var-dialog>
+
     <var-dialog v-model:show="showFastSettingTip" :close-on-click-overlay="false" 
       @confirm="openConfigView(true)" @cancel="openConfigView(false)"
       :confirmButtonText="$t('nodes.need')" :cancelButtonText="$t('nodes.noNeed')">
@@ -496,11 +511,12 @@ import { api, cancelAllRequests } from '../utils/api.js'
 import toast from '../components/toast.js'
 import { Poller } from '../utils/poller.js'
 import { NODES_SETTINGS_PC_KEY, NODES_SETTINGS_MOBILE_KEY } from '../config/storage-keys.js'
-import { mdiCircle, mdiArrowDecisionOutline, mdiVectorLink, mdiTextBoxSearchOutline } from '@mdi/js'
+import { mdiCircle, mdiArrowDecisionOutline, mdiVectorLink, mdiTextBoxSearchOutline, mdiTune } from '@mdi/js'
 import { mdilArrowDown, mdilArrowUp } from '@mdi/light-js'
 import SvgIcon from '@jamescoyle/vue-icon'
 import LogViewer from '../components/LogViewer.vue'
 import HelpTip from '../components/HelpTip.vue'
+import PageToolbar from '../components/PageToolbar.vue'
 
 const { t } = useI18n()
 
@@ -510,7 +526,7 @@ const segmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'func
 
 const truncateText = (str) => {
   if (!str) return ''
-  const maxWidth = isMobile.value ? 8 : 10
+  const maxWidth = isMobile.value ? 10 : 14
   let width = 0
   let result = ''
   const graphemes = segmenter
@@ -541,6 +557,7 @@ const isFirstLoadConfigs = ref(true)
 
 const showFilterMenu = ref(false)
 const showLogViewer = ref(false)
+const showStopConfirm = ref(false)
 const dataLoading = ref(false)
 const isUnmounted = ref(false)
 // 加载骨架屏
@@ -552,7 +569,7 @@ const PC_DEFAULT_COLUMNS = ['ipv4', 'hostname', 'cost', 'tunnel_proto', 'lat_ms'
 const MOBILE_DEFAULT_COLUMNS = ['ipv4', 'hostname', 'cost', 'tunnel_proto', 'lat_ms', 'loss_rate', 'rx_bytes', 'tx_bytes', 'nat_type']
 
 // 根据当前屏幕宽度判断是否为移动端
-const isMobile = ref(window.innerWidth <= 768)
+const isMobile = ref(window.innerWidth < 768)
 
 // 根据当前屏幕宽度获取默认列
 const getDefaultColumns = () => {
@@ -891,7 +908,9 @@ const bottomSpacerHeight = computed(() => {
 })
 
 const handleTableScroll = () => {
-  if (!tableWrapper.value || (isMobile.value && useMobileList.value)) return
+  if (!tableWrapper.value) return
+  toolbarScrolled.value = tableWrapper.value.scrollTop > 4
+  if (isMobile.value && useMobileList.value) return
   const scrollTop = tableWrapper.value.scrollTop
   visibleStart.value = Math.floor(scrollTop / VIRTUAL_ROW_HEIGHT)
   visibleCount.value = Math.ceil(tableWrapper.value.clientHeight / VIRTUAL_ROW_HEIGHT) + 2
@@ -900,6 +919,7 @@ const handleTableScroll = () => {
 let tableScrollHandler = null
 let resizeHandler = null
 const tableWrapper = ref(null)
+const toolbarScrolled = ref(false)
 
 const fetchNodes = async () => {
   if (dataLoading.value) return
@@ -1052,6 +1072,11 @@ const startService = async () => {
   }
 }
 
+const doStopService = async () => {
+  showStopConfirm.value = false
+  await stopService()
+}
+
 const stopService = async () => {
   if (serviceOperating.value) return
   vibrate()
@@ -1090,7 +1115,7 @@ onMounted(async () => {
   resizeHandler = () => {
     clearTimeout(resizeTimer)
     resizeTimer = setTimeout(() => {
-      const newIsMobile = window.innerWidth <= 768
+      const newIsMobile = window.innerWidth < 768
       if (newIsMobile !== isMobile.value) {
         isMobile.value = newIsMobile
         // PC 强制表格，移动端按用户设置
@@ -1164,51 +1189,39 @@ onUnmounted(() => {
 <style scoped>
 .nodes-page {
   padding: 16px;
+  flex: 1 1 0%;
   height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
 
 .nodes-page.card-mode {
-  padding-bottom: var(--safe-area-inset-bottom, 0px);
+  padding-bottom: 16px;
 }
 
 .nodes-page.card-mode .table-container {
-  flex: 1;
+  flex: 1 1 0%;
   background: transparent !important;
+  border: none;
+  box-shadow: none;
 }
 
 .nodes-page.card-mode .mobile-node-list {
-  padding-bottom: calc(64px + var(--safe-area-inset-bottom, 0px) + 16px);
+  padding-bottom: 8px;
 }
 
-.stats-bar {
-  padding: 16px 20px;
-  margin-bottom: 16px;
-  border-radius: 20px;
-  background: var(--color-surface-container) !important;
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  flex-shrink: 0;
+.nodes-page.card-mode .list-header {
+  border-bottom: none;
+  padding: 4px 8px 8px 14px;
 }
 
-.stats-content {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  flex-wrap: wrap;
-}
-
-.config-section {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
 
 .config-select {
-  min-width: 170px;
-  max-width: 170px;
+  min-width: 200px;
+  max-width: 200px;
 }
 
 .config-option {
@@ -1216,59 +1229,91 @@ onUnmounted(() => {
   align-items: center;
   justify-content: left;
   width: 100%;
+  min-width: 0;
   gap: 8px;
 }
 
 .config-option span {
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
-.service-status {
+.list-header {
   display: flex;
   align-items: center;
-  gap: 4px;
-  white-space: nowrap;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 12px 4px 16px;
+  border-bottom: 1px solid var(--color-outline-variant);
+  flex-shrink: 0;
 }
 
-.status-text {
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.service-actions {
+.list-stats {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
+  min-width: 0;
 }
 
 .stat-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
   white-space: nowrap;
-  flex-shrink: 0;
 }
 
 .stat-label {
   color: var(--color-on-surface-variant);
-  font-size: 14px;
-  white-space: nowrap;
+  font-size: 12px;
 }
 
 .stat-value {
-  font-size: 20px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--color-on-surface);
+  font-variant-numeric: tabular-nums;
 }
 
-.divider {
+.stat-sep {
   width: 1px;
-  height: 24px;
-  background: var(--color-outline);
+  height: 12px;
+  background: var(--color-outline-variant);
+  flex-shrink: 0;
 }
 
-.column-btn {
-  margin-left: auto;
+.toolbar-icon-btn {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  flex-shrink: 0;
+}
+
+.toolbar-text-btn {
+  height: 40px;
+  min-width: 40px;
+  padding: 0 10px;
+  gap: 6px;
+  color: var(--color-on-surface-variant);
+  flex-shrink: 0;
+}
+
+.toolbar-btn-label {
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.service-btn {
+  min-width: 72px;
+}
+
+.stop-confirm-text {
+  color: var(--color-on-surface-variant);
+  font-size: 14px;
+  margin: 0;
+  line-height: 1.5;
 }
 
 /* ========== 设置面板 ========== */
@@ -1391,41 +1436,77 @@ onUnmounted(() => {
 .table-container {
   border-radius: 12px;
   overflow: hidden;
-  flex: 0 1 auto;
+  flex: 1 1 0%;
   min-height: 0;
   display: flex;
   flex-direction: column;
+  background: var(--color-surface-container-low) !important;
+  border: none;
+  box-shadow: var(--card-shadow);
   /*margin-bottom: var(--safe-area-inset-bottom, 0px);*/
 }
 
 .table-wrapper {
   overflow: auto;
-  flex: 1;
+  flex: 1 1 0%;
+  min-width: 0;
   min-height: 0;
   position: relative;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 @media (max-width: 767px) {
 
+  /* 底部导航悬浮在页面之上，留白必须放在滚动内容内部，
+     否则最后一行会被导航遮住 */
   .nodes-page {
-    padding-bottom: calc(64px + var(--safe-area-inset-bottom, 0px) + 16px);
+    padding-bottom: 16px;
   }
 
-  .stats-bar {
-    padding: 10px 12px;
+  .table-wrapper {
+    padding-bottom: calc(64px + var(--safe-area-inset-bottom, 0px) + 8px);
   }
 
-  .stats-content {
-    gap: 12px;
+  /* 表格模式：容器撑满剩余高度，滚动收敛到 .table-wrapper 内部，
+     避免整页（含工具栏/底部导航）被撑高后一起滚动 */
+  .table-container {
+    flex: 1 1 0%;
+    min-width: 0;
   }
 
-  .stat-item {
-    gap: 2px;
+  .page-toolbar {
+    --pt-margin-mobile: 0 -16px 12px;
   }
 
-  .config-section {
-    width: 100%;
-    justify-content: space-between;
+  .config-select {
+    min-width: 160px;
+    max-width: 160px;
+    flex: 1 1 auto;
+  }
+
+  .list-header {
+    padding: 4px 8px 4px 12px;
+  }
+
+  .service-btn {
+    min-width: 64px;
+  }
+
+  .toolbar-icon-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+  }
+
+  .toolbar-text-btn {
+    height: 36px;
+    padding: 0 8px;
+    gap: 4px;
+  }
+
+  .toolbar-btn-label {
+    font-size: 12px;
   }
 
   .mobile-hidden {
@@ -2209,7 +2290,7 @@ html.dark .sk-chip {
 .sk-chip-md { width: 76px; }
 .sk-chip-lg { width: 100px; }
 
-@media (min-width: 769px) {
+@media (min-width: 768px) {
   .skeleton-mobile {
     display: none !important;
   }
@@ -2228,7 +2309,9 @@ html.dark .sk-chip {
   border-radius: 12px;
   padding: 10px 14px 12px;
   transition: background 0.2s ease, border-color 0.2s ease;
+  border: none;
   border-left: 3px solid var(--color-primary);
+  box-shadow: var(--card-shadow);
   overflow: hidden;
 }
 

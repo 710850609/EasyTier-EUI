@@ -18,8 +18,11 @@ import AuthLogin from './components/AuthLogin.vue'
   --button-border-radius: 10px;
   --field-decorator-line-border-radius: 10px;
   --snackbar-border-radius: 10px;
-  --color-surface-rgb: 253, 253, 254;
-  --color-surface-container-rgb: 234, 240, 248;
+  --color-surface-rgb: 255, 255, 255;
+  --color-surface-container-rgb: 244, 247, 252;
+  /* 卡片边界：描边 + 柔光阴影，保证亮色下卡片与画布可辨 */
+  --card-border: 1px solid var(--color-outline-variant);
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 10px 30px -14px rgba(15, 23, 42, 0.12);
   /* 渐变分割线 */
   --divider-gradient: linear-gradient(90deg, transparent, rgba(0,0,0,0.08) 20%, rgba(0,0,0,0.08) 80%, transparent);
   /* 玻璃高光条 */
@@ -30,8 +33,10 @@ import AuthLogin from './components/AuthLogin.vue'
 }
 
 html.dark {
-  --color-surface-rgb: 22, 27, 36;
-  --color-surface-container-rgb: 30, 36, 53;
+  --color-surface-rgb: 20, 26, 36;
+  --color-surface-container-rgb: 27, 35, 49;
+  --card-border: 1px solid rgba(255, 255, 255, 0.07);
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 12px 32px -14px rgba(0, 0, 0, 0.8);
   --divider-gradient: linear-gradient(90deg, transparent, rgba(255,255,255,0.1) 20%, rgba(255,255,255,0.1) 80%, transparent);
   --glass-highlight: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
   --glass-highlight-vertical: linear-gradient(180deg, transparent, rgba(255,255,255,0.2), transparent);
@@ -41,6 +46,18 @@ html.dark {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
+}
+
+/* 文档级护栏：App Shell 只允许内部容器滚动，禁止整页横/纵向滚动
+   html/body/#app 不产生滚动条，任何溢出都由页面内部滚动容器就近裁剪 */
+html,
+body,
+#app {
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 body {
@@ -504,7 +521,8 @@ html.dark .var-popup__content.var-popup--left::before {
 
 /* var-paper 背景适配 + 玻璃质感增强 */
 .var-paper {
-  background: var(--color-surface-container) !important;
+  /* 卡片面统一使用 surface-container-low（亮色为纯白），与画布拉开层级 */
+  background: var(--color-surface-container-low) !important;
   position: relative;
   overflow: hidden;
 }

@@ -261,6 +261,8 @@ const downloadEui = (arch) => {
   margin-bottom: 20px;
   text-align: center;
   background: var(--color-surface-container-low) !important;
+  border: none;
+  box-shadow: var(--card-shadow);
 }
 
 .platform-header {
@@ -301,6 +303,7 @@ const downloadEui = (arch) => {
   padding: 20px;
   border-radius: 20px;
   background: var(--color-surface-container) !important;
+  border: var(--card-border);
   display: flex;
   flex-direction: column;
 }

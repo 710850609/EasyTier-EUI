@@ -28,7 +28,8 @@ export default {
     newVersion: '新版本',
     canUpgrade: '可升级',
     updateContent: '更新内容',
-    download: '下载'
+    download: '下载',
+    none: '无'
   },
   auth: {
     loginTitle: '访问验证',
@@ -110,10 +111,6 @@ export default {
     stun: {
       label: 'STUN',
       title: 'STUN 穿透',
-    },
-    logs: {
-      label: '日志',
-      title: '日志查看',
     },
   },
   settings: {
@@ -258,17 +255,6 @@ export default {
       restartWebService: '服务重启中，请稍后'
     }
   },
-  logs: {
-    title: '日志查看',
-    continue: '继续',
-    pause: '暂停',
-    clear: '清空',
-    all: '全部',
-    info: '信息',
-    warning: '警告',
-    error: '错误',
-    total: '共 {count} 条日志'
-  },
   logViewer: {
     title: '查看日志',
     pause: '暂停',
@@ -292,6 +278,7 @@ export default {
     log: '日志',
     start: '启动',
     stop: '停止',
+    confirmStopDesc: '停止后将断开当前所有连接，确认停止服务吗？',
     normalNodes: '普通节点',
     serverNodes: '服务节点',
     natType: 'NAT类型',
@@ -776,7 +763,7 @@ export default {
     unknown: '未知',
     unknownVersion: '未知版本',
     notInstalled: '未安装',
-    checkVersion: '检测版本',
+    checkVersion: '版本',
     latestVersion: '最新版本',
     installNatmap: '安装',
     installNatmapSuccess: '安装成功',
@@ -848,10 +835,13 @@ export default {
     configDeleteFailed: '配置删除失败',
     natType: 'NAT 类型',
     notChecked: '未检测',
-    checkNatType: '检测 NAT',
+    checkNatType: 'NAT',
     checkNatTypeFailed: 'NAT 类型检测失败',
     natGoodHint: '当前网络适合 STUN 穿透，NAT 类型良好',
     natBadHint: '当前网络非公网IP或NAT1，请路由开启DMZ或UPnP，以提升STUN联通可能。',
+    unsaved: '未保存',
+    unsavedSwitchTip: '当前配置有未保存的修改',
+    configLoadFailed: '配置加载失败',
     dynv6: {
       domain: '域名',
       domainTip: '注册域名或是自定义其子域名',

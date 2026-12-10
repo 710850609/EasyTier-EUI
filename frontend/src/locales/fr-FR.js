@@ -28,7 +28,8 @@ export default {
     newVersion: 'Nouvelle version',
     canUpgrade: 'Mettre à jour',
     updateContent: 'Nouveautés',
-    download: 'Télécharger'
+    download: 'Télécharger',
+    none: 'Aucun'
   },
   auth: {
     loginTitle: 'Vérification d\'accès',
@@ -86,8 +87,7 @@ export default {
     nodes: { label: 'Nœuds', title: 'Gestion des nœuds' },
     config: { label: 'Config', title: 'Configuration' },
     software: { label: 'Apps', title: 'Téléchargements', windows: 'Windows', macos: 'MacOS', linux: 'Linux', docker: 'Docker', fnos: 'FnOS / FygoOS', android: 'Android', ios: 'IOS', harmonyos: 'HarmonyOS' },
-    settings: { label: 'Paramètres', title: 'Paramètres système' },
-    logs: { label: 'Logs', title: 'Affichage des logs' }
+    settings: { label: 'Paramètres', title: 'Paramètres système' }
   },
   settings: {
     appearance: { title: 'Apparence', glassEffect: 'Effet verre (Désactiver pour améliorer les performances)' },
@@ -191,7 +191,6 @@ export default {
       restartWebService: 'Redémarrage du service, veuillez patienter'
     }
   },
-  logs: { title: 'Affichage des logs', continue: 'Continuer', pause: 'Pause', clear: 'Effacer', all: 'Tous', info: 'Info', warning: 'Avertissement', error: 'Erreur', total: '{count} logs au total' },
   logViewer: { title: 'Voir les logs', pause: 'Pause', resume: 'Continuer', clear: 'Effacer', copy: 'Copier', loading: 'Chargement...', noLogs: 'Aucun log', wrap: 'Retour ligne', noWrap: 'Sans retour' },
   empty: { page_missing: 'Où est ma page {menu} ?' },
   nodes: {
@@ -203,6 +202,7 @@ export default {
     log: 'Log',
     start: 'Démarrer',
     stop: 'Arrêter',
+    confirmStopDesc: "L'arrêt déconnectera toutes les connexions actuelles. Arrêter le service ?",
     normalNodes: 'Nœuds normaux',
     serverNodes: 'Nœuds serveur',
     natType: 'Type NAT',
@@ -573,7 +573,7 @@ export default {
     unknown: 'Inconnu',
     unknownVersion: 'Version inconnue',
     notInstalled: 'Non installé',
-    checkVersion: 'Vérifier la version',
+    checkVersion: 'Version',
     latestVersion: 'Dernière version',
     installNatmap: 'Installer',
     installNatmapSuccess: 'natmap installé avec succès',
@@ -645,10 +645,13 @@ export default {
     configDeleteFailed: 'Échec suppression configuration',
     natType: 'Type NAT',
     notChecked: 'Non vérifié',
-    checkNatType: 'Vérifier NAT',
+    checkNatType: 'NAT',
     checkNatTypeFailed: 'Échec vérification type NAT',
     natGoodHint: 'Réseau adapté à la traversée STUN, type NAT favorable',
     natBadHint: 'Pas d\'IP publique ou NAT1. Activez DMZ ou UPnP sur votre routeur pour améliorer la connectivité STUN.',
+    unsaved: 'Non enregistré',
+    unsavedSwitchTip: 'La configuration actuelle contient des modifications non enregistrées',
+    configLoadFailed: 'Échec du chargement de la configuration',
     dynv6: {
       domain: 'Domaine',
       domainTip: 'Domaine enregistré ou sous-domaine personnalisé',

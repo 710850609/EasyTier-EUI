@@ -28,7 +28,8 @@ export default {
     newVersion: 'New Version',
     canUpgrade: 'Upgrade Available',
     updateContent: 'Changelog',
-    download: 'Download'
+    download: 'Download',
+    none: 'None'
   },
   auth: {
     loginTitle: 'Access Verification',
@@ -110,10 +111,6 @@ export default {
     stun: {
       label: 'STUN',
       title: 'STUN Traversal',
-    },
-    logs: {
-      label: 'Logs',
-      title: 'Log Viewer',
     },
   },
   settings: {
@@ -258,17 +255,6 @@ export default {
       restartWebService: 'Service restarting, please wait'
     }
   },
-  logs: {
-    title: 'Log Viewer',
-    continue: 'Continue',
-    pause: 'Pause',
-    clear: 'Clear',
-    all: 'All',
-    info: 'Info',
-    warning: 'Warning',
-    error: 'Error',
-    total: '{count} logs total'
-  },
   logViewer: {
     title: 'View Logs',
     pause: 'Pause',
@@ -292,6 +278,7 @@ export default {
     log: 'Log',
     start: 'Start',
     stop: 'Stop',
+    confirmStopDesc: 'Stopping will disconnect all current connections. Stop the service?',
     normalNodes: 'Normal Nodes',
     serverNodes: 'Server Nodes',
     natType: 'NAT Type',
@@ -774,7 +761,7 @@ export default {
     unknown: 'Unknown',
     unknownVersion: 'Unknown version',
     notInstalled: 'Not installed',
-    checkVersion: 'Check Version',
+    checkVersion: 'Version',
     latestVersion: 'Latest Version',
     installNatmap: 'Install natmap',
     installNatmapSuccess: 'natmap installed successfully',
@@ -846,10 +833,13 @@ export default {
     configDeleteFailed: 'Config delete failed',
     natType: 'NAT Type',
     notChecked: 'Not checked',
-    checkNatType: 'Check NAT',
+    checkNatType: 'NAT',
     checkNatTypeFailed: 'NAT type check failed',
     natGoodHint: 'Current network is suitable for STUN traversal, NAT type is good',
     natBadHint: 'Not public IP or NAT1. Enable DMZ or UPnP on your router to improve STUN connectivity.',
+    unsaved: 'Unsaved',
+    unsavedSwitchTip: 'Current config has unsaved changes',
+    configLoadFailed: 'Failed to load config',
     dynv6: {
       domain: 'Domain',
       domainTip: 'Registered domain or custom subdomain',

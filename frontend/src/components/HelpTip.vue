@@ -19,6 +19,7 @@
       ref="popupRef"
       class="help-tip-popup"
       :class="{ 'is-open': open }"
+      :style="{ zIndex }"
       role="tooltip"
       @mouseenter="onPopupEnter"
       @mouseleave="onPopupLeave"
@@ -31,8 +32,9 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
-import { createPopper } from '@popperjs/core'
+import { computed, watch, nextTick } from 'vue'
+import { useFloating } from '../composables/useFloating.js'
+import { useZIndex } from '../composables/useZIndex.js'
 
 const props = defineProps({
   content: {
@@ -58,168 +60,38 @@ const props = defineProps({
   maxWidth: {
     type: [Number, String],
     default: 300
+  },
+  strategy: {
+    type: String,
+    default: 'fixed'
   }
 })
 
-const open = ref(false)
-const triggerRef = ref(null)
-const popupRef = ref(null)
-let popperInstance = null
+const {
+  open,
+  triggerRef,
+  popupRef,
+  refresh,
+  onClick,
+  onKeydownTrigger,
+  onTriggerEnter,
+  onTriggerLeave,
+  onPopupEnter,
+  onPopupLeave
+} = useFloating(props)
 
-// 触屏设备无 hover 能力，若仍用 hover 触发则提示永远弹不出来，
-// 因此按设备实际 hover 能力自动降级为 click
-const canHover = ref(true)
-let hoverMediaQuery = null
-
-const effectiveTrigger = computed(() => {
-  if (props.trigger === 'hover' && !canHover.value) return 'click'
-  return props.trigger
-})
+const zIndex = useZIndex()
 
 const contentStyle = computed(() => {
   const mw = typeof props.maxWidth === 'number' ? `${props.maxWidth}px` : props.maxWidth
   return { maxWidth: `min(${mw}, calc(100vw - 32px))` }
 })
 
-function buildOptions() {
-  return {
-    placement: props.placement,
-    strategy: 'absolute',
-    modifiers: [
-      { name: 'offset', options: { offset: [props.offsetX, props.offset] } },
-      { name: 'flip', options: { padding: 8 } },
-      // altAxis 确保水平方向也不会溢出屏幕
-      { name: 'preventOverflow', options: { padding: 8, altAxis: true } }
-    ]
-  }
-}
-
-function toggle() {
-  if (open.value) {
-    close()
-  } else {
-    openPopup()
-  }
-}
-
-function close() {
-  open.value = false
-}
-
-function openPopup() {
-  if (open.value) return
-  // 气泡始终参与布局（用 visibility 控制显隐），先同步更新定位再淡入，
-  // 避免“先显示在错误位置、下一帧再跳正”导致底部导航栏闪烁。
-  if (popperInstance) popperInstance.update()
-  open.value = true
-}
-
-function onClick() {
-  if (effectiveTrigger.value !== 'click') return
-  toggle()
-}
-
-function onKeydownTrigger() {
-  if (effectiveTrigger.value !== 'click') return
-  toggle()
-}
-
-let hoverTimer = null
-
-function clearHoverTimer() {
-  if (hoverTimer) {
-    clearTimeout(hoverTimer)
-    hoverTimer = null
-  }
-}
-
-function onTriggerEnter() {
-  if (effectiveTrigger.value !== 'hover') return
-  clearHoverTimer()
-  openPopup()
-}
-
-function onTriggerLeave() {
-  if (effectiveTrigger.value !== 'hover') return
-  clearHoverTimer()
-  hoverTimer = setTimeout(() => {
-    open.value = false
-  }, 120)
-}
-
-function onPopupEnter() {
-  if (effectiveTrigger.value !== 'hover') return
-  clearHoverTimer()
-}
-
-function onPopupLeave() {
-  if (effectiveTrigger.value !== 'hover') return
-  clearHoverTimer()
-  open.value = false
-}
-
-function onDocumentClick(event) {
-  if (!open.value) return
-  const trigger = triggerRef.value
-  const popup = popupRef.value
-  if (trigger && trigger.contains(event.target)) return
-  if (popup && popup.contains(event.target)) return
-  close()
-}
-
-function onKeydown(event) {
-  if (event.key === 'Escape') close()
-}
-
-const HOVER_QUERY = '(hover: hover) and (pointer: fine)'
-
-function updateHoverCapability() {
-  canHover.value = window.matchMedia(HOVER_QUERY).matches
-}
-
-onMounted(() => {
-  popperInstance = createPopper(triggerRef.value, popupRef.value, buildOptions())
-  document.addEventListener('click', onDocumentClick, true)
-  document.addEventListener('keydown', onKeydown)
-
-  hoverMediaQuery = window.matchMedia(HOVER_QUERY)
-  updateHoverCapability()
-  if (hoverMediaQuery.addEventListener) {
-    hoverMediaQuery.addEventListener('change', updateHoverCapability)
-  } else if (hoverMediaQuery.addListener) {
-    hoverMediaQuery.addListener(updateHoverCapability)
-  }
-})
-
-onBeforeUnmount(() => {
-  document.removeEventListener('click', onDocumentClick, true)
-  document.removeEventListener('keydown', onKeydown)
-  clearHoverTimer()
-  if (hoverMediaQuery) {
-    if (hoverMediaQuery.removeEventListener) {
-      hoverMediaQuery.removeEventListener('change', updateHoverCapability)
-    } else if (hoverMediaQuery.removeListener) {
-      hoverMediaQuery.removeListener(updateHoverCapability)
-    }
-    hoverMediaQuery = null
-  }
-  if (popperInstance) {
-    popperInstance.destroy()
-    popperInstance = null
-  }
-})
-
-watch(
-  () => [props.placement, props.offset, props.offsetX],
-  () => {
-    if (popperInstance) popperInstance.setOptions(buildOptions())
-  }
-)
-
+// 内容变化（高度变化可能影响翻转/溢出判断）时重新校准定位
 watch(
   () => props.content,
   () => {
-    if (open.value) nextTick(() => popperInstance && popperInstance.update())
+    if (open.value) nextTick(refresh)
   }
 )
 </script>
@@ -234,9 +106,8 @@ watch(
 
 .help-tip-popup {
   position: absolute;
-  /* 接入 Varlet 层级体系：Varlet 弹窗起始 z-index 为 2000 且每次打开递增，
-     此处默认值远高于该体系，避免气泡被弹窗遮挡；可用 --help-tip-z-index 覆盖 */
-  z-index: var(--help-tip-z-index, 2147483000);
+  /* 层级由 useZIndex() 统一分配（见 src/composables/useZIndex.js），
+     通过内联样式注入，保证始终浮于 Varlet 弹窗之上 */
   visibility: hidden;
   opacity: 0;
   pointer-events: none;

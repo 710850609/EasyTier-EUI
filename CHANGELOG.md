@@ -16,6 +16,8 @@
 - 优化：win、mac版本启动显示等待画面
 - 优化：部分操作提供震动触感
 ----
+- 优化：提示组件渲染
+----
 - New: Added config options: auto-acquire public IPv6, share public IPv6 subnet, and public IPv6 subnet prefix
 - Improved: Shared network config now supports identifying mixed self-hosted STUN nodes or community nodes
 - Fixed: Windows now supports downloading natmap version 20261109

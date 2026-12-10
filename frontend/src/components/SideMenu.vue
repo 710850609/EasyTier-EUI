@@ -1,7 +1,6 @@
 <template>
   <div class="side-menu" :class="{ collapsed: isCollapsed }" @click="submenuPopup.show = false">
     <div class="logo">
-      <var-icon name="network-wired" :size="32" />
       <span v-if="!isCollapsed" class="logo-text">EasyTier</span>
       <span v-if="isCollapsed" class="logo-text">ET&nbsp;&nbsp;&nbsp;&nbsp;</span>
       <var-button
@@ -231,7 +230,7 @@ const handleClick = (key) => {
 
 <style scoped>
 .side-menu {
-  height: 100vh;
+  height: var(--app-height, 100vh);
   background: var(--color-surface);
   display: flex;
   flex-direction: column;

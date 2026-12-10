@@ -23,7 +23,6 @@
                 <span>{{ $t(option.label) }}</span>
               </div>
             </div>
-            <var-divider class="divider" />
             <div class="setting-row">
               <span class="setting-label">{{ $t('settings.language.label') }}</span>
               <var-select
@@ -39,12 +38,10 @@
               >
               </var-select>
             </div>
-            <var-divider class="divider" />
             <div class="setting-row">
               <span class="setting-label">{{ $t('settings.appearance.glassEffect') }}</span>
               <var-switch variant :size="switchSize" v-model="glassEffectEnabled" @change="toggleGlassEffect" />
             </div>
-            <var-divider class="divider" v-if="platform === 'win32' || platform === 'darwin'" />
             <div class="setting-row" v-if="platform === 'win32' || platform === 'darwin'">
               <span class="setting-label">{{ $t('settings.systemTray') }}</span>
               <var-switch variant :size="switchSize" v-model="systemTrayEnabled" @change="toggleSystemTray" />
@@ -83,7 +80,7 @@
               </var-select>
             </div>
             <!-- <var-divider /> -->
-            <div class="setting-row">
+            <div class="setting-row setting-row--stack">
               <span class="setting-label">{{ $t('settings.currentVersion') }} {{ etVersion.version || $t('settings.unknownVersion') }}</span>
               <var-select
                 class="setting-select"
@@ -295,7 +292,6 @@
               >
               </var-select>
             </div>
-            <var-divider v-if="platform !== 'trim'" class="divider" />
             <div class="setting-row" v-if="platform !== 'trim'">
               <span class="setting-label">{{ $t('auth.restartWebService') }}</span>
               <var-button type="primary" size="small" @click="restartWebService" :loading="restartingWeb">
@@ -403,7 +399,6 @@
                 {{ $t('common.download') }}
               </var-button>
             </div>
-            <var-divider class="divider" />
             <div class="setting-row">
               <span class="setting-label">
                 {{ $t('common.installationPath') }}
@@ -492,7 +487,7 @@
             <!-- 版本信息卡片 -->
             <div class="about-version-card">
               <div class="version-main">
-                <img src="/icon.png" alt="Logo" style="width: 30px; height: 30px; border-radius: 50%; object-fit: cover;cursor: pointer;" @click="onAboutTitleClick" />
+                <img src="/images/logo.png" alt="Logo" style="width: 50px; height: 50px; border-radius: 50%; object-fit: cover;cursor: pointer;" @click="onAboutTitleClick" />
                 <span class="version-name">{{ $t('settings.about.appName') }} {{ forUser ? $t('settings.about.liteVersion') : '' }}</span>
               </div>
               <div class="version-actions">
@@ -704,7 +699,7 @@ const forUser = ref(false)
 const showRewardCdoe = ref(false)
 const showGithubUrlPopup = ref(false)
 const platform = ref('')
-const isMobile = ref(window.innerWidth <= 768)
+const isMobile = ref(window.innerWidth < 768)
 const switchSize = computed(() => (isMobile.value ? 20 : 16))
 let resizeHandler = null
 const isDocker = ref(false)
@@ -1463,7 +1458,7 @@ const formatDate = (date, sep = '-') => {
 
 onMounted(() => {
   resizeHandler = () => {
-    isMobile.value = window.innerWidth <= 768
+    isMobile.value = window.innerWidth < 768
   }
   window.addEventListener('resize', resizeHandler)
 
@@ -1508,9 +1503,20 @@ onUnmounted(() => {
 
 .settings-section-panel {
   margin-top: 12px;
-  border-radius: 20px;
+  border-radius: 16px;
   overflow: hidden;
   background: var(--color-surface-container-low) !important;
+  border: none;
+  box-shadow: var(--card-shadow);
+}
+
+.settings-section-panel::before,
+.settings-section-panel::after {
+  display: none;
+}
+
+.settings-section-panel:first-of-type {
+  margin-top: 0;
 }
 
 .settings-collapse-inner {
@@ -1527,16 +1533,12 @@ onUnmounted(() => {
   padding: 12px 16px;
 }
 
-:deep(.settings-collapse-inner .var-divider) {
-  margin: 8px 0;
-}
-
 :deep(.settings-collapse-inner .var-collapse-item__content) {
   padding: 0 16px 8px;
 }
 
 .block-title {
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--color-text);
 }
@@ -1606,6 +1608,9 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 12px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid rgba(var(--color-outline-variant-rgb), 0.55);
 }
 
 .theme-option {
@@ -1646,8 +1651,16 @@ onUnmounted(() => {
   justify-content: space-between;
   padding: 12px 0;
   gap: 6px;
-  border-bottom: 1px solid var(--color-border);
+  min-height: 56px;
+  box-sizing: border-box;
+  border-bottom: 1px solid rgba(var(--color-outline-variant-rgb), 0.55);
   flex-wrap: wrap;
+  --field-decorator-outlined-small-margin-top: 4px;
+  --field-decorator-outlined-small-margin-bottom: 4px;
+}
+
+.setting-row :deep(.var-button) {
+  height: 32px;
 }
 
 .setting-row:last-child {
@@ -1676,8 +1689,8 @@ onUnmounted(() => {
 }
 
 .setting-select {
-  flex: 2;
-  min-width: 160px;
+  flex: 0 1 200px;
+  min-width: 140px;
 }
 
 .setting-select :deep(.var-select__select) .var-chip {
@@ -1686,8 +1699,8 @@ onUnmounted(() => {
 }
 
 .setting-input-group {
-  flex: 2;
-  min-width: 160px;
+  flex: 0 1 200px;
+  min-width: 140px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1797,7 +1810,7 @@ onUnmounted(() => {
 .about-section {
   margin-bottom: 10px;
   padding-bottom: 10px;
-  border-bottom: 1px solid var(--color-outline);
+  border-bottom: 1px solid rgba(var(--color-outline-variant-rgb), 0.55);
 }
 
 .about-section:last-child {
@@ -1856,9 +1869,43 @@ onUnmounted(() => {
 }
 
 /* 移动端响应式 */
-@media (max-width: 480px) {
+@media (max-width: 767px) {
   .settings-page {
-    padding-bottom: calc(64px + var(--sab, 0px) + 16px);
+    padding-bottom: calc(64px + var(--safe-area-inset-bottom, 0px) + 16px);
+  }
+
+  /* 小屏收缩右侧控件宽度，避免左侧文案被挤到换行 */
+  .setting-select {
+    flex: 0 1 46%;
+    min-width: 120px;
+  }
+
+  .setting-input-group {
+    flex: 0 1 46%;
+    min-width: 120px;
+  }
+
+  .setting-label {
+    min-width: 84px;
+  }
+
+  /* 内核版本行：下拉菜单需完整展示版本号/下载量/预发标记，
+     纵向堆叠让 select 独占整行宽度 */
+  .setting-row--stack {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .setting-row--stack .setting-label {
+    min-width: 0;
+  }
+
+  .setting-row--stack .setting-select {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
   }
 
   .about-version-card {

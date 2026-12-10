@@ -28,7 +28,8 @@ export default {
     newVersion: '新版本',
     canUpgrade: '可升級',
     updateContent: '更新內容',
-    download: '下載'
+    download: '下載',
+    none: '無'
   },
   auth: {
     loginTitle: '存取驗證',
@@ -106,10 +107,6 @@ export default {
     settings: {
       label: '設定',
       title: '系統設定',
-    },
-    logs: {
-      label: '日誌',
-      title: '日誌檢視',
     },
   },
   settings: {
@@ -254,17 +251,6 @@ export default {
       restartWebService: '服務重新啟動中，請稍後'
     }
   },
-  logs: {
-    title: '日誌檢視',
-    continue: '繼續',
-    pause: '暫停',
-    clear: '清除',
-    all: '全部',
-    info: '資訊',
-    warning: '警告',
-    error: '錯誤',
-    total: '共 {count} 條日誌'
-  },
   logViewer: {
     title: '檢視日誌',
     pause: '暫停',
@@ -288,6 +274,7 @@ export default {
     log: '日志',
     start: '啟動',
     stop: '停止',
+    confirmStopDesc: '停止後將斷開目前所有連線，確認停止服務嗎？',
     normalNodes: '普通節點',
     serverNodes: '服務節點',
     natType: 'NAT類型',
@@ -670,7 +657,7 @@ export default {
     unknown: '未知',
     unknownVersion: '未知版本',
     notInstalled: '未安裝',
-    checkVersion: '檢測版本',
+    checkVersion: '版本',
     latestVersion: '最新版本',
     installNatmap: '安裝',
     installNatmapSuccess: '安裝成功',
@@ -742,10 +729,13 @@ export default {
     configDeleteFailed: '設定刪除失敗',
     natType: 'NAT 類型',
     notChecked: '未檢測',
-    checkNatType: '檢測 NAT',
+    checkNatType: 'NAT',
     checkNatTypeFailed: 'NAT 類型檢測失敗',
     natGoodHint: '目前網路適合 STUN 穿透，NAT 類型良好',
     natBadHint: '目前網路非公網IP或NAT1，請路由開啟DMZ或UPnP，以提升STUN聯通可能。',
+    unsaved: '未儲存',
+    unsavedSwitchTip: '目前設定有未儲存的修改',
+    configLoadFailed: '設定載入失敗',
     dynv6: {
       domain: '網域名稱',
       domainTip: '註冊網域名稱或自訂其子網域',

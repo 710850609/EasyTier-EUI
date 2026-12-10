@@ -9,7 +9,7 @@
       />
 
       <main class="main-content" :class="{ 'has-bottom-nav': isMobile }">
-        <div class="content-wrapper" :class="{ 'has-submenu-title': isMobile && subMenuLabel }">
+        <div class="content-wrapper" :data-scroll="scrollMode" :class="{ 'has-submenu-title': isMobile && subMenuLabel }">
           <div v-if="isMobile && subMenuLabel" class="mobile-submenu-title">
             <h2>{{ subMenuLabel }}</h2>
           </div>
@@ -90,6 +90,12 @@ const flatMenus = computed(() => flattenMenu(filteredMenuTree.value))
 
 const topLevelKeys = computed(() => new Set(filteredMenuTree.value.map(m => m.key)))
 
+// 滚动模式：应用型页面由页面内部滚动（inner），其余走外层文档流（page）
+const scrollMode = computed(() => {
+  const menu = flatMenus.value.find(m => m.key === activeMenu.value)
+  return menu?.scrollMode === 'inner' ? 'inner' : 'page'
+})
+
 // 移动端二级菜单标题（仅二级菜单时显示）
 const subMenuLabel = computed(() => {
   if (topLevelKeys.value.has(activeMenu.value)) return ''
@@ -145,8 +151,10 @@ onUnmounted(() => {
 <style scoped>
 .layout {
   display: flex;
-  height: 100vh;
+  height: var(--app-height, 100vh);
   background: var(--color-body);
+  min-width: 0;
+  overflow: hidden;
   padding: var(--safe-area-inset-top, 0px) var(--safe-area-inset-right, 0px) var(--safe-area-inset-bottom, 0px) var(--safe-area-inset-left, 0px);
 }
 
@@ -172,7 +180,7 @@ onUnmounted(() => {
   position: fixed;
   left: var(--safe-area-inset-left, 0px);
   top: var(--safe-area-inset-top, 0px);
-  height: calc(100vh - var(--safe-area-inset-top, 0px) - var(--safe-area-inset-bottom, 0px));
+  height: calc(var(--app-height, 100vh) - var(--safe-area-inset-top, 0px) - var(--safe-area-inset-bottom, 0px));
   z-index: 100;
 }
 
@@ -181,6 +189,8 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  min-width: 0;
+  min-height: 0;
   margin-left: 200px;
   transition: margin-left 0.3s ease;
 }
@@ -195,6 +205,9 @@ onUnmounted(() => {
 
 .content-wrapper {
   flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 16px;
 }
@@ -229,11 +242,27 @@ onUnmounted(() => {
 }
 
 .layout.is-mobile .content-wrapper {
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 0;
   padding-top: var(--safe-area-inset-top, 0px);
   flex: 1;
+  min-width: 0;
   min-height: 0;
+}
+
+/* 应用型页面（Nodes / Config）：外层只做裁剪容器，滚动交给页面内部，
+   避免工具栏与底部导航被内容撑高后一起滚出屏幕 */
+.content-wrapper[data-scroll="inner"] {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.layout.is-mobile .content-wrapper[data-scroll="inner"] {
+  overflow: hidden;
 }
 
 .layout.is-mobile .content-wrapper.has-submenu-title {
@@ -261,11 +290,17 @@ onUnmounted(() => {
   }
   
   .content-wrapper {
+    overflow-x: hidden;
     overflow-y: auto;
     padding: 0;
     padding-top: var(--safe-area-inset-top, 0px);
     flex: 1;
+    min-width: 0;
     min-height: 0;
+  }
+
+  .content-wrapper[data-scroll="inner"] {
+    overflow: hidden;
   }
 }
 </style>
