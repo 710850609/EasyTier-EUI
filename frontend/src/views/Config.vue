@@ -166,7 +166,7 @@
         </template>
       </PageToolbar>
 
-      <div class="content-area" @scroll="handleContentScroll" v-if="selectedConfig || fastSettingMode">
+      <div class="content-area" :class="{ 'is-scrolling': isContentScrolling }" @scroll="handleContentScroll" v-if="selectedConfig || fastSettingMode">
         <var-form ref="form">
           <!-- 骨架屏遮罩层：覆盖在内容上方 -->
           <div v-if="isLoadingConfig" class="sk-overlay"></div>
@@ -1139,7 +1139,7 @@ const customExitNode = ref('')
 const customRoute = ref('')
 const encryptionAlgorithmList = ref(['aes-gcm','xor','chacha20','aes-gcm','aes-gcm-256','openssl-aes128-gcm','openssl-aes256-gcm','openssl-chacha20'])
 const defaultProtocolList = computed(() => [{label: t('config.defaultOption'), value: ''}, {label: 'tcp', value: 'tcp'}, {label: 'udp', value: 'udp'}, {label: 'quic', value: 'quic'}, {label: 'wg', value: 'wg'}, {label: 'ws', value: 'ws'}, {label: 'wss', value: 'wss'}, {label: 'faketcp', value: 'faketcp'}])
-const compressionOptions = computed(() => [{label: t('config.noCompression'), value: 1}, {label: 'zstd', value: 2}])
+const compressionOptions = computed(() => [{label: t('config.noCompression'), value: 1}, {label: 'zstd', value: 2}, {label: 'lzo', value: 3}])
 
 const config = ref({
   hostname: '',
@@ -2220,9 +2220,17 @@ const removePortForward = (index) => {
 }
 
 const toolbarScrolled = ref(false)
+const isContentScrolling = ref(false)
+let scrollEndTimer = null
 
 const handleContentScroll = (e) => {
   toolbarScrolled.value = e.target.scrollTop > 4
+  isContentScrolling.value = true
+  if (scrollEndTimer) clearTimeout(scrollEndTimer)
+  scrollEndTimer = setTimeout(() => {
+    isContentScrolling.value = false
+    scrollEndTimer = null
+  }, 700)
 }
 
 onMounted(async () => {
@@ -2251,6 +2259,10 @@ onMounted(async () => {
 
 onUnmounted(() => {
   fastSettingMode.value = false
+  if (scrollEndTimer) {
+    clearTimeout(scrollEndTimer)
+    scrollEndTimer = null
+  }
   if (resizeHandler) {
     window.removeEventListener('resize', resizeHandler)
     resizeHandler = null
@@ -2263,6 +2275,9 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   flex: 1 1 0%;
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
   height: 100%;
   min-width: 0;
   min-height: 0;
@@ -2663,6 +2678,33 @@ html.dark .sk-breathe {
   margin-top: 4px;
   position: relative;
   padding-bottom: calc(64px + var(--safe-area-inset-bottom, 0px) + 16px);
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.content-area.is-scrolling {
+  scrollbar-color: var(--color-outline) transparent;
+}
+
+.content-area::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.content-area::-webkit-scrollbar-thumb {
+  background: transparent;
+  transition: background-color 0.2s ease;
+}
+
+.content-area::-webkit-scrollbar-thumb:hover {
+  background: transparent;
+}
+
+.content-area.is-scrolling::-webkit-scrollbar-thumb {
+  background: var(--color-outline);
+}
+
+.content-area.is-scrolling::-webkit-scrollbar-thumb:hover {
+  background: var(--color-on-surface-variant);
 }
 
 .config-section {
@@ -3318,6 +3360,8 @@ html.dark .sk-breathe {
     display: flex;
     flex-direction: column;
     height: 100%;
+    max-width: none;
+    margin: 0;
     min-width: 0;
     min-height: 0;
     overflow: hidden;
