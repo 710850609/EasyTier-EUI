@@ -193,14 +193,10 @@ const handleSubMenuClick = (key) => {
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  background: rgba(var(--color-surface-container-rgb, 226, 236, 250), 0.08);
-  backdrop-filter: blur(20px) saturate(140%);
-  -webkit-backdrop-filter: blur(20px) saturate(140%);
-  border-radius: 16px 16px 0 0;
-}
-
-html.dark .submenu-popup {
-  background: rgba(var(--color-surface-container-rgb, 51, 65, 85), 0.18);
+  /* 不再自绘玻璃：玻璃与边缘光统一由外层 var-popup__content 提供，
+     否则这层低不透明度背景会盖住 popup 的顶部高光，且与页面其他弹窗质感不一致 */
+  background: transparent;
+  border-radius: 20px 20px 0 0;
 }
 
 .popup-title {

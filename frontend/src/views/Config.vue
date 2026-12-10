@@ -3769,7 +3769,7 @@ html.dark .port-forward-row {
 
 /* ========== 更多菜单弹出层 ========== */
 .more-menu {
-  min-width: 180px;
+  min-width: 185px;
   padding: 6px;
   display: flex;
   flex-direction: column;
@@ -3806,17 +3806,22 @@ html.dark .port-forward-row {
 }
 
 .more-menu .menu-icon {
-  width: 22px;
-  height: 22px;
-  margin-right: 4px;
+  width: 20px;
+  height: 20px;
+  margin-right: 6px;
   flex-shrink: 0;
 }
 
 .more-menu .menu-item-btn {
-  color: var(--color-primary) !important;
+  color: var(--color-on-surface-variant) !important;
 }
 
-.more-menu .delete-btn {
+.more-menu .menu-item-btn:hover {
+  color: var(--color-on-surface) !important;
+}
+
+.more-menu .delete-btn,
+.more-menu .delete-btn:hover {
   color: var(--color-danger) !important;
 }
 
@@ -3825,8 +3830,29 @@ html.dark .port-forward-row {
   max-width: calc(100vw - 24px);
   max-height: calc(var(--app-height, 100vh) - 120px);
   overflow-y: auto;
-  padding: 4px;
+  padding: 4px 0 4px 4px;
+  margin-right: 4px;
   gap: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-outline) transparent;
+  overscroll-behavior: contain;
+}
+
+.more-menu-mobile::-webkit-scrollbar {
+  width: 3px;
+}
+
+.more-menu-mobile::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.more-menu-mobile::-webkit-scrollbar-thumb {
+  background: var(--color-outline);
+  border-radius: 3px;
+}
+
+.more-menu-mobile::-webkit-scrollbar-thumb:hover {
+  background: var(--color-on-surface-variant);
 }
 
 .more-menu-mobile .more-menu-group {
