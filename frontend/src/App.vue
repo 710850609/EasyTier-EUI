@@ -519,16 +519,20 @@ html.dark .var-popup__content.var-popup--left::before {
   margin: 10px 5px 10px 5px;
 }
 
-/* var-paper 背景适配 + 玻璃质感增强 */
+/* var-paper 基础面：实色卡片，默认无玻璃高光条、无内发光边框
+ * 玻璃质感仅保留给弹窗类容器（var-popup / var-dialog / var-select），
+ * 页面级卡片一律走扁平实阴影，避免视觉焦点被过多玻璃元素分散。
+ */
 .var-paper {
   /* 卡片面统一使用 surface-container-low（亮色为纯白），与画布拉开层级 */
   background: var(--color-surface-container-low) !important;
   position: relative;
   overflow: hidden;
+  border: none;
 }
 
-/* 内发光边框 - 替代生硬边界，模拟玻璃边缘厚度 */
-.var-paper::before {
+/* 可选 opt-in：需要玻璃质感的 paper 显式加上 .glass-surface 修饰类 */
+.var-paper.glass-surface::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -547,8 +551,7 @@ html.dark .var-popup__content.var-popup--left::before {
   z-index: 1;
 }
 
-/* 暗色模式 - 内发光边框 */
-html.dark .var-paper::before {
+html.dark .var-paper.glass-surface::before {
   background: linear-gradient(
     180deg,
     rgba(255, 255, 255, 0.15) 0%,
@@ -557,8 +560,7 @@ html.dark .var-paper::before {
   );
 }
 
-/* 顶部高光条 - 模拟玻璃边缘反光 */
-.var-paper::after {
+.var-paper.glass-surface::after {
   content: '';
   position: absolute;
   top: 0;
@@ -580,11 +582,6 @@ html.dark .var-paper::before {
 /* popup 内的表格滚动时防止背景穿透 */
 .var-popup__content .var-table thead {
   background: var(--color-surface-container);
-}
-
-.var-popup__content .var-paper::before,
-.var-popup__content .var-paper::after {
-  display: none;
 }
 
 /* popup 遮罩层 - 中心弹出：径向渐变暗角 */

@@ -2648,11 +2648,6 @@ html.dark .sk-breathe {
   box-shadow: var(--card-shadow);
 }
 
-.config-section::before,
-.config-section::after {
-  display: none;
-}
-
 .merged-section {
   display: flex;
   flex-direction: column;
@@ -2935,11 +2930,6 @@ html.dark .sk-breathe {
   background: var(--color-surface-container-low) !important;
   border: none;
   box-shadow: var(--card-shadow);
-}
-
-.config-section-panel::before,
-.config-section-panel::after {
-  display: none;
 }
 
 .config-section + .config-section-panel {

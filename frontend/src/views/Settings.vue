@@ -1510,11 +1510,6 @@ onUnmounted(() => {
   box-shadow: var(--card-shadow);
 }
 
-.settings-section-panel::before,
-.settings-section-panel::after {
-  display: none;
-}
-
 .settings-section-panel:first-of-type {
   margin-top: 0;
 }

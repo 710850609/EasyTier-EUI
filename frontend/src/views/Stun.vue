@@ -828,6 +828,8 @@ function onBeforeUnload(e) {
   padding: 16px;
   border-radius: 20px;
   background: var(--color-surface-container-low) !important;
+  border: none;
+  box-shadow: var(--card-shadow);
 }
 
 .block-header {
