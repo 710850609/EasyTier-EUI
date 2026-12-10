@@ -440,37 +440,18 @@
             <div class="setting-row">
               <span class="setting-label">{{ $t('settings.developer.visitUrl') }}</span>
               <div class="setting-input-group">
-                <var-input v-model="visitUrl" variant="outlined" size="small" class="visit-url-input" :placeholder="$t('settings.developer.visitUrlPlaceholder')" blur-color="var(--color-primary)">
+                <var-input v-model="visitUrl" variant="outlined" size="small" class="visit-url-input" :placeholder="$t('settings.developer.visitUrlPlaceholder')">
                   <template #append-icon>
-                    <var-icon class="append-icon" name="share" :size="20" @click="jumpToUrl"/>
+                    <var-icon class="append-icon" name="share" :size="20" @click="jumpToUrl" :color="visitUrl ? 'var(--color-primary)' : 'var(--color-default)'"/>
                   </template>
                 </var-input>
-<!--                <var-button type="primary" size="small" @click="jumpToUrl">{{ $t('settings.developer.jump') }}</var-button>-->
               </div>
             </div>
             <div class="setting-row">
               <span class="setting-label">{{ $t('settings.developer.githubMirror') }}</span>
-              <var-select v-model="githubMirror" variant="outlined" size="small" class="setting-select" placeholder="点击查看延迟">
-                <var-option v-for="item in githubMirrors" :key="item.url" :value="item.url" :label="item.label" class="version-option" disabled>
-                  <var-cell border style="display: flex;">
-                    <template #description>
-                      {{ item.label }}
-                      <var-chip type="warning" size="mini" plain v-if="item.desc">{{ item.desc }}</var-chip>
-                    </template>
-                    <template #extra>
-                      <span v-if="item.delay > 0"> {{ item.delay }}s </span>
-                    </template>
-                  </var-cell>
-                </var-option>
-                <template #append-icon>
-                  <var-icon
-                    name="refresh"
-                    :class="{ 'is-spinning': isFetchingGithubMirrors }"
-                    @click.stop="getGithubMirrors(true)"
-                    color="var(--color-primary)"
-                  />
-                </template>
-              </var-select>
+              <var-button type="primary" size="small" :loading="isFetchingGithubMirrors" @click="openMirrorDetect">
+                {{ $t('settings.developer.detect') }}
+              </var-button>
             </div>
           </div>
         </var-collapse-item>
@@ -528,6 +509,32 @@
     <!-- GitHub辅助下载 -->
     <var-dialog v-model:show="showGithubUrlPopup" :title="$t('settings.githubDownload')" :confirm-button-text="$t('settings.githubDownloadReadClipboard')" safe-area="false" @confirm="confirmGithubDownload" @cancel="showGithubUrlPopup = false">
       <p>{{ $t('settings.githubDownloadDesc') }}</p>
+    </var-dialog>
+
+    <!-- GitHub 加速检测 -->
+    <var-dialog v-model:show="showMirrorDetect" :title="$t('settings.developer.detectResult')"
+      :width="isMobile ? '88vw' : '420px'"
+      :confirm-button="!isFetchingGithubMirrors"
+      :cancel-button="isFetchingGithubMirrors"
+      :confirm-button-text="$t('common.close')"
+      :cancel-button-text="$t('common.cancel')"
+      :close-on-click-overlay="true"
+      :on-before-close="handleMirrorDetectBeforeClose"
+      :on-closed="resetMirrorDetectState">
+      <div class="mirror-detect">
+        <div v-if="isFetchingGithubMirrors" class="mirror-detect__loading">
+          <var-loading size="normal" />
+          <p class="mirror-detect__tip">{{ $t('settings.developer.detecting') }}</p>
+        </div>
+        <div v-else-if="mirrorDetectError" class="mirror-detect__tip">{{ mirrorDetectError }}</div>
+        <div v-else-if="githubMirrors.length === 0" class="mirror-detect__tip">{{ $t('common.noData') }}</div>
+        <div v-else class="mirror-detect__list">
+          <div v-for="item in githubMirrors" :key="item.url" class="mirror-detect__item">
+            <span class="mirror-detect__url">{{ item.label || $t('settings.developer.direct') }}</span>
+            <span class="mirror-detect__delay" :class="{ 'is-slow': item.delay > 1 }">{{ item.delay }}s</span>
+          </div>
+        </div>
+      </div>
     </var-dialog>
 
     <!-- 赞赏码 -->
@@ -648,7 +655,7 @@ import HelpTip from '../components/HelpTip.vue'
 import { themeOptions, setThemeMode, themeMode, glassEffectEnabled, setGlassEffect } from '../config/theme.js'
 import { VCONSOLE_ENABLED_KEY } from '../config/storage-keys.js'
 import toast from '../components/toast.js'
-import api from '../utils/api.js'
+import api, { cancelRequest } from '../utils/api.js'
 import { getAcceleratedDownloadUrl } from '../utils/github.js'
 import { openDownloadUrl, appendDownloadToken } from '../utils/download.js'
 import { setLanguage, getLanguage } from '../locales/index.js'
@@ -691,10 +698,9 @@ const changingPeerSource = ref(false)
 const testPeerSourceEnabled = ref(false)
 const vConsoleInstance = ref(null)
 const isFetchingVersionList = ref(false)
-const isFetchingGithubMirrors = ref(true)
+const isFetchingGithubMirrors = ref(false)
 const etVersion = ref({ version: '', raw_version: '', latest_version: '', selected_version: '' })
 const etVersionList = ref([])
-const githubMirror = ref('')
 const githubMirrors = ref([])
 const visitUrl = ref('')
 const buildVersion = ref('')
@@ -702,6 +708,8 @@ const installPath = ref('')
 const forUser = ref(false)
 const showRewardCdoe = ref(false)
 const showGithubUrlPopup = ref(false)
+const showMirrorDetect = ref(false)
+const mirrorDetectError = ref('')
 const platform = ref('')
 const isMobile = ref(window.innerWidth < 768)
 const switchSize = computed(() => (isMobile.value ? 20 : 16))
@@ -769,7 +777,6 @@ let devClickResetTimer = null
 const enableDevContent = () => {
   if (showDevContent.value) return
   showDevContent.value = true
-  getGithubMirrors()
   loadPeerSource()
   toast.success(t('settings.toast.devEnabled'))
 }
@@ -1131,19 +1138,42 @@ const installEtCore = () => {
   })
 }
 
+const MIRROR_DETECT_REQUEST_ID = 'settings-github-mirrors-detect'
+let mirrorDetectSeq = 0
+
+const handleMirrorDetectBeforeClose = (action, done) => {
+  mirrorDetectSeq++
+  cancelRequest(MIRROR_DETECT_REQUEST_ID)
+  done()
+}
+
+const resetMirrorDetectState = () => {
+  isFetchingGithubMirrors.value = false
+  mirrorDetectError.value = ''
+}
+
+const openMirrorDetect = () => {
+  showMirrorDetect.value = true
+  if (isFetchingGithubMirrors.value) return
+  getGithubMirrors(true)
+}
+
 const getGithubMirrors = async (refresh = false) => {
+  const seq = ++mirrorDetectSeq
   try {
     isFetchingGithubMirrors.value = true
-    const { data } = await api.settings.getGithubMirrors({'refresh': refresh})
-    // githubMirror.value = data.selected
+    mirrorDetectError.value = ''
+    const { data } = await api.settings.getGithubMirrors({ refresh }, { toastError: false, timeout: 120000, requestId: MIRROR_DETECT_REQUEST_ID })
+    if (seq !== mirrorDetectSeq) return
     githubMirrors.value = data
-    if (refresh) {
-      toast.success(t('settings.toast.mirrorsRefreshed'))
-    }
   } catch (e) {
+    if (seq !== mirrorDetectSeq) return
     console.error('获取 GitHub 加速地址失败:', e)
+    mirrorDetectError.value = e.message || t('settings.toast.detectFailed')
   } finally {
-    isFetchingGithubMirrors.value = false
+    if (seq === mirrorDetectSeq) {
+      isFetchingGithubMirrors.value = false
+    }
   }
 }
 
@@ -1472,7 +1502,7 @@ onMounted(() => {
 
   if (vconsoleEnabled) {
     showDevContent.value = true
-    Promise.allSettled([loadVConsole(), loadPeerSource(), getGithubMirrors()])
+    Promise.allSettled([loadVConsole(), loadPeerSource()])
   }
 
   // 支持通过 URL #dev 打开开发者选项
@@ -1578,6 +1608,66 @@ onUnmounted(() => {
   to {
     transform: rotate(360deg);
   }
+}
+
+/* GitHub 加速检测弹窗 */
+.mirror-detect {
+  min-height: 120px;
+}
+
+.mirror-detect__loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px 0;
+}
+
+.mirror-detect__tip {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  text-align: center;
+  padding: 16px 0;
+}
+
+.mirror-detect__list {
+  display: flex;
+  flex-direction: column;
+  max-height: min(320px, 45vh);
+  overflow-y: auto;
+}
+
+.mirror-detect__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  font-size: 13px;
+  border-bottom: 1px solid var(--color-outline-variant);
+}
+
+.mirror-detect__item:last-child {
+  border-bottom: none;
+}
+
+.mirror-detect__url {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text);
+}
+
+.mirror-detect__delay {
+  flex: 0 0 auto;
+  font-weight: 600;
+  color: var(--color-success);
+}
+
+.mirror-detect__delay.is-slow {
+  color: var(--color-warning);
 }
 
 :deep(.var-cell__description) {

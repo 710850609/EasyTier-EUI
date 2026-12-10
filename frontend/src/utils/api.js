@@ -67,9 +67,9 @@ function getFullUrl(url, data) {
  * @param {string} requestId - 请求唯一标识
  */
 export function cancelRequest(requestId) {
-  const controller = pendingControllers.get(requestId)
-  if (controller) {
-    controller.abort()
+  const entry = pendingControllers.get(requestId)
+  if (entry) {
+    entry.controller.abort()
     pendingControllers.delete(requestId)
     console.log(`Request ${requestId} cancelled`)
   }
@@ -329,7 +329,7 @@ export const api = {
   settings: {
     shutdown: () => post('/settings/shutdown'),
     getSysInfo: () => get('/settings/sys_info', {}, { toastError: false }),
-    getGithubMirrors: (params = {}) => get('/settings/github_mirrors', params),
+    getGithubMirrors: (params = {}, otherOptions = {}) => get('/settings/github_mirrors', params, otherOptions),
     deleteCache: () => post('/settings/delete_cache'),
     releaseConfig: () => post('/settings/release_eui_config'),
     getLogLevel: () => get('/settings/get_log_level', {}, { toastError: false }),
