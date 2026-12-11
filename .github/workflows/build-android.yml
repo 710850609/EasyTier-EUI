@@ -70,21 +70,25 @@ jobs:
             if [ -f "./build-info.sh" ] && [ -f "./version-util.sh" ]; then
               chmod +x version-util.sh
               chmod +x build-info.sh
+              # 注意：build-info.sh 通过全局变量 ET_VER / BUILD_VER 返回值，
+              # source 会直接覆盖当前 shell 的同名变量，所以必须先备份入参再取值
               source build-info.sh "unknown" "unknown" "unknown" "unknown"
-              # 从脚本获取实际计算后的值（注意大小写）
               SCRIPT_ET_VER="${ET_VER}"
-              SCRIPT_BUILD_VER="${BUILD_VER}-dev"
+              SCRIPT_BUILD_VER="${BUILD_VER}-dev"  # 自动解析的版本视为开发版，追加 dev 标识
             else
               echo "错误：build-info.sh 或 version-util.sh 不存在" >&2
               exit 1
             fi
+          fi
 
-            if [ -z "$ET_REF" ]; then
-              ET_REF="v${SCRIPT_ET_VER}"
-            fi
-            if [ -z "$BUILD_VER" ]; then
-              BUILD_VER="${SCRIPT_BUILD_VER}"
-            fi
+          # 入参优先；入参为空才使用脚本解析结果（用 INPUT_* 判断，BUILD_VER 已被 source 覆盖）
+          if [ -z "$INPUT_ET_REF" ]; then
+            ET_REF="v${SCRIPT_ET_VER}"
+          fi
+          if [ -z "$INPUT_BUILD_VER" ]; then
+            BUILD_VER="${SCRIPT_BUILD_VER}"
+          else
+            BUILD_VER="$INPUT_BUILD_VER"
           fi
 
           echo "EasyTier ref: ${ET_REF}"
@@ -305,18 +309,15 @@ jobs:
           CAPITALIZED=$(echo "$BUILD_TYPE" | sed 's/^./\U&/')
           gradle "assemble${CAPITALIZED}" --no-daemon --stacktrace
 
-      - name: Rename APK  # 重命名为 EasyTier-EUI-android-{arch}-{version}.apk（dev_mode 时追加 dev 标识）
+      - name: Rename APK  # 重命名为 EasyTier-EUI-android-{arch}-{version}.apk（版本号已含 dev 标识）
         working-directory: android
         env:
           BUILD_TYPE: ${{ inputs.build_type || 'debug' }}
           BUILD_VER: ${{ needs.build-info.outputs.build_version || '' }}
-          DEV_MODE: ${{ needs.build-info.outputs.dev_mode || 'false' }}
           APK_ARCH: ${{ matrix.arch }}
         run: |
           if [ -z "$BUILD_VER" ]; then
             BUILD_VER="dev-$(date +%Y%m%d%H%M%S)"
-          elif [ "$DEV_MODE" = "true" ]; then
-            BUILD_VER="${BUILD_VER}-dev"
           fi
           APK_DIR="app/build/outputs/apk/${BUILD_TYPE}"
           for apk in "$APK_DIR"/*.apk; do
