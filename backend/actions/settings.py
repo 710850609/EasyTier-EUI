@@ -21,44 +21,73 @@ from utils import run_configs, github_util, log_util, app_settings, et_run_info
 
 logger = logging.getLogger(__name__)
 
-def sys_info(*args, **kwargs):
-    platform = 'trim' if run_configs.is_fn_system() else sys.platform
-    platform = 'android' if run_configs.IS_ANDROID else platform
-    install_path = Path(run_configs.log_dir()).parent
-    install_path = install_path.resolve()
-    is_docker = run_configs.is_docker()
+def sys_info(params=None, *args, **kwargs):
+    params = params or {}
     client_ip = (kwargs or {}).get('client_ip')
-    release_info = et_eui.get_release_info({'refresh': 'false', 'no_assets': 'true'}) or {}
-    try:
-        ver = get_facade().get_version()
-        dash_idx = ver.find('-')
-        et_version = ver[:dash_idx] if dash_idx > 0 else ver
-        et_log_level = et_run_info.get_log_level()
-    except Exception:
-        logger.exception('获取内核版本/日志级别失败')
-        et_version = ''
-        et_log_level = 'error'
-    return {
-        'build_version': run_configs.build_version(),
-        'install_path': str(install_path),
-        'platform': platform,
-        'for_user': run_configs.is_fn_system() and run_configs.DEFAULT_TRIM_APPNAME == 'EasyTier-EUI.User',
-        'is_docker': is_docker,
-        'log_level': get_log_level(),
-        'et_version': f'{et_version}',
-        'et_log_level': et_log_level,
-        'peer_source_list': get_peer_source(),
-        'webview_debug': app_settings.get('webview_debug', False),
-        'ignore_ssl_errors': app_settings.get('ignore_ssl_errors', False),
-        'system_tray_enabled': app_settings.get('system_tray_enabled', True),
-        'access_password_enabled': auth.is_enabled(),
-        'local_access_auth': auth.is_local_auth_enabled(),
-        'access_token_ttl': auth.get_token_ttl(),
-        'is_local': auth.is_local_ip(client_ip),
-        'https_available': not run_configs.is_fn_system(),
-        'https_enabled': (not run_configs.is_fn_system()) and app_settings.get('https_enabled', False),
-        'release_info': release_info,
+    keys_param = params.get('keys')
+    if keys_param:
+        keys = [k.strip() for k in keys_param.split(',') if k.strip()]
+    else:
+        keys = None
+
+    def _platform():
+        platform = 'trim' if run_configs.is_fn_system() else sys.platform
+        return 'android' if run_configs.IS_ANDROID else platform
+
+    def _install_path():
+        return str(Path(run_configs.log_dir()).parent.resolve())
+
+    def _et_version():
+        try:
+            ver = get_facade().get_version()
+            dash_idx = ver.find('-')
+            return ver[:dash_idx] if dash_idx > 0 else ver
+        except Exception:
+            logger.exception('获取内核版本失败')
+            return ''
+
+    def _et_log_level():
+        try:
+            return et_run_info.get_log_level()
+        except Exception:
+            logger.exception('获取内核日志级别失败')
+            return 'error'
+
+    getters = {
+        'build_version': run_configs.build_version,
+        'install_path': _install_path,
+        'platform': _platform,
+        'for_user': lambda: run_configs.is_fn_system() and run_configs.DEFAULT_TRIM_APPNAME == 'EasyTier-EUI.User',
+        'is_docker': run_configs.is_docker,
+        'log_level': get_log_level,
+        'et_version': lambda: f'{_et_version()}',
+        'et_log_level': _et_log_level,
+        'peer_source_list': get_peer_source,
+        'webview_debug': lambda: app_settings.get('webview_debug', False),
+        'ignore_ssl_errors': lambda: app_settings.get('ignore_ssl_errors', False),
+        'system_tray_enabled': lambda: app_settings.get('system_tray_enabled', True),
+        'access_password_enabled': auth.is_enabled,
+        'local_access_auth': auth.is_local_auth_enabled,
+        'access_token_ttl': auth.get_token_ttl,
+        'is_local': lambda: auth.is_local_ip(client_ip),
+        'https_available': lambda: not run_configs.is_fn_system(),
+        'https_enabled': lambda: (not run_configs.is_fn_system()) and app_settings.get('https_enabled', False),
     }
+
+    # 重字段（需访问 GitHub，耗时且可能超时），仅在显式传入 keys 时才返回，避免拖慢默认请求
+    heavy_getters = {
+        'release_info': lambda: et_eui.get_release_info({'refresh': 'false', 'no_assets': 'true'}) or {},
+        'repo_stars': lambda: et_eui.get_repo_stars({'refresh': 'false'}) or {},
+    }
+
+    if keys is None:
+        result = {}
+        for key, getter in getters.items():
+            result[key] = getter()
+        return result
+
+    all_getters = {**getters, **heavy_getters}
+    return {key: all_getters[key]() for key in keys if key in all_getters}
 
 def github_mirrors(params:dict, *args, **kwargs):
     try:

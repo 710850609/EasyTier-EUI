@@ -1,7 +1,22 @@
 <template>
   <div class="side-menu" :class="{ collapsed: isCollapsed }" @click="submenuPopup.show = false">
     <div class="logo">
-      <span v-if="!isCollapsed" class="logo-text">{{ $t('settings.about.appName') }}</span>
+      <div v-if="!isCollapsed" class="logo-brand">
+        <div class="logo-title">
+          <span class="logo-text">{{ $t('settings.about.appName') }}</span>
+          <help-tip
+            v-if="downloadText"
+            trigger="hover"
+            placement="bottom"
+            :content="$t('menu.repoStats.downloadTip', { count: downloadFullText })"
+          >
+            <div class="logo-download">
+              <svg-icon type="mdi" :path="mdilDownload" size="12"></svg-icon>
+              <span>{{ downloadText }}</span>
+            </div>
+          </help-tip>
+        </div>
+      </div>
       <img v-if="isCollapsed" class="logo-img" src="/images/logo.png" alt="Logo" />
       <var-button
         class="collapse-btn"
@@ -95,6 +110,47 @@
       </template>
     </div>
 
+    <!-- 底部操作入口：展开态展示反馈、Stars 与赞赏，收缩态仅保留反馈引导入口 -->
+    <div class="repo-stats" :class="{ collapsed: isCollapsed }">
+      <help-tip
+        trigger="hover"
+        placement="top"
+        :content="$t('menu.repoStats.feedbackTip')"
+      >
+        <div
+          class="stat-item stat-feedback"
+          :class="{ 'is-guide': isCollapsed }"
+          @click="openFeedback"
+        >
+          <var-icon name="message-text-outline" class="stat-icon" size="18" />
+        </div>
+      </help-tip>
+      <help-tip
+        v-if="!isCollapsed && starsText"
+        trigger="hover"
+        placement="top"
+        :content="$t('menu.repoStats.starsTip', { count: starsFullText })"
+      >
+        <div class="stat-item stat-stars" @click="openRepo">
+          <var-icon name="star-outline" class="stat-icon" size="18" />
+          <span class="stat-value">{{ starsText }}</span>
+        </div>
+      </help-tip>
+      <help-tip
+        v-if="!isCollapsed"
+        trigger="hover"
+        placement="top"
+        :content="$t('menu.repoStats.rewardTip')"
+      >
+        <div class="stat-item stat-reward" @click="showReward = true">
+          <var-icon name="thumb-up-outline" class="stat-icon" size="18" />
+        </div>
+      </help-tip>
+    </div>
+
+    <!-- 微信赞赏码弹窗 -->
+    <reward-dialog v-model:show="showReward" />
+
     <!-- 收缩状态下的子菜单弹出框 -->
     <Transition name="submenu">
       <div v-if="submenuPopup.show">
@@ -139,16 +195,68 @@
 import { filteredMenuTree } from '../config/menu.js'
 import { SIDEBAR_COLLAPSED_KEY } from '../config/storage-keys.js'
 import SvgIcon from '@jamescoyle/vue-icon'
+import { mdilDownload } from '@mdi/light-js';
+import RewardDialog from './RewardDialog.vue'
+import HelpTip from './HelpTip.vue'
 import { isVarletIcon, isImageIcon, isSvgIcon, getIconPath } from '../utils/iconHelper.js'
+import { useI18n } from 'vue-i18n'
 
 const props = defineProps({
   active: String,
   collapsed: Boolean
 })
 
-
-
 const emit = defineEmits(['update:active', 'update:collapsed'])
+
+const { locale } = useI18n()
+
+const repoStats = inject('repoStats', null)
+
+const LOCALE_TAG_MAP = {
+  zh: 'zh-CN',
+  zhtw: 'zh-TW',
+  en: 'en-US',
+  de: 'de-DE',
+  fr: 'fr-FR',
+  ja: 'ja-JP'
+}
+
+const formatCount = (value) => {
+  if (typeof value !== 'number' || value <= 0) return ''
+  try {
+    return new Intl.NumberFormat(LOCALE_TAG_MAP[locale.value] || 'zh-CN', {
+      notation: 'compact',
+      maximumFractionDigits: 1
+    }).format(value)
+  } catch (e) {
+    return String(value)
+  }
+}
+
+const formatFullCount = (value) => {
+  if (typeof value !== 'number' || value <= 0) return ''
+  try {
+    return new Intl.NumberFormat(LOCALE_TAG_MAP[locale.value] || 'zh-CN').format(value)
+  } catch (e) {
+    return String(value)
+  }
+}
+
+const downloadText = computed(() => formatCount(repoStats?.totalDownload))
+const downloadFullText = computed(() => formatFullCount(repoStats?.totalDownload))
+const starsText = computed(() => formatCount(repoStats?.stars))
+const starsFullText = computed(() => formatFullCount(repoStats?.stars))
+
+const openRepo = () => {
+  window.open('https://github.com/710850609/EasyTier-EUI', '_blank')
+}
+
+const openFeedback = () => {
+  window.open('https://github.com/710850609/EasyTier-EUI/issues/new?template=bug_report.yml', '_blank')
+}
+
+// 微信赞赏码弹窗
+const showReward = ref(false)
 
 const expandedKeys = ref([])
 const isCollapsed = ref(props.collapsed || false)
@@ -321,20 +429,60 @@ html.dark .collapse-btn {
   font-size: 18px;
 }
 
-.logo-text {
+.logo-brand {
   position: absolute;
   left: 20px;
   right: 20px;
   top: 50%;
   transform: translateY(-50%);
-  text-align: center;
+  display: flex;
+  justify-content: center;
   pointer-events: none;
+}
+
+/* 标题容器：文字与下载量并排，下载量对齐文字右下角 */
+.logo-title {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 4px;
+  max-width: 100%;
+  pointer-events: none;
+}
+
+.logo-text {
+  display: block;
+  min-width: 0;
   font-size: 20px;
   font-weight: 500;
   color: var(--color-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* 下载量：紧贴标题文字右侧、底部对齐 */
+.logo-download {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+  cursor: default;
+}
+
+/* HelpTip 触发层继承自 logo-brand 的 pointer-events: none，需单独恢复交互 */
+.logo-brand :deep(.help-tip-trigger) {
+  pointer-events: auto;
+}
+
+.logo-download-icon {
+  opacity: 0.7;
 }
 
 .logo-img {
@@ -349,6 +497,93 @@ html.dark .collapse-btn {
   flex: 1;
   overflow-y: auto;
   padding: 8px;
+}
+
+.repo-stats {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 10px 14px;
+}
+
+.repo-stats.collapsed {
+  flex-direction: column;
+  justify-content: center;
+  padding: 8px 0 14px;
+}
+
+.stat-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--color-on-surface-variant);
+  transition: background 0.2s, color 0.2s;
+  user-select: none;
+}
+
+.stat-item:hover {
+  background: var(--color-surface-container-highest);
+}
+
+.stat-icon {
+  flex-shrink: 0;
+  opacity: 0.8;
+}
+
+.stat-value {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-feedback:hover {
+  color: var(--color-primary);
+}
+
+.stat-feedback:hover .stat-icon {
+  opacity: 1;
+}
+
+/* 收缩态反馈入口：主题色低存在感引导，悬浮时点亮 */
+.stat-feedback.is-guide {
+  justify-content: center;
+  color: var(--color-primary);
+}
+
+.stat-feedback.is-guide .stat-icon {
+  opacity: 0.5;
+}
+
+.stat-feedback.is-guide:hover {
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+}
+
+.stat-feedback.is-guide:hover .stat-icon {
+  opacity: 1;
+}
+
+.stat-stars:hover {
+  color: var(--color-primary);
+}
+
+.stat-stars:hover .stat-icon {
+  opacity: 1;
+}
+
+.stat-reward:hover {
+  color: var(--color-primary);
+}
+
+.stat-reward:hover .stat-icon {
+  opacity: 1;
 }
 
 .menu-item {

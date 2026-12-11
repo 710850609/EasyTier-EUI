@@ -56,6 +56,50 @@ provide('activeMenu', readonly(activeMenu))
 provide('setActiveMenu', handleMenuChange)
 provide('fastSettingMode', fastSettingMode)
 
+// 仓库统计信息（下载量 + Stars），由 SideMenu / Settings 消费
+const repoStats = reactive({ stars: null, totalDownload: null })
+const repoStatsLoading = ref(false)
+let repoStatsLoaded = false
+let repoStatsRetryTimer = null
+let repoStatsRetryCount = 0
+const REPO_STATS_RETRY_DELAYS = [3000, 8000, 20000]
+
+const loadRepoStats = async (force = false) => {
+  if (repoStatsLoading.value || (repoStatsLoaded && !force)) return
+  repoStatsLoading.value = true
+  try {
+    const { data } = await api.settings.getSysInfo({ keys: 'repo_stars,release_info' })
+    if (data) {
+      const stars = data.repo_stars?.stars
+      if (typeof stars === 'number') repoStats.stars = stars
+      const totalDownload = data.release_info?.total_download
+      if (typeof totalDownload === 'number') repoStats.totalDownload = totalDownload
+      const hasData = (repoStats.stars ?? 0) > 0 || (repoStats.totalDownload ?? 0) > 0
+      if (hasData) {
+        repoStatsLoaded = true
+        repoStatsRetryCount = 0
+        clearTimeout(repoStatsRetryTimer)
+        repoStatsRetryTimer = null
+      } else if (!repoStatsRetryTimer && repoStatsRetryCount < REPO_STATS_RETRY_DELAYS.length) {
+        // 首次启动后端无缓存时会先返回空值并后台拉取，短延迟后重试一次
+        const delay = REPO_STATS_RETRY_DELAYS[repoStatsRetryCount]
+        repoStatsRetryCount++
+        repoStatsRetryTimer = setTimeout(() => {
+          repoStatsRetryTimer = null
+          loadRepoStats(true)
+        }, delay)
+      }
+    }
+  } catch (e) {
+    console.error('获取仓库统计信息失败:', e)
+  } finally {
+    repoStatsLoading.value = false
+  }
+}
+
+provide('repoStats', readonly(repoStats))
+provide('loadRepoStats', loadRepoStats)
+
 // 缓存已创建的异步组件，避免重复调用 defineAsyncComponent
 const asyncComponentCache = {}
 
@@ -135,16 +179,19 @@ onMounted(() => {
   window.addEventListener('resize', handleResizeDebounced)
   handleResize()
   loadVConsole()
-  api.settings.getSysInfo().then(res => {
+  api.settings.getSysInfo({ keys: 'platform' }).then(res => {
     if (res?.data?.platform) {
       setCurrentPlatform(res.data.platform)
     }
   }).catch(() => {})
+  // 仓库统计信息：异步加载，不阻塞首屏（后端返回缓存旧值并后台刷新）
+  loadRepoStats()
 })
 
 onUnmounted(() => {
   window.removeEventListener('resize', handleResizeDebounced)
   clearTimeout(resizeTimer)
+  clearTimeout(repoStatsRetryTimer)
 })
 </script>
 

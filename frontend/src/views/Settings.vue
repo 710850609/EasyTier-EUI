@@ -476,8 +476,24 @@
                 <span class="version-name">{{ $t('settings.about.appName') }} {{ forUser ? $t('settings.about.liteVersion') : '' }}</span>
               </div>
               <div class="version-actions">
-                <a href='https://github.com/710850609/EasyTier-EUI' target="_blank">
-                  <img :alt="$t('settings.about.starsLabel')" :src="starsBadgeUrl" style="border-radius: 8px">
+                <var-chip
+                  v-if="repoStarsText"
+                  elevation="0"
+                  type="primary"
+                  size="small"
+                  style="cursor: pointer;"
+                  @click="openRepo"
+                >
+                  <template #default>
+                    <svg-icon type="mdi" :path="mdiGithub" width="14" height="14" />
+                    <span class="chip-text">{{ $t('settings.about.starsLabel') }} {{ repoStarsText }}</span>
+                  </template>
+                </var-chip>
+                <a v-else href="https://github.com/710850609/EasyTier-EUI" target="_blank" style="text-decoration: none;">
+                  <var-chip elevation="0" type="primary" size="small" style="cursor: pointer;">
+                    <svg-icon type="mdi" :path="mdiGithub" width="14" height="14" />
+                    <span class="chip-text">{{ $t('settings.about.starsLabel') }}</span>
+                  </var-chip>
                 </a>
                 <var-chip elevation="0" @click="showRewardCdoe = true" type="primary" size="small" style="cursor: pointer;">{{ $t('settings.about.reward') }}</var-chip>
                 <a href="https://github.com/710850609/EasyTier-EUI/issues/new?template=bug_report.yml" target="_blank" style="text-decoration: none;">
@@ -492,7 +508,10 @@
                 <p>{{ $t('settings.about.description2') }}</p>
     <!--            <p>{{ $t('settings.about.description3') }}</p>-->
                 <p>{{ $t('settings.about.description4') }}</p>
-                <img :alt="$t('settings.about.downloadCountAlt')" :src="downloadBadgeUrl" style="border-radius: 8px"/>
+                <div v-if="repoDownloadText" class="download-stat">
+                  <svg-icon type="mdi" :path="mdiDownload" width="16" height="16" />
+                  <span>{{ $t('settings.about.downloadCount') }} {{ repoDownloadText }}</span>
+                </div>
               </div>
             </div>
           </div>
@@ -538,16 +557,7 @@
     </var-dialog>
 
     <!-- 赞赏码 -->
-    <var-popup v-model:show="showRewardCdoe" :safe-area="true" :safe-area-top="true">
-      <var-result :description="$t('settings.about.rewardDesc')">
-        <template #image>
-          <img src="../../public/images/reward_code.jpg" style="width: 50%; height: 50%; border-radius: 50%; object-fit: cover;" />
-        </template>
-        <template #footer>
-          <var-button type="primary" @click="showRewardCdoe = false">{{ $t('common.close') }}</var-button>
-        </template>
-      </var-result>
-    </var-popup>
+    <reward-dialog v-model:show="showRewardCdoe" />
 
     <!-- 弹窗更新说明 -->
     <var-popup v-model:show="showEuiReleaseInfo" :safe-area="true" :safe-area-top="true">
@@ -651,6 +661,7 @@
 <script setup>
 import MarkdownRenderer from '../components/MarkdownRenderer.vue'
 import ResetPasswordDialog from '../components/ResetPasswordDialog.vue'
+import RewardDialog from '../components/RewardDialog.vue'
 import HelpTip from '../components/HelpTip.vue'
 import { themeOptions, setThemeMode, themeMode, glassEffectEnabled, setGlassEffect } from '../config/theme.js'
 import { VCONSOLE_ENABLED_KEY } from '../config/storage-keys.js'
@@ -661,11 +672,11 @@ import { openDownloadUrl, appendDownloadToken } from '../utils/download.js'
 import { setLanguage, getLanguage } from '../locales/index.js'
 import { useI18n } from 'vue-i18n'
 import SvgIcon from '@jamescoyle/vue-icon'
-import { mdiBrightness6, mdiDevTo, mdiMapOutline, mdiInformation, mdiWrench, mdiDraw, mdiEye, mdiEyeOff, mdiSecurity, mdiShieldHome } from '@mdi/js'
+import { mdiBrightness6, mdiDevTo, mdiMapOutline, mdiInformation, mdiWrench, mdiDraw, mdiEye, mdiEyeOff, mdiSecurity, mdiShieldHome, mdiGithub, mdiDownload } from '@mdi/js'
 
 // 手风琴折叠面板的展开状态（多开模式，非 accordion）
 const expandedBlocks = ref(['kernel', 'version'])
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const currentLanguage = ref(getLanguage())
 const peerSourceOptions = ref([])
 
@@ -797,15 +808,36 @@ const hasNewVersion = computed(() => etVersion.value.version && etVersion.value.
 // 计算当前主题模式（从 theme.js 获取）
 const currentThemeMode = computed(() => themeMode.value)
 
-const starsBadgeUrl = computed(() => {
-  const label = encodeURIComponent(t('settings.about.starsLabel'))
-  return `https://img.shields.io/github/stars/710850609/EasyTier-EUI?color=blue&style=flat-square&label=${label}`
-})
+const repoStats = inject('repoStats', null)
+const loadRepoStats = inject('loadRepoStats', null)
 
-const downloadBadgeUrl = computed(() => {
-  const label = encodeURIComponent(t('settings.about.downloadCount'))
-  return `https://img.shields.io/github/downloads/710850609/EasyTier-EUI/total?color=blue&style=flat-square&label=${label}`
-})
+const LOCALE_TAG_MAP = {
+  zh: 'zh-CN',
+  zhtw: 'zh-TW',
+  en: 'en-US',
+  de: 'de-DE',
+  fr: 'fr-FR',
+  ja: 'ja-JP'
+}
+
+const formatCompact = (value) => {
+  if (typeof value !== 'number' || value <= 0) return ''
+  try {
+    return new Intl.NumberFormat(LOCALE_TAG_MAP[locale.value] || 'zh-CN', {
+      notation: 'compact',
+      maximumFractionDigits: 1
+    }).format(value)
+  } catch (e) {
+    return String(value)
+  }
+}
+
+const repoStarsText = computed(() => formatCompact(repoStats?.stars))
+const repoDownloadText = computed(() => formatCompact(repoStats?.totalDownload))
+
+const openRepo = () => {
+  window.open('https://github.com/710850609/EasyTier-EUI', '_blank')
+}
 
 // 加载 VConsole（动态导入）
 const loadVConsole = async () => {
@@ -1211,7 +1243,7 @@ const getSysInfo = async () => {
     tokenTtl.value = data.access_token_ttl !== undefined ? data.access_token_ttl : (30 * 60)
     lastTokenTtl = tokenTtl.value
     isLocal.value = data.is_local !== undefined ? !!data.is_local : false
-    if (euiReleaseInfo.value) {
+    if (data.release_info) {
       euiReleaseInfo.value = data.release_info
     }
   } catch (e) {
@@ -1516,6 +1548,7 @@ onMounted(() => {
     getEtReleaseInfo(true, false),
     getEuiReleaseInfo(true, false),
   ])
+  loadRepoStats?.()
 })
 
 onUnmounted(() => {
@@ -1923,6 +1956,23 @@ onUnmounted(() => {
 
 .about-content p {
   margin: 4px 0;
+}
+
+.chip-text {
+  margin-left: 4px;
+}
+
+.download-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--color-surface-container-high);
+  color: var(--color-on-surface-variant);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 /*.path-code {*/

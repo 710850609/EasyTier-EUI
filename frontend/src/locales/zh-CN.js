@@ -112,11 +112,17 @@ export default {
       label: 'STUN',
       title: 'STUN 穿透',
     },
+    repoStats: {
+      downloadTip: 'GitHub 累计下载量：{count} 次',
+      starsTip: 'GitHub Stars：{count}\n点击前往点亮',
+      feedbackTip: '建议或问题反馈\n点击前往提交 Issue',
+      rewardTip: '微信赞赏\n感谢你的支持',
+    },
   },
   settings: {
     appearance: {
       title: '外观',
-      glassEffect: '毛玻璃效果（关闭可提升性能）',
+      glassEffect: '毛玻璃效果',
     },
     theme: {
       light: '浅色',

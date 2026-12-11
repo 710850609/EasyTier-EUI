@@ -108,11 +108,17 @@ export default {
       label: '設定',
       title: '系統設定',
     },
+    repoStats: {
+      downloadTip: 'GitHub 累計下載量：{count} 次',
+      starsTip: 'GitHub Stars：{count}\n點擊前往點亮',
+      feedbackTip: '建議或問題回報\n點擊前往提交 Issue',
+      rewardTip: '微信讚賞\n感謝你的支持',
+    },
   },
   settings: {
     appearance: {
       title: '外觀',
-      glassEffect: '毛玻璃效果（關閉可提升效能）',
+      glassEffect: '毛玻璃效果',
     },
     theme: {
       light: '淺色',

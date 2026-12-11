@@ -8,6 +8,7 @@ import re as _re
 import shutil
 import sys
 import tarfile
+import threading
 import time
 import zipfile
 from pathlib import Path
@@ -134,56 +135,204 @@ def get_update_progress(params: dict, *args, **kwargs):
         raise HttpResponse(get_message('download.task_not_found', id=update_id))
     return HttpResponse(data=progress)
 
+RELEASE_CACHE_FILE = 'eui_release.json'
+RELEASE_CACHE_TTL = 1000 * 60
+
+_release_refresh_lock = threading.Lock()
+
+
+def _empty_release_info() -> dict:
+    return {'update_time': 0, 'total_download': 0, 'latest_release': {}, 'latest_prerelease': {}}
+
+
+def _read_json_cache(cache_file: Path):
+    if not os.path.exists(cache_file):
+        return None
+    try:
+        with open(cache_file, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        logger.warning('读取本地缓存失败, 忽略缓存文件', exc_info=True)
+        return None
+
+
+def _strip_release_assets(release_info: dict) -> dict:
+    for key in ('latest_release', 'latest_prerelease'):
+        info = release_info.get(key)
+        if isinstance(info, dict):
+            info.pop('assets', None)
+    return release_info
+
+
+def _fetch_release_info() -> dict:
+    cur_time = int(time.time() * 1000)
+    release_info = _empty_release_info()
+    release_info['update_time'] = cur_time
+    releases = github_util.get_api('https://api.github.com/repos/710850609/EasyTier-EUI/releases?per_page=100')
+    if not releases:
+        return release_info
+    total_download = 0
+    for item in releases:
+        item_download_count = 0
+        assets = {}
+        ver = item.get('name')
+        is_latest_prerelease = item['prerelease'] and not release_info['latest_prerelease']
+        is_prerelease = not item['prerelease'] and not release_info['latest_release']
+        for asset in item['assets']:
+            download_count = asset.get('download_count', 0)
+            item_download_count += download_count
+            total_download += download_count
+            if is_latest_prerelease or is_prerelease:
+                filename = asset.get('name')
+                download_url = asset.get('browser_download_url')
+                platform_arch = filename.replace('EasyTier-EUI-', '').replace(f'-{ver}', '').replace('.zip', '').replace('.fpk', '').replace('.apk', '')
+                assets[platform_arch] = {'download_url': download_url, 'download_count': download_count}
+                info = {'version': ver, 'download_count': item_download_count, 'assets': assets, 'changelog': item.get('body')}
+                if is_latest_prerelease:
+                    release_info['latest_prerelease'] = info
+                elif is_prerelease:
+                    release_info['latest_release'] = info
+        release_info['total_download'] = total_download
+    return release_info
+
+
+def _refresh_release_cache(release_file: Path) -> dict:
+    try:
+        release_info = _fetch_release_info()
+    except Exception:
+        logger.warning('获取 GitHub release 信息失败', exc_info=True)
+        return _empty_release_info()
+    try:
+        with open(release_file, "w", encoding="utf-8") as f:
+            f.write(json.dumps(release_info, ensure_ascii=False, indent=2))
+    except OSError:
+        logger.warning('写入 release 缓存失败', exc_info=True)
+    return release_info
+
+
+def _refresh_release_cache_in_background(release_file: Path) -> None:
+    if not _release_refresh_lock.acquire(blocking=False):
+        return
+
+    def _worker():
+        try:
+            _refresh_release_cache(release_file)
+        finally:
+            _release_refresh_lock.release()
+
+    threading.Thread(target=_worker, daemon=True, name='release-info-refresh').start()
+
+
 def get_release_info(params: dict, *args, **kwargs):
     params = params or {}
     no_assets = params.get('no_assets', 'false').lower() == 'true'
     refresh = params.get('refresh', 'false').lower() == 'true'
-    release_file = Path(run_configs.data_dir()).joinpath('eui_release.json')
-    release_info = None
-    if os.path.exists(release_file):
-        with open(release_file, "r", encoding="utf-8") as f:
-            release_info = json.load(f)
+    release_file = Path(run_configs.data_dir()).joinpath(RELEASE_CACHE_FILE)
 
-    cur_time = int(time.time() * 1000)
-    cur_diff_time = cur_time - (release_info or {}).get('update_time', 0)
-    cache_time = 1000 * 60
-    if refresh or release_info is None:
-        if cur_diff_time < cache_time and release_info is not None:
-            logger.info(f'上次刷新时间距离当前时间仅隔 {cur_diff_time} ms, 直接返回上次刷新结果')
-            if no_assets:
-                del release_info['latest_release']['assets']
-                del release_info['latest_prerelease']['assets']
-            return release_info
-        total_download = 0
-        release_info = {'update_time': cur_time, 'total_download': total_download, 'latest_release': {}, 'latest_prerelease': {}}
-        releases = github_util.get_api('https://api.github.com/repos/710850609/EasyTier-EUI/releases?per_page=100')
-        for item in releases:
-            item_download_count = 0
-            assets = {}
-            ver = item.get('name')
-            is_latest_prerelease = item['prerelease'] and not release_info['latest_prerelease']
-            is_prerelease = not item['prerelease'] and not release_info['latest_release']
-            for asset in item['assets']:
-                download_count = asset.get('download_count', 0)
-                item_download_count += download_count
-                total_download += download_count
-                if is_latest_prerelease or is_prerelease:
-                    filename = asset.get('name')
-                    download_url = asset.get('browser_download_url')
-                    platform_arch = filename.replace('EasyTier-EUI-', '').replace(f'-{ver}', '').replace('.zip', '').replace('.fpk', '').replace('.apk', '')
-                    assets[platform_arch] = {'download_url': download_url, 'download_count': download_count}
-                    info = {'version': ver, 'download_count': item_download_count, 'assets': assets, 'changelog': item.get('body')}
-                    if is_latest_prerelease:
-                        release_info['latest_prerelease'] = info
-                    elif is_prerelease:
-                        release_info['latest_release'] = info
-            release_info['total_download'] = total_download
-        with open(release_file, "w", encoding="utf-8") as f:
-            f.write(json.dumps(release_info, ensure_ascii=False, indent=2))
-    if no_assets:
-        del release_info['latest_release']['assets']
-        del release_info['latest_prerelease']['assets']
-    return release_info
+    release_info = _read_json_cache(release_file)
+    cur_diff_time = int(time.time() * 1000) - (release_info or {}).get('update_time', 0)
+    is_fresh = release_info is not None and cur_diff_time < RELEASE_CACHE_TTL
+
+    if release_info is not None and is_fresh and not refresh:
+        logger.info(f'上次刷新时间距离当前时间仅隔 {cur_diff_time} ms, 直接返回上次刷新结果')
+        return _strip_release_assets(release_info) if no_assets else release_info
+
+    if release_info is not None and not refresh:
+        logger.info(f'release 缓存已过期 {cur_diff_time} ms, 返回旧数据并后台刷新')
+        _refresh_release_cache_in_background(release_file)
+        return _strip_release_assets(release_info) if no_assets else release_info
+
+    # 无任何缓存（首次启动）：立即返回空数据并后台拉取，避免阻塞请求
+    if release_info is None and not refresh:
+        logger.info('release 缓存不存在, 返回空数据并后台刷新')
+        _refresh_release_cache_in_background(release_file)
+        return _empty_release_info()
+
+    with _release_refresh_lock:
+        cached = _read_json_cache(release_file)
+        if cached is not None and not refresh:
+            cached_diff = int(time.time() * 1000) - cached.get('update_time', 0)
+            if cached_diff < RELEASE_CACHE_TTL:
+                return _strip_release_assets(cached) if no_assets else cached
+        release_info = _refresh_release_cache(release_file)
+
+    return _strip_release_assets(release_info) if no_assets else release_info
+
+
+STARS_CACHE_FILE = 'eui_repo_stars.json'
+STARS_CACHE_TTL = 1000 * 60 * 10
+STARS_EMPTY = {'stars': 0, 'update_time': 0}
+
+_stars_refresh_lock = threading.Lock()
+
+
+def _fetch_repo_stars() -> dict:
+    repo = github_util.get_api('https://api.github.com/repos/710850609/EasyTier-EUI')
+    stars = 0
+    if isinstance(repo, dict):
+        stars = int(repo.get('stargazers_count', 0) or 0)
+    return {'stars': stars, 'update_time': int(time.time() * 1000)}
+
+
+def _refresh_stars_cache(stars_file: Path) -> dict:
+    try:
+        stars_info = _fetch_repo_stars()
+    except Exception:
+        logger.warning('获取 GitHub stars 失败', exc_info=True)
+        return dict(STARS_EMPTY)
+    try:
+        with open(stars_file, "w", encoding="utf-8") as f:
+            f.write(json.dumps(stars_info, ensure_ascii=False, indent=2))
+    except OSError:
+        logger.warning('写入 stars 缓存失败', exc_info=True)
+    return stars_info
+
+
+def _refresh_stars_cache_in_background(stars_file: Path) -> None:
+    if not _stars_refresh_lock.acquire(blocking=False):
+        return
+
+    def _worker():
+        try:
+            _refresh_stars_cache(stars_file)
+        finally:
+            _stars_refresh_lock.release()
+
+    threading.Thread(target=_worker, daemon=True, name='repo-stars-refresh').start()
+
+
+def get_repo_stars(params: dict, *args, **kwargs):
+    params = params or {}
+    refresh = params.get('refresh', 'false').lower() == 'true'
+    stars_file = Path(run_configs.data_dir()).joinpath(STARS_CACHE_FILE)
+
+    stars_info = _read_json_cache(stars_file)
+    cur_diff_time = int(time.time() * 1000) - (stars_info or {}).get('update_time', 0)
+    is_fresh = stars_info is not None and cur_diff_time < STARS_CACHE_TTL
+
+    if stars_info is not None and is_fresh and not refresh:
+        return stars_info
+
+    if stars_info is not None and not refresh:
+        logger.info(f'stars 缓存已过期 {cur_diff_time} ms, 返回旧数据并后台刷新')
+        _refresh_stars_cache_in_background(stars_file)
+        return stars_info
+
+    # 无任何缓存（首次启动）：立即返回空数据并后台拉取，避免阻塞请求
+    if stars_info is None and not refresh:
+        logger.info('stars 缓存不存在, 返回空数据并后台刷新')
+        _refresh_stars_cache_in_background(stars_file)
+        return dict(STARS_EMPTY)
+
+    with _stars_refresh_lock:
+        cached = _read_json_cache(stars_file)
+        if cached is not None and not refresh:
+            cached_diff = int(time.time() * 1000) - cached.get('update_time', 0)
+            if cached_diff < STARS_CACHE_TTL:
+                return cached
+        stars_info = _refresh_stars_cache(stars_file)
+
+    return stars_info
 
 def download_easytier_eui(params: dict, *args, **kwargs):
     if not params:

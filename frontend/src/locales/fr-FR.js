@@ -87,10 +87,16 @@ export default {
     nodes: { label: 'Nœuds', title: 'Gestion des nœuds' },
     config: { label: 'Config', title: 'Configuration' },
     software: { label: 'Apps', title: 'Téléchargements', windows: 'Windows', macos: 'MacOS', linux: 'Linux', docker: 'Docker', fnos: 'FnOS / FygoOS', android: 'Android', ios: 'IOS', harmonyos: 'HarmonyOS' },
-    settings: { label: 'Paramètres', title: 'Paramètres système' }
+    settings: { label: 'Paramètres', title: 'Paramètres système' },
+    repoStats: {
+      downloadTip: 'Téléchargements GitHub au total : {count}',
+      starsTip: 'GitHub Stars : {count}\nCliquez pour ajouter une étoile',
+      feedbackTip: 'Suggestions & retours\nCliquez pour ouvrir un ticket',
+      rewardTip: 'Don via WeChat\nMerci pour votre soutien',
+    }
   },
   settings: {
-    appearance: { title: 'Apparence', glassEffect: 'Effet verre (Désactiver pour améliorer les performances)' },
+    appearance: { title: 'Apparence', glassEffect: 'Effet verre' },
     theme: { light: 'Clair', dark: 'Sombre', auto: 'Auto' },
     optionalInitialNodes: 'Nœuds initiaux optionnels',
     initialNodes: {

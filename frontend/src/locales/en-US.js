@@ -112,11 +112,17 @@ export default {
       label: 'STUN',
       title: 'STUN Traversal',
     },
+    repoStats: {
+      downloadTip: 'Total downloads on GitHub: {count}',
+      starsTip: 'GitHub Stars: {count}\nClick to star this project',
+      feedbackTip: 'Suggestions & feedback\nClick to submit an issue',
+      rewardTip: 'WeChat Donation\nThanks for your support',
+    },
   },
   settings: {
     appearance: {
       title: 'Appearance',
-      glassEffect: 'Glass Effect (Disable for better performance)',
+      glassEffect: 'Glass Effect',
     },
     theme: {
       light: 'Light',

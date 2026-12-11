@@ -87,10 +87,16 @@ export default {
     nodes: { label: 'Knoten', title: 'Knotenverwaltung' },
     config: { label: 'Konfig', title: 'Konfiguration' },
     software: { label: 'Apps', title: 'Software Downloads', windows: 'Windows', macos: 'MacOS', linux: 'Linux', docker: 'Docker', fnos: 'FnOS / FygoOS', android: 'Android', ios: 'IOS', harmonyos: 'HarmonyOS' },
-    settings: { label: 'Einstellungen', title: 'Systemeinstellungen' }
+    settings: { label: 'Einstellungen', title: 'Systemeinstellungen' },
+    repoStats: {
+      downloadTip: 'Gesamte GitHub-Downloads: {count}',
+      starsTip: 'GitHub Stars: {count}\nZum Markieren klicken',
+      feedbackTip: 'Vorschläge & Feedback\nKlicken, um ein Issue zu melden',
+      rewardTip: 'WeChat-Spende\nDanke für die Unterstützung',
+    }
   },
   settings: {
-    appearance: { title: 'Erscheinungsbild', glassEffect: 'Glaseffekt (Deaktivieren für bessere Leistung)' },
+    appearance: { title: 'Erscheinungsbild', glassEffect: 'Glaseffekt' },
     theme: { light: 'Hell', dark: 'Dunkel', auto: 'Auto' },
     optionalInitialNodes: 'Optionale Startknoten',
     initialNodes: {
