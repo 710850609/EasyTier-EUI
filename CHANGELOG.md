@@ -19,6 +19,11 @@
 - 新增：【配置】页面支持压缩算法 LZO、 UDP 向前纠错（需要内核>=2.7.1）
 - 优化：界面UI
 ----
+- 新增：【配置】支持配置魔法 DNS 静态记录区域（需要内核>=2.7.1）
+- 变更：内置内核 EasyTier 版本升级为 2.7.1
+- 优化：【配置】扫码支持双指缩放摄像头取景
+- 优化：界面UI
+----
 - New: Added config options: auto-acquire public IPv6, share public IPv6 subnet, and public IPv6 subnet prefix
 - Improved: Shared network config now supports identifying mixed self-hosted STUN nodes or community nodes
 - Fixed: Windows now supports downloading natmap version 20261109
@@ -37,6 +42,11 @@
 - Improved: Added haptic feedback (vibration) for some actions
 ----
 - Added: The [Configuration] page now supports the LZO compression algorithm and UDP Forward Error Correction (FEC) (requires kernel >= 2.7.1)
+- Improved: UI
+----
+- Added: [Configuration] Support for configuring Magic DNS static record zones (requires kernel >= 2.7.1)
+- Changed: Built-in EasyTier kernel upgraded to version 2.7.1
+- Improved: [Configuration] QR code scanning now supports pinch-to-zoom on the camera viewfinder
 - Improved: UI
 ----
 
