@@ -36,6 +36,10 @@ defineProps({
   --pt-divider-fade: max(32px, 5%);
   margin: var(--pt-margin, -16px -16px 12px);
   padding: var(--pt-pad-y, 14px) var(--pt-pad-x, 16px);
+  /* 固定条带高度，与侧边栏 logo 区共用同一基准，保证分割线水平对齐 */
+  min-height: var(--toolbar-height, 68px);
+  display: flex;
+  align-items: center;
   border-radius: 0;
   background: var(--color-body);
   min-width: 0;
@@ -72,6 +76,8 @@ defineProps({
 }
 
 .pt-row {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 16px;
@@ -120,6 +126,8 @@ defineProps({
   .page-toolbar {
     margin: var(--pt-margin-mobile, 0 0 12px);
     padding: 10px var(--pt-pad-x-mobile, 16px);
+    /* 移动端无侧边栏，不需要与 logo 区对齐，恢复自适应高度 */
+    min-height: 0;
   }
 
   .pt-row {

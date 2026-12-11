@@ -474,6 +474,7 @@ export default {
     clipboardReadFailed: 'Échec de la lecture du presse-papiers',
     editAdd: 'Ajouter-Personnaliser',
     scanHint: 'Seuls les QR codes avec données TOML sont pris en charge',
+    scanZoomHint: 'Pincez pour zoomer la vue de la caméra',
     scanFailed: 'Échec du scan QR',
     parseTomlFailed: 'Échec de l\'analyse TOML',
     cameraPermissionDenied: 'Permission caméra refusée',

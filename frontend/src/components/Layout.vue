@@ -176,7 +176,6 @@ onUnmounted(() => {
 
 .side-menu {
   flex-shrink: 0;
-  border-right: 1px solid var(--color-outline);
   position: fixed;
   left: var(--safe-area-inset-left, 0px);
   top: var(--safe-area-inset-top, 0px);

@@ -1,4 +1,4 @@
-﻿﻿<template>
+﻿<template>
   <Layout />
   <AuthLogin />
 </template>
@@ -14,6 +14,17 @@ import AuthLogin from './components/AuthLogin.vue'
   --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
   --safe-area-inset-right: env(safe-area-inset-right, 0px);
   --safe-area-inset-left: env(safe-area-inset-left, 0px);
+  /* 页面级间距节奏：统一各页面顶部留白与卡片间距 */
+  --page-gutter: 16px;
+  --section-gap: 16px;
+  /* 无工具栏页面（Settings / Stun / Software）的额外顶部留白：
+     内容区自身已提供 --page-gutter，再叠加同等留白后首屏内容距顶 32px，
+     与工具栏页面的控件视觉中心（约 50px）接近，切换页面时视线不跳动 */
+  --page-top-gap: var(--page-gutter);
+  /* 顶部工具栏条带：offset 为内容区到工具栏的距离，height 为工具栏自身高度，
+     侧边栏 logo 区高度 = offset + height，保证两条分割线落在同一水平线上 */
+  --toolbar-offset: 16px;
+  --toolbar-height: 68px;
   --app-primary: var(--color-primary);
   --button-border-radius: 10px;
   --field-decorator-line-border-radius: 10px;
@@ -102,6 +113,11 @@ body {
 /* 隐藏 Snackbar 图标 */
 .var-snackbar__icon {
   display: none !important;
+}
+
+/* 顶部 Snackbar 下移，避开状态栏/刘海区域 */
+.var-snackbar {
+  top: calc(72px + env(safe-area-inset-top, 0px)) !important;
 }
 
 /* Snackbar success 样式 - 使用 CSS 变量 */

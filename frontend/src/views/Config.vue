@@ -412,14 +412,6 @@
 
                   <div class="input-row">
                     <div class="input-section">
-                      <help-tip trigger="hover" :content="$t('config.tldDnsZoneHint')">
-                        <div class="section-subtitle">{{ $t('config.tldDnsZone') }}
-                          <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                        </div>
-                      </help-tip>
-                      <var-input v-model="config.flags.tld_dns_zone" :placeholder="$t('config.tldDnsZonePlaceholder')" :rules="(v) => (v == null || v === '' || v.endsWith('.')) || $t('config.tldDnsZoneError')" variant="outlined" size="small" />
-                    </div>
-                    <div class="input-section">
                       <help-tip trigger="hover" :content="$t('config.ipv6PublicAddrPrefixHint')">
                         <div class="section-subtitle">{{ $t('config.ipv6PublicAddrPrefix') }}
                           <var-icon name="help-circle-outline" size="16" class="help-icon" />
@@ -903,9 +895,195 @@
               </var-collapse-item>
             </var-collapse>
           </var-paper>
+
+          <!-- Magic DNS -->
+          <var-paper v-if="!fastSettingMode" :elevation="0" class="config-section-panel">
+            <var-collapse v-model="dnsOpen" class="panel-section-inner">
+              <var-collapse-item name="dns">
+                <template #title>
+                  <div class="collapse-title">
+                    <svg-icon type="mdi" :path="mdiDns" width="24" height="24" color="var(--color-primary)" />
+                    <span class="section-title">{{ $t('config.magicDns') }}</span>
+                  </div>
+                </template>
+                <div class="forward-content" :key="'dns-' + selectedConfig + '-' + dnsRenderKey">
+                  <div class="feature-section">
+                    <div class="feature-grid">
+                      <div class="feature-item dns-master-switch">
+                        <var-switch variant :size="switchSize" v-model="config.flags.accept_dns" />
+                        <span class="dns-master-label">{{ $t('config.flags.accept_dns.label') }}</span>
+                        <help-tip trigger="hover" :content="$t('config.flags.accept_dns.tooltip')">
+                          <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                        </help-tip>
+                      </div>
+                    </div>
+                  </div>
+                  <var-divider />
+                  <div class="dns-body" :class="{ 'dns-body-disabled': !config.flags.accept_dns }">
+                    <div class="input-row">
+                      <div class="input-section">
+                        <help-tip trigger="hover" :content="$t('config.dnsDomainHint')">
+                          <div class="section-subtitle">{{ $t('config.dnsDomain') }}
+                            <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                          </div>
+                        </help-tip>
+                        <var-input
+                          v-model="config.dns.domain"
+                          :placeholder="$t('config.dnsDomainPlaceholder')"
+                          variant="outlined"
+                          size="small"
+                          :rules="(v) => !v || isValidDnsName(v.trim()) || $t('config.dnsDomainInvalid')"
+                        />
+                      </div>
+                    </div>
+
+                    <var-divider />
+
+                    <div class="dns-zone-section-title">
+                      <help-tip trigger="hover" :content="$t('config.dnsZoneSectionHint')">
+                        <div class="section-subtitle">{{ $t('config.dnsZoneSectionTitle') }}
+                          <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                        </div>
+                      </help-tip>
+                    </div>
+
+                    <div v-if="config.dns.zone.length" class="dns-zone-list">
+                      <div class="forward-section dns-zone-card" v-for="(zone, zoneIndex) in config.dns.zone" :key="'dns-zone-' + zoneIndex">
+                        <div class="dns-zone-header">
+                          <div class="dns-zone-title">
+                            <span>{{ $t('config.dnsZoneTitle', { index: zoneIndex + 1 }) }}</span>
+                            <span v-if="zone.origin" class="dns-zone-origin">· {{ zone.origin }}</span>
+                          </div>
+                          <var-button type="danger" size="small" icon @click="requestRemoveDnsZone(zoneIndex)">
+                            <var-icon name="trash-can-outline" />
+                          </var-button>
+                        </div>
+                        <div class="input-row">
+                          <div class="input-section">
+                            <div class="section-subtitle">{{ $t('config.dnsZoneOrigin') }}</div>
+                            <var-input
+                              v-model="zone.origin"
+                              :placeholder="$t('config.dnsZoneOriginPlaceholder')"
+                              variant="outlined"
+                              size="small"
+                              :rules="(v) => !v || isValidDnsName(v.trim()) || $t('config.dnsZoneOriginInvalid', { index: zoneIndex + 1 })"
+                            />
+                          </div>
+                          <div class="input-section">
+                            <div class="section-subtitle">{{ $t('config.dnsZoneTtl') }}</div>
+                            <var-input
+                              v-model="zone.ttl"
+                              type="number"
+                              :placeholder="$t('config.dnsTtlPlaceholder')"
+                              variant="outlined"
+                              size="small"
+                            />
+                          </div>
+                        </div>
+                        <div class="port-forward-table">
+                          <div class="port-forward-row port-forward-header dns-record-row">
+                            <div class="port-forward-cell">{{ $t('config.dnsRecordName') }}</div>
+                            <div class="port-forward-cell">{{ $t('config.dnsRecordType') }}</div>
+                            <div class="port-forward-cell">{{ $t('config.dnsRecordValue') }}</div>
+                            <div class="port-forward-cell">{{ $t('config.dnsRecordTtl') }}</div>
+                            <div class="port-forward-cell port-forward-actions">{{ $t('config.dnsRecordAction') }}</div>
+                          </div>
+                          <template v-for="(record, recordIndex) in zone.records" :key="'dns-record-' + recordIndex">
+                            <div class="port-forward-row dns-record-row">
+                              <div class="port-forward-cell">
+                                <span class="port-forward-label">{{ $t('config.dnsRecordName') }}</span>
+                                <var-input
+                                  v-model="record.name"
+                                  :placeholder="$t('config.dnsRecordNamePlaceholder')"
+                                  variant="standard"
+                                  size="small"
+                                  :rules="(v) => !v || isValidDnsRecordName(v.trim()) || $t('config.dnsRecordNameInvalid', { zone: zoneIndex + 1, index: recordIndex + 1 })"
+                                />
+                              </div>
+                              <div class="port-forward-cell">
+                                <span class="port-forward-label">{{ $t('config.dnsRecordType') }}</span>
+                                <var-select v-model="record.type" variant="standard" size="small">
+                                  <var-option v-for="t in dnsRecordTypes" :key="t" :label="t" :value="t" />
+                                </var-select>
+                              </div>
+                              <div class="port-forward-cell">
+                                <span class="port-forward-label">{{ $t('config.dnsRecordValue') }}</span>
+                                <var-input
+                                  v-model="record.value"
+                                  :placeholder="dnsRecordValuePlaceholder(record.type)"
+                                  variant="standard"
+                                  size="small"
+                                />
+                              </div>
+                              <div class="port-forward-cell">
+                                <span class="port-forward-label">{{ $t('config.dnsRecordTtl') }}</span>
+                                <var-input
+                                  v-model="record.ttl"
+                                  type="number"
+                                  :placeholder="$t('config.dnsTtlPlaceholder')"
+                                  variant="standard"
+                                  size="small"
+                                />
+                              </div>
+                              <div class="port-forward-cell port-forward-actions">
+                                <var-button type="danger" size="small" icon @click="removeDnsRecord(zoneIndex, recordIndex)">
+                                  <var-icon name="trash-can-outline" />
+                                </var-button>
+                              </div>
+                              <div v-if="dnsRecordFqdn(zone, record)" class="dns-record-preview">
+                                <span class="dns-record-preview-domain">{{ dnsRecordFqdn(zone, record) }}</span>
+                                <template v-if="record.value">
+                                  <span class="dns-record-preview-arrow">→</span>
+                                  <span class="dns-record-preview-value">{{ record.value }}</span>
+                                </template>
+                              </div>
+                            </div>
+                          </template>
+                          <div class="port-forward-add-row">
+                            <var-button type="primary" size="small" @click="addDnsRecord(zoneIndex)">
+                              <var-icon name="plus" />
+                              {{ $t('config.addDnsRecord') }}
+                            </var-button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div v-else class="dns-empty">
+                      <svg-icon type="mdi" :path="mdiDns" width="36" height="36" color="var(--color-text-secondary)" class="dns-empty-icon" />
+                      <p class="dns-empty-text">{{ $t('config.dnsEmptyHint') }}</p>
+                    </div>
+
+                    <div class="dns-actions">
+                      <var-button type="primary" size="small" @click="addDnsZone">
+                        <var-icon name="plus" />
+                        {{ $t('config.addDnsZone') }}
+                      </var-button>
+                      <var-button size="small" @click="addDnsExample">
+                        {{ $t('config.dnsExample') }}
+                      </var-button>
+                    </div>
+                  </div>
+                </div>
+              </var-collapse-item>
+            </var-collapse>
+          </var-paper>
         </var-form>
       </div>
     </div>
+
+    <!-- 删除 DNS 区域确认 -->
+    <var-dialog
+      v-model:show="showDnsDeleteConfirm"
+      :title="$t('config.dnsDeleteZoneTitle')"
+      :confirm-button-text="$t('common.confirm')"
+      :cancel-button-text="$t('common.cancel')"
+      @confirm="confirmDnsZoneDelete"
+    >
+      <p style="color: var(--color-text-secondary); font-size: 14px; margin: 0;">
+        {{ $t('config.dnsDeleteZoneDesc') }}
+      </p>
+    </var-dialog>
 
     <!-- 编辑配置弹窗 -->
     <var-popup v-model:show="showCodePage" class="code-editor-popup" :close-on-click-overlay="false" :style="{ width: '100%', height: 'var(--app-height, 100vh)', position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, margin: 0, padding: 'var(--safe-area-inset-top, 0px) 0 0 0', maxWidth: 'none', maxHeight: 'none' }">
@@ -929,6 +1107,7 @@
 
     <!-- 重命名配置弹窗 -->
     <var-dialog v-model:show="showRenameDialog" @before-close="confirmEditName"
+      :close-on-click-overlay="false"
       :confirm-button-text="$t('common.confirm')" :cancel-button-text="$t('common.cancel')">
       <template #title>
         <span>{{ $t('config.renameTitle') }}</span>
@@ -945,6 +1124,7 @@
     <!-- 创建新配置弹窗 -->
     <var-dialog v-model:show="showCreateDialog" @before-close="beforeCloseCreateDilog"
       @closed="onCreateDialogClosed"
+      :close-on-click-overlay="false"
       :cancel-button-text="$t('common.cancel')"
       :confirm-button-text="$t('common.confirm')">
       <template #title>
@@ -1005,8 +1185,20 @@
   </div>
 
   <!-- 全屏扫码遮罩 -->
-  <div v-if="showQrScanner" class="qr-overlay">
-    <video id="qr-reader" class="qr-scan-video" :class="{ 'qr-camera-ready': cameraReady }"></video>
+  <div
+    v-if="showQrScanner"
+    class="qr-overlay"
+    @touchstart="onQrTouchStart"
+    @touchmove="onQrTouchMove"
+    @touchend="onQrTouchEnd"
+    @touchcancel="onQrTouchEnd"
+  >
+    <video
+      id="qr-reader"
+      class="qr-scan-video"
+      :class="{ 'qr-camera-ready': cameraReady }"
+      :style="{ transform: `scale(${qrZoomScale})` }"
+    ></video>
     <div v-if="!cameraReady" class="qr-loading">
       <var-loading type="circle" color="#4fc08d" size="large" />
       <p class="qr-loading-text">{{ $t('config.cameraLoading') }}</p>
@@ -1015,7 +1207,7 @@
     <div v-if="cameraReady" class="qr-scan-line"></div>
     <div class="qr-overlay-header">
       <var-button text round class="qr-back-btn" @click="exitAddMode()">
-        <var-icon name="chevron-left" />
+        <var-icon name="chevron-left" size="30" />
         {{ $t('common.cancel') }}
       </var-button>
     </div>
@@ -1029,6 +1221,7 @@
       <svg-icon type="mdi" :size="40" :path="flashOn ? mdiFlashlight : mdiFlashlightOff"></svg-icon>
     </var-button>
     <p class="qr-scan-hint">{{ $t('config.scanHint') }}</p>
+    <p class="qr-scan-zoom-hint">{{ $t('config.scanZoomHint') }}</p>
   </div>
 </template>
 
@@ -1045,7 +1238,7 @@ import HelpTip from '../components/HelpTip.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import { vibrate } from '../utils/haptic.js'
 import SvgIcon from '@jamescoyle/vue-icon'
-import { mdiEye, mdiEyeOff, mdiHomeEdit, mdiRouterNetwork, mdiMonitor, mdiLanConnect, mdiTuneVariant, mdiPlus, mdiDrawPen, mdiShareOutline, mdiSquareEditOutline, mdiTrashCanOutline, mdiDraw, mdiShapeSquareRoundedPlus, mdiClipboardTextMultipleOutline, mdiLineScan, mdiRotateRight, mdiFlashlight, mdiFlashlightOff, mdiHeadDotsHorizontalOutline, mdiArrowLeft, mdiDotsHorizontal } from '@mdi/js'
+import { mdiEye, mdiEyeOff, mdiHomeEdit, mdiRouterNetwork, mdiMonitor, mdiLanConnect, mdiTuneVariant, mdiPlus, mdiDrawPen, mdiShareOutline, mdiSquareEditOutline, mdiTrashCanOutline, mdiDraw, mdiShapeSquareRoundedPlus, mdiClipboardTextMultipleOutline, mdiLineScan, mdiRotateRight, mdiFlashlight, mdiFlashlightOff, mdiHeadDotsHorizontalOutline, mdiArrowLeft, mdiDotsHorizontal, mdiDns } from '@mdi/js'
 import { mdilAccount, mdilLock } from '@mdi/light-js'
 import QrScanner from 'qr-scanner'
 import QRCode from 'qrcode'
@@ -1055,7 +1248,7 @@ import QRCode from 'qrcode'
 const { t } = useI18n()
 
 const isMobile = ref(window.innerWidth < 768)
-const switchSize = computed(() => (isMobile.value ? 18 : 20))
+const switchSize = computed(() => (isMobile.value ? 20 : 16))
 let resizeHandler = null
 
 const segmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
@@ -1095,6 +1288,8 @@ const customListener = ref('')
 const advancedOpen = ref([])
 const forwardOpen = ref(['forward'])
 const forwardRenderKey = ref(0)
+const dnsOpen = ref([])
+const dnsRenderKey = ref(0)
 const advancedRenderKeys = ref({
   hostInfo: 0,
   connection: 0,
@@ -1155,6 +1350,9 @@ const cameraReady = ref(false)
 const qrScanner = ref(null)
 const flashAvailable = ref(false)
 const flashOn = ref(false)
+const qrZoomScale = ref(1)
+let qrPinchStartDistance = 0
+let qrPinchStartScale = 1
 const newConfigName = ref('')
 const editNameValue = ref('')
 const customExitNode = ref('')
@@ -1162,6 +1360,9 @@ const customRoute = ref('')
 const encryptionAlgorithmList = ref(['aes-gcm','xor','chacha20','aes-gcm','aes-gcm-256','openssl-aes128-gcm','openssl-aes256-gcm','openssl-chacha20'])
 const defaultProtocolList = computed(() => [{label: t('config.defaultOption'), value: ''}, {label: 'tcp', value: 'tcp'}, {label: 'udp', value: 'udp'}, {label: 'quic', value: 'quic'}, {label: 'wg', value: 'wg'}, {label: 'ws', value: 'ws'}, {label: 'wss', value: 'wss'}, {label: 'faketcp', value: 'faketcp'}])
 const compressionOptions = computed(() => [{label: t('config.noCompression'), value: 1}, {label: 'zstd', value: 2}, {label: 'lzo', value: 3}])
+
+// Magic DNS 支持的记录类型（与内核 DnsRecordType 对齐）
+const dnsRecordTypes = ['A', 'AAAA', 'ANAME', 'CAA', 'CERT', 'CNAME', 'CSYNC', 'HINFO', 'HTTPS', 'MX', 'NAPTR', 'NS', 'OPENPGPKEY', 'PTR', 'SOA', 'SRV', 'SSHFP', 'SVCB', 'TLSA', 'TXT']
 
 const config = ref({
   hostname: '',
@@ -1175,6 +1376,10 @@ const config = ref({
   routes: [],
   socks5_proxy: null,
   port_forward: [],
+  dns: {
+    domain: '',
+    zone: [],
+  },
   ipv6_public_addr_provider: false,
   ipv6_public_addr_auto: false,
   ipv6_public_addr_prefix: '',
@@ -1186,7 +1391,6 @@ const config = ref({
     private_mode: true,
     multi_thread: true,
     latency_first: true,
-    tld_dns_zone: '',
   },
 })
 
@@ -1197,7 +1401,6 @@ const hostInfoSwitches = [
   { key: 'enable_ipv6', label: 'config.flags.enable_ipv6.label', tooltip: 'config.flags.enable_ipv6.tooltip' },
   { key: 'no_tun', label: 'config.flags.no_tun.label', tooltip: 'config.flags.no_tun.tooltip' },
   { key: 'bind_device', label: 'config.flags.bind_device.label', tooltip: 'config.flags.bind_device.tooltip' },
-  { key: 'accept_dns', label: 'config.flags.accept_dns.label', tooltip: 'config.flags.accept_dns.tooltip' },
   { key: 'enable_udp_broadcast_relay', label: 'config.flags.enable_udp_broadcast_relay.label', tooltip: 'config.flags.enable_udp_broadcast_relay.tooltip' },
 ]
 
@@ -1395,6 +1598,12 @@ const saveConfig = () => {
       toast.error(rtError)
       return
     }
+    const dnsError = validateMagicDns()
+    if (dnsError) {
+      reject();
+      toast.error(dnsError)
+      return
+    }
     const ipv6Prefix = config.value.ipv6_public_addr_prefix
     if (ipv6Prefix && ipv6Prefix.trim() && !isValidIpv6Cidr(ipv6Prefix)) {
       reject();
@@ -1438,6 +1647,12 @@ const saveConfig = () => {
         return result
       })
     data.dhcp = !data.ipv4 || !(data.ipv4.trim())
+    const dnsForSave = buildDnsForSave()
+    if (dnsForSave.hasContent) {
+      data.dns = dnsForSave.data
+    } else {
+      data.dns = null
+    }
     if (data.flags.enable_ipv6 === undefined) data.flags.enable_ipv6 = true
     if (data.flags.enable_encryption === undefined) data.flags.enable_encryption = true
     data.socks5_proxy = ensureInt(data.socks5_proxy)
@@ -1452,7 +1667,7 @@ const saveConfig = () => {
       delete data.flags.instance_recv_bps_limit;
     }
     // 删除 flags 中 空 字段
-    ['dev_name', 'encryption_algorithm', 'default_protocol', 'relay_network_whitelist', 'tld_dns_zone'].forEach(key => {
+    ['dev_name', 'encryption_algorithm', 'default_protocol', 'relay_network_whitelist'].forEach(key => {
       if (config.value.flags[key] == null || config.value.flags[key].trim() === '') {
         data.flags[key] = null
       }
@@ -1614,7 +1829,31 @@ const checkPeers = () => {
   })
 }
 
+const formatDnsConfig = (json) => {
+  const dns = json.dns || {}
+  const zone = (dns.zone || []).map(z => ({
+    origin: z.origin || '',
+    ttl: z.ttl != null ? z.ttl : null,
+    records: (z.records || []).map(r => ({
+      name: r.name || '',
+      type: r.type || 'A',
+      ttl: r.ttl != null ? r.ttl : null,
+      value: r.value != null ? String(r.value) : '',
+    })),
+  }))
+  return {
+    domain: dns.domain || '',
+    zone,
+  }
+}
+
 const formatBackendConfigToConfig = (json) => {
+  // 迁移旧的 flags.tld_dns_zone 到 dns.domain（2.7.1 起被取代）
+  if (json.flags?.tld_dns_zone && !(json.dns && json.dns.domain)) {
+    if (!json.dns) json.dns = {}
+    json.dns.domain = json.flags.tld_dns_zone
+  }
+  if (json.flags) delete json.flags.tld_dns_zone
   json.peer = (json.peer || []).map(e => e.uri)
   // 如果peer元素不在publicPeerOptions中，直接添加到publicPeerOptions中
   json.peer.forEach(peer => {
@@ -1647,6 +1886,7 @@ const formatBackendConfigToConfig = (json) => {
     port_forward: json.port_forward || [],
     peer: json.peer || [],
     socks5_proxy: json.socks5_proxy ?? null,
+    dns: formatDnsConfig(json),
     ipv6_public_addr_provider: json.ipv6_public_addr_provider ?? false,
     ipv6_public_addr_auto: json.ipv6_public_addr_auto ?? false,
     ipv6_public_addr_prefix: json.ipv6_public_addr_prefix ?? '',
@@ -1662,6 +1902,7 @@ const loadConfig = (profile) => {
   isLoadingConfig.value = true
   advancedOpen.value = []
   forwardOpen.value = []
+  dnsOpen.value = []
   return api.configs.get(profile).then(data => {
     const json = data.data
     config.value = formatBackendConfigToConfig(json)
@@ -1740,6 +1981,16 @@ watch(forwardOpen, (newVal) => {
   }
 })
 
+watch(dnsOpen, (newVal) => {
+  if (newVal?.includes('dns')) {
+    nextTick(() => {
+      setTimeout(() => {
+        dnsRenderKey.value++
+      }, 350)
+    })
+  }
+})
+
 watch(showShareConfigType, async (newVal) => {
   if (newVal) {
     shareQrDataUrl.value = ''
@@ -1803,7 +2054,7 @@ const beforeCloseCreateDilog = async (action, done) => {
       if (confirmCreateConfig()) {
         done()
       }
-    } else {
+    } else if (action === 'cancel') {
       await exitAddMode()
       done()
     }
@@ -1881,6 +2132,35 @@ const onMenuClipboardAdd = () => {
   showMoreMenu.value = false
   showMode.value = 4
   onClipboardAdd()
+}
+
+const qrTouchDistance = (touches) => {
+  if (!touches || touches.length < 2) return 0
+  const a = touches[0]
+  const b = touches[1]
+  return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+}
+
+const onQrTouchStart = (e) => {
+  if (e.touches.length === 2) {
+    qrPinchStartDistance = qrTouchDistance(e.touches)
+    qrPinchStartScale = qrZoomScale.value
+  }
+}
+
+const onQrTouchMove = (e) => {
+  if (e.touches.length !== 2) return
+  e.preventDefault()
+  const distance = qrTouchDistance(e.touches)
+  if (qrPinchStartDistance <= 0) return
+  const scale = qrPinchStartScale * (distance / qrPinchStartDistance)
+  qrZoomScale.value = Math.min(4, Math.max(1, scale))
+}
+
+const onQrTouchEnd = (e) => {
+  if (e.touches.length < 2) {
+    qrPinchStartDistance = 0
+  }
 }
 
 const onStartScan = async () => {
@@ -2005,6 +2285,9 @@ const stopQrScanner = () => {
   cameraReady.value = false
   flashAvailable.value = false
   flashOn.value = false
+  qrZoomScale.value = 1
+  qrPinchStartDistance = 0
+  qrPinchStartScale = 1
   if (qrScanner.value) {
     const scanner = qrScanner.value
     qrScanner.value = null
@@ -2057,13 +2340,16 @@ const startEditName = () => {
 }
 
 const confirmEditName = async (action, done) => {
-  if (action !== 'confirm') {
+  if (action === 'cancel') {
     return done()
+  }
+  if (action !== 'confirm') {
+    return
   }
   const newName = editNameValue.value.trim()
   if (!newName) {
     toast.warning(t('config.nameRequired'))
-    return done()
+    return
   }
   if (newName === currentConfigData.value.name) {
     showRenameDialog.value = false
@@ -2245,6 +2531,205 @@ const addPortForward = () => {
 
 const removePortForward = (index) => {
   config.value.port_forward.splice(index, 1)
+}
+
+// ===== Magic DNS =====
+const dnsNameRegex = /^[a-zA-Z0-9._*-]+\.?$/
+const dnsRecordNameRegex = /^@$|^\*$|^[a-zA-Z0-9._*-]+$/
+
+const isValidDnsName = (v) => {
+  if (!v || v === '.' || /\s/.test(v)) return false
+  return dnsNameRegex.test(v)
+}
+
+const isValidDnsRecordName = (v) => {
+  if (!v || /\s/.test(v)) return false
+  return dnsRecordNameRegex.test(v)
+}
+
+const ensureDnsZone = () => {
+  if (!config.value.dns) {
+    config.value.dns = { domain: '', zone: [] }
+  }
+  if (!config.value.dns.zone) {
+    config.value.dns.zone = []
+  }
+}
+
+const addDnsZone = () => {
+  ensureDnsZone()
+  const zones = config.value.dns.zone
+  for (let i = 0; i < zones.length; i++) {
+    const z = zones[i]
+    if (!z.origin || !z.origin.trim()) {
+      toast.warning(t('config.dnsZoneOriginRequired', { index: i + 1 }))
+      return
+    }
+  }
+  config.value.dns.zone.push({ origin: '', ttl: null, records: [] })
+}
+
+const removeDnsZone = (index) => {
+  config.value.dns.zone.splice(index, 1)
+}
+
+const ensureZoneRecords = (zone) => {
+  if (!zone.records) {
+    zone.records = []
+  }
+}
+
+const addDnsRecord = (zoneIndex) => {
+  ensureDnsZone()
+  const zone = config.value.dns.zone[zoneIndex]
+  if (!zone) return
+  ensureZoneRecords(zone)
+  const error = validateDnsRecords(zone, zoneIndex)
+  if (error) {
+    toast.warning(error)
+    return
+  }
+  zone.records.push({ name: '', type: 'A', ttl: null, value: '' })
+}
+
+const removeDnsRecord = (zoneIndex, recordIndex) => {
+  const zone = config.value.dns.zone[zoneIndex]
+  if (zone && zone.records) {
+    zone.records.splice(recordIndex, 1)
+  }
+}
+
+const validateDnsRecords = (zone, zoneIndex) => {
+  const records = zone.records || []
+  for (let j = 0; j < records.length; j++) {
+    const r = records[j]
+    if (!r.name || !r.name.trim()) {
+      return t('config.dnsRecordNameRequired', { zone: zoneIndex + 1, index: j + 1 })
+    }
+    if (!isValidDnsRecordName(r.name.trim())) {
+      return t('config.dnsRecordNameInvalid', { zone: zoneIndex + 1, index: j + 1 })
+    }
+    if (r.value == null || !String(r.value).trim()) {
+      return t('config.dnsRecordValueRequired', { zone: zoneIndex + 1, index: j + 1 })
+    }
+  }
+  return null
+}
+
+const validateMagicDns = () => {
+  if (!config.value.dns) return null
+  const domain = (config.value.dns.domain || '').trim()
+  if (domain && !isValidDnsName(domain)) {
+    return t('config.dnsDomainInvalid')
+  }
+  const zones = config.value.dns.zone || []
+  for (let i = 0; i < zones.length; i++) {
+    const z = zones[i]
+    if (!z.origin || !z.origin.trim()) {
+      return t('config.dnsZoneOriginRequired', { index: i + 1 })
+    }
+    if (!isValidDnsName(z.origin.trim())) {
+      return t('config.dnsZoneOriginInvalid', { index: i + 1 })
+    }
+    const error = validateDnsRecords(z, i)
+    if (error) return error
+  }
+  return null
+}
+
+const normalizeTtl = (v) => {
+  if (v == null || v === '') return null
+  const n = parseInt(v, 10)
+  return isNaN(n) ? null : n
+}
+
+const buildDnsForSave = () => {
+  const dns = config.value.dns || { domain: '', zone: [] }
+  const domain = (dns.domain || '').trim()
+  const zone = (dns.zone || [])
+    .filter(z => z && (z.origin || '').trim())
+    .map(z => {
+      const result = { origin: z.origin.trim() }
+      const ttl = normalizeTtl(z.ttl)
+      if (ttl != null) result.ttl = ttl
+      const records = (z.records || [])
+        .filter(r => r && (r.name || '').trim() && r.value != null && String(r.value).trim())
+        .map(r => {
+          const rec = { name: r.name.trim(), type: r.type || 'A', value: String(r.value) }
+          const rttl = normalizeTtl(r.ttl)
+          if (rttl != null) rec.ttl = rttl
+          return rec
+        })
+      if (records.length) result.records = records
+      return result
+    })
+  return {
+    hasContent: !!domain || zone.length > 0,
+    data: { domain: domain || null, zone },
+  }
+}
+
+// 各记录类型的“值”示例（用于动态占位符，帮助小白理解 RDATA 格式）
+const dnsRecordValueExamples = {
+  A: '10.1.1.1',
+  AAAA: 'fd00::8',
+  CNAME: 'nas',
+  MX: '10 mail',
+  SRV: '10 5 5060 sip',
+  TXT: '"hello"',
+  NS: 'ns1.example.test.',
+  PTR: 'nas.example.test.',
+  CAA: '0 issue "ca.example.test"',
+  SOA: 'ns1.example.test. hostmaster.example.test. 1 3600 600 86400 0',
+}
+
+const dnsRecordValuePlaceholder = (type) => {
+  return t('config.dnsRecordValueExamplePrefix') + (dnsRecordValueExamples[type] || '10.1.1.1')
+}
+
+// 根据 origin + 记录名拼出完整域名，用于实时预览
+const dnsRecordFqdn = (zone, record) => {
+  const origin = ((zone && zone.origin) || '').trim().replace(/\.+$/, '')
+  const name = ((record && record.name) || '').trim()
+  if (!name && !origin) return ''
+  if (name === '@') return origin || '@'
+  if (name.endsWith('.')) return name.replace(/\.+$/, '')
+  if (name === '*') return origin ? `*.${origin}` : '*'
+  return origin ? `${name}.${origin}` : name
+}
+
+const dnsDeleteZoneIndex = ref(null)
+const showDnsDeleteConfirm = computed({
+  get: () => dnsDeleteZoneIndex.value !== null,
+  set: (v) => { if (!v) dnsDeleteZoneIndex.value = null },
+})
+
+const requestRemoveDnsZone = (index) => {
+  dnsDeleteZoneIndex.value = index
+}
+
+const confirmDnsZoneDelete = () => {
+  if (dnsDeleteZoneIndex.value == null) return
+  removeDnsZone(dnsDeleteZoneIndex.value)
+  dnsDeleteZoneIndex.value = null
+}
+
+const addDnsExample = () => {
+  ensureDnsZone()
+  const zones = config.value.dns.zone
+  const origin = 'example.test.'
+  if (zones.some(z => (z.origin || '').trim() === origin)) {
+    toast.warning(t('config.dnsExampleExists'))
+    return
+  }
+  zones.push({
+    origin,
+    ttl: 60,
+    records: [
+      { name: 'nas', type: 'A', ttl: null, value: '10.0.0.8' },
+      { name: 'www', type: 'CNAME', ttl: null, value: 'nas' },
+    ],
+  })
 }
 
 const toolbarScrolled = ref(false)
@@ -3146,6 +3631,132 @@ html.dark .sk-breathe {
   align-items: center;
 }
 
+.dns-record-row {
+  grid-template-columns: 1fr 110px 1.4fr 90px 60px;
+}
+
+.dns-master-switch {
+  gap: 8px;
+}
+
+.dns-master-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.dns-body {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  transition: opacity 0.2s;
+}
+
+.dns-body-disabled {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.dns-zone-section-title .section-subtitle {
+  margin-bottom: 0;
+}
+
+.dns-zone-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dns-zone-card {
+  border-left: 3px solid var(--color-primary);
+  background: rgba(var(--color-surface-container-rgb, 226, 236, 250), 0.12);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 0;
+}
+
+.dns-zone-card .port-forward-table {
+  margin-top: 24px;
+}
+
+.dns-zone-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.dns-zone-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+  min-width: 0;
+}
+
+.dns-zone-origin {
+  font-weight: 400;
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dns-record-preview {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  padding: 2px 4px 0;
+  line-height: 1.5;
+}
+
+.dns-record-preview-domain {
+  font-weight: 600;
+  color: var(--color-primary);
+  word-break: break-all;
+}
+
+.dns-record-preview-arrow {
+  color: var(--color-text-secondary);
+}
+
+.dns-record-preview-value {
+  color: var(--color-info);
+  word-break: break-all;
+}
+
+.dns-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 12px;
+  border: 1px dashed var(--color-outline-variant);
+  border-radius: 12px;
+  text-align: center;
+}
+
+.dns-empty-icon {
+  opacity: 0.6;
+}
+
+.dns-empty-text {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.dns-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .port-forward-header {
   font-size: 13px;
   font-weight: 600;
@@ -3603,6 +4214,7 @@ html.dark .port-forward-row {
   inset: 0;
   z-index: 9999;
   background: #000;
+  touch-action: none;
 }
 
 .qr-scan-video {
@@ -3614,6 +4226,8 @@ html.dark .port-forward-row {
   display: block;
   opacity: 0;
   transition: opacity 0.3s ease;
+  transform-origin: center center;
+  will-change: transform;
 }
 
 .qr-scan-video.qr-camera-ready {
@@ -3685,6 +4299,7 @@ html.dark .port-forward-row {
 
 .qr-back-btn {
   color: #fff !important;
+  font-size: 18px !important;
 }
 
 .qr-flash-btn {
@@ -3704,6 +4319,17 @@ html.dark .port-forward-row {
   z-index: 3;
   font-size: 14px;
   color: rgba(255, 255, 255, 0.6);
+  text-align: center;
+}
+
+.qr-scan-zoom-hint {
+  position: absolute;
+  bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+  left: 0;
+  right: 0;
+  z-index: 3;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.45);
   text-align: center;
 }
 

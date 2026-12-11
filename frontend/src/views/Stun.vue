@@ -818,13 +818,13 @@ function onBeforeUnload(e) {
 
 <style scoped>
 .stun-page {
-  padding: 16px;
+  padding: var(--page-top-gap) 0 0;
   max-width: 800px;
   margin: 0 auto;
 }
 
 .stun-block {
-  margin-bottom: 16px;
+  margin-bottom: var(--section-gap);
   padding: 16px;
   border-radius: 20px;
   background: var(--color-surface-container-low) !important;
@@ -1253,7 +1253,7 @@ html.dark .sk-breathe {
 /* 移动端适配 */
 @media (max-width: 767px) {
   .stun-page {
-    padding: 16px;
+    padding: var(--page-gutter);
     padding-bottom: calc(64px + var(--safe-area-inset-bottom, 0px) + 16px);
   }
 

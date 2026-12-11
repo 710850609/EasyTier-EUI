@@ -52,7 +52,6 @@
           {{ $t('nodes.start') }}
         </var-button>
         <var-button
-          outline
           type="danger"
           size="normal"
           auto-loading
@@ -479,10 +478,9 @@
 
     <var-dialog
       v-model:show="showStopConfirm"
-      :title="$t('nodes.stop')"
+      :title="$t('nodes.stop') + '【' + truncateText(selectedConfig?.replace('.toml', '')) + '】'"
       :confirm-button-text="$t('nodes.stop')"
       :cancel-button-text="$t('common.cancel')"
-      confirm-button-color="var(--color-danger)"
       @confirm="doStopService"
     >
       <p class="stop-confirm-text">{{ $t('nodes.confirmStopDesc') }}</p>
@@ -729,15 +727,15 @@ const refreshStepList = [
 // 所有可用列
 const allColumns = computed(() => [
   { key: "ipv4", label: "IPv4" },
-  { key: "cidr", label: t('nodes.columns.cidr') },
   { key: "hostname", label: t('nodes.columns.hostname') },
   { key: "cost", label: t('nodes.columns.cost') },
   { key: "tunnel_proto", label: t('nodes.columns.tunnel_proto') },
   { key: "lat_ms", label: t('nodes.columns.lat_ms') },
   { key: "loss_rate", label: t('nodes.columns.loss_rate') },
-  { key: "rx_bytes", label: t('nodes.columns.rx_bytes') }, 
+  { key: "rx_bytes", label: t('nodes.columns.rx_bytes') },
   { key: "tx_bytes", label: t('nodes.columns.tx_bytes') },
   { key: "nat_type", label: t('nodes.columns.nat_type') },
+  { key: "cidr", label: t('nodes.columns.cidr') },
   { key: "version", label: t('nodes.columns.version') },
   // { key: "id", label: "id" },
 ])

@@ -474,6 +474,7 @@ export default {
     clipboardReadFailed: 'Lesen der Zwischenablage fehlgeschlagen',
     editAdd: 'Hinzufügen-Benutzerdefiniert',
     scanHint: 'Nur QR-Codes mit TOML-Daten werden unterstützt',
+    scanZoomHint: 'Mit zwei Fingern zoomen',
     scanFailed: 'QR-Code-Scan fehlgeschlagen',
     parseTomlFailed: 'TOML-Konfigurationsanalyse fehlgeschlagen',
     cameraPermissionDenied: 'Kameraberechtigung verweigert',

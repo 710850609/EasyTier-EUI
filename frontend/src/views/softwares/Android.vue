@@ -250,7 +250,7 @@ const downloadEui = (arch) => {
 
 <style scoped>
 .platform-page {
-  padding: 0px 16px;
+  padding: var(--page-top-gap) var(--page-gutter) 0;
   max-width: 900px;
   margin: 0 auto;
 }

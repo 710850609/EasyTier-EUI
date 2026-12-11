@@ -229,6 +229,10 @@ def copy(profile:str):
     share_doc["dhcp"] = True
     share_doc["network_identity"] = doc.get("network_identity") or {}
     share_doc["peer"] = doc.get("peer") or []
+    # 携带 Magic DNS 配置，避免扫码导入丢失静态记录
+    dns_doc = doc.get("dns") or {}
+    if dns_doc.get("domain") or dns_doc.get("zone"):
+        share_doc["dns"] = dns_doc
     # 保存一直加密配置
     doc_flags = doc.get("flags") or {}
     if doc_flags.get("enable_encryption"):

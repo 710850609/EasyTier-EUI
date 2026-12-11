@@ -1530,13 +1530,13 @@ onUnmounted(() => {
 /* var-select 下拉框毛玻璃效果 - 样式已移至全局样式文件 */
 
 .settings-page {
-  padding: 16px;
+  padding: var(--page-top-gap) 0 0;
   max-width: 800px;
   margin: 0 auto;
 }
 
 .settings-section-panel {
-  margin-top: 12px;
+  margin-top: var(--section-gap);
   border-radius: 16px;
   overflow: hidden;
   background: var(--color-surface-container-low) !important;
@@ -1960,6 +1960,7 @@ onUnmounted(() => {
 /* 移动端响应式 */
 @media (max-width: 767px) {
   .settings-page {
+    padding: var(--page-gutter);
     padding-bottom: calc(64px + var(--safe-area-inset-bottom, 0px) + 16px);
   }
 

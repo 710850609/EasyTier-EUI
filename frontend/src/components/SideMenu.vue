@@ -1,8 +1,8 @@
 <template>
   <div class="side-menu" :class="{ collapsed: isCollapsed }" @click="submenuPopup.show = false">
     <div class="logo">
-      <span v-if="!isCollapsed" class="logo-text">EasyTier</span>
-      <span v-if="isCollapsed" class="logo-text">ET&nbsp;&nbsp;&nbsp;&nbsp;</span>
+      <span v-if="!isCollapsed" class="logo-text">{{ $t('settings.about.appName') }}</span>
+      <img v-if="isCollapsed" class="logo-img" src="/images/logo.png" alt="Logo" />
       <var-button
         class="collapse-btn"
         text
@@ -234,9 +234,26 @@ const handleClick = (key) => {
   background: var(--color-surface);
   display: flex;
   flex-direction: column;
-  border-right: 1px solid var(--color-outline);
   width: 200px;
   transition: width 0.3s ease;
+}
+
+/* 右侧分割线：贯穿整条侧栏，首尾渐隐，使折叠按钮压在连续线上而非线头上 */
+.side-menu::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 0,
+    var(--color-outline-variant) 32px,
+    var(--color-outline-variant) calc(100% - 96px),
+    transparent 100%
+  );
 }
 
 .side-menu.collapsed {
@@ -244,38 +261,88 @@ const handleClick = (key) => {
 }
 
 .logo {
-  padding: 20px;
+  padding: 0 20px;
+  height: calc(var(--toolbar-offset, 16px) + var(--toolbar-height, 68px));
   display: flex;
   align-items: center;
-  gap: 12px;
-  border-bottom: 1px solid var(--color-outline);
+  justify-content: center;
   position: relative;
+  flex-shrink: 0;
+}
+
+/* 底部分割线：左端渐隐，右端实线并与右侧竖线相接，与 PageToolbar 分割线语言一致 */
+.logo::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0,
+    var(--color-outline-variant) 24%,
+    var(--color-outline-variant) 100%
+  );
 }
 
 .side-menu.collapsed .logo {
-  padding: 20px 12px;
-  justify-content: center;
+  padding: 0 12px;
 }
 
+/* 折叠按钮：圆心略偏左，让旋钮大部分落在侧栏内、小部分探出分割线 */
 .collapse-btn {
-  margin-left: auto;
+  position: absolute;
+  right: -8px;
+  bottom: -14px;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--color-surface);
+  border: 1px solid var(--color-outline-variant);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.16);
   color: var(--color-primary);
+  z-index: 2;
 }
 
-.side-menu.collapsed .collapse-btn {
-  margin-left: 0;
-  position: absolute;
-  right: -12px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-outline);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+html.dark .collapse-btn {
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+
+.collapse-btn:hover {
+  background: var(--color-surface-container-high);
+  border-color: var(--color-outline);
+}
+
+.collapse-btn :deep(.var-icon) {
+  font-size: 18px;
 }
 
 .logo-text {
-  padding: 10px;
-  font-size: 20px;
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  top: 50%;
+  transform: translateY(-50%);
+  text-align: center;
+  pointer-events: none;
+  font-size: 18px;
   font-weight: 600;
   color: var(--color-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.logo-img {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
 }
 
 .menu-list {
