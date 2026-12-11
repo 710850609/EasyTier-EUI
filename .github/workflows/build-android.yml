@@ -54,7 +54,6 @@ jobs:
     outputs:
       easytier_ref: ${{ steps.release-info.outputs.easytier_ref }}
       build_version: ${{ steps.release-info.outputs.build_version }}
-      dev_mode: ${{ steps.release-info.outputs.dev_mode }}
     steps:
       - uses: actions/checkout@v4
       - name: Get Release Version And Notes
@@ -65,7 +64,6 @@ jobs:
         run: |
           ET_REF="$INPUT_ET_REF"
           BUILD_VER="$INPUT_BUILD_VER"
-          DEV_MODE="false"
 
           # easytier_ref / build_version 任一为空时，调用 build-info.sh 自动获取
           if [ -z "$ET_REF" ] || [ -z "$BUILD_VER" ]; then
@@ -75,8 +73,7 @@ jobs:
               source build-info.sh "unknown" "unknown" "unknown" "unknown"
               # 从脚本获取实际计算后的值（注意大小写）
               SCRIPT_ET_VER="${ET_VER}"
-              SCRIPT_BUILD_VER="${BUILD_VER}"
-              DEV_MODE="true"
+              SCRIPT_BUILD_VER="${BUILD_VER}-dev"
             else
               echo "错误：build-info.sh 或 version-util.sh 不存在" >&2
               exit 1
@@ -92,11 +89,9 @@ jobs:
 
           echo "EasyTier ref: ${ET_REF}"
           echo "构建版本: ${BUILD_VER}"
-          echo "dev_mode: ${DEV_MODE}"
 
           echo "easytier_ref=${ET_REF}" >> $GITHUB_OUTPUT
           echo "build_version=${BUILD_VER}" >> $GITHUB_OUTPUT
-          echo "dev_mode=${DEV_MODE}" >> $GITHUB_OUTPUT
 
   build:
     needs: [ build-info ]
@@ -256,28 +251,18 @@ jobs:
           mkdir -p android/app/src/main/python
           cp -r backend/* android/app/src/main/python/
 
-      - name: Write build version  # 将构建版本号写入 run_configs.py（dev_mode 时追加 dev 标识）
+      - name: Write build version  # 将构建版本号写入 run_configs.py
         env:
           BUILD_VER: ${{ needs.build-info.outputs.build_version || '' }}
-          DEV_MODE: ${{ needs.build-info.outputs.dev_mode || 'false' }}
         run: |
-          if [ "$DEV_MODE" = "true" ]; then
-            BUILD_VER="${BUILD_VER}-dev"
-          fi
           echo "Build version: $BUILD_VER"
           TARGET_FILE="android/app/src/main/python/utils/run_configs.py"
           sed -i "s/^BUILD_VERSION = \".*\"/BUILD_VERSION = \"$BUILD_VER\"/" "$TARGET_FILE"
 
-      - name: Write Android versionName  # 将构建版本号写入 build.gradle 的 versionName（dev_mode 时追加 dev 标识）
+      - name: Write Android versionName  # 将构建版本号写入 build.gradle 的 versionName
         env:
           BUILD_VER: ${{ needs.build-info.outputs.build_version || '' }}
-          DEV_MODE: ${{ needs.build-info.outputs.dev_mode || 'false' }}
         run: |
-          if [ -z "$BUILD_VER" ]; then
-            BUILD_VER="dev-$(date +%Y%m%d%H%M%S)"
-          elif [ "$DEV_MODE" = "true" ]; then
-            BUILD_VER="${BUILD_VER}-dev"
-          fi
           sed -i "s/versionName '.*'/versionName '$BUILD_VER'/" android/app/build.gradle
           echo "Android versionName: $BUILD_VER"
 
