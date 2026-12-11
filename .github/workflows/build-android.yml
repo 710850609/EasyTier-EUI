@@ -5,9 +5,11 @@ on:
     inputs:
       easytier_ref:
         type: string
-        default: "v2.4.5"
+        description: "EasyTier git ref (empty: auto-resolve via build-info.sh)"
+        default: ""
       build_version:
         type: string
+        description: "Build version (empty: auto-resolve via build-info.sh)"
         default: ""
       build_type:
         type: string
@@ -25,17 +27,17 @@ on:
   workflow_dispatch:
     inputs:
       easytier_ref:
-        description: "EasyTier git ref - supports branch, tag, or commit hash (leave empty for latest release)"
+        description: "EasyTier git ref - branch, tag or commit hash (leave empty to resolve via build-info.sh, i.e. latest release)"
         required: false
-        default: "v2.7.1"
+        default: ""
       build_version:
-        description: "Build version (leave empty for auto: dev-{timestamp})"
+        description: "Build version (leave empty to resolve via build-info.sh, fallback: dev-{timestamp})"
         required: false
         default: ""
       build_type:
         description: "Build type"
         required: false
-        default: "debug"
+        default: "release"
         type: choice
         options:
           - debug
@@ -46,7 +48,58 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # ==================== 版本信息（与 build.yml 的 build-info job 一致） ====================
+  build-info:
+    runs-on: ubuntu-latest
+    outputs:
+      easytier_ref: ${{ steps.release-info.outputs.easytier_ref }}
+      build_version: ${{ steps.release-info.outputs.build_version }}
+      dev_mode: ${{ steps.release-info.outputs.dev_mode }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get Release Version And Notes
+        id: release-info
+        env:
+          INPUT_ET_REF: ${{ inputs.easytier_ref || '' }}
+          INPUT_BUILD_VER: ${{ inputs.build_version || '' }}
+        run: |
+          ET_REF="$INPUT_ET_REF"
+          BUILD_VER="$INPUT_BUILD_VER"
+          DEV_MODE="false"
+
+          # easytier_ref / build_version 任一为空时，调用 build-info.sh 自动获取
+          if [ -z "$ET_REF" ] || [ -z "$BUILD_VER" ]; then
+            if [ -f "./build-info.sh" ] && [ -f "./version-util.sh" ]; then
+              chmod +x version-util.sh
+              chmod +x build-info.sh
+              source build-info.sh "unknown" "unknown" "unknown" "unknown"
+              # 从脚本获取实际计算后的值（注意大小写）
+              SCRIPT_ET_VER="${ET_VER}"
+              SCRIPT_BUILD_VER="${BUILD_VER}"
+              DEV_MODE="true"
+            else
+              echo "错误：build-info.sh 或 version-util.sh 不存在" >&2
+              exit 1
+            fi
+
+            if [ -z "$ET_REF" ]; then
+              ET_REF="v${SCRIPT_ET_VER}"
+            fi
+            if [ -z "$BUILD_VER" ]; then
+              BUILD_VER="${SCRIPT_BUILD_VER}"
+            fi
+          fi
+
+          echo "EasyTier ref: ${ET_REF}"
+          echo "构建版本: ${BUILD_VER}"
+          echo "dev_mode: ${DEV_MODE}"
+
+          echo "easytier_ref=${ET_REF}" >> $GITHUB_OUTPUT
+          echo "build_version=${BUILD_VER}" >> $GITHUB_OUTPUT
+          echo "dev_mode=${DEV_MODE}" >> $GITHUB_OUTPUT
+
   build:
+    needs: [ build-info ]
     strategy:
       matrix:
         include:
@@ -91,7 +144,7 @@ jobs:
       - name: Get EasyTier release info  # 获取 EasyTier 的 ref/version/commit（支持 branch/tag/commit，留空则用最新 release）
         id: easytier-info
         env:
-          EASYTIER_REF: ${{ inputs.easytier_ref || '' }}
+          EASYTIER_REF: ${{ needs.build-info.outputs.easytier_ref || '' }}
         run: |
           if [ -n "$EASYTIER_REF" ]; then
             REF="$EASYTIER_REF"
@@ -203,23 +256,27 @@ jobs:
           mkdir -p android/app/src/main/python
           cp -r backend/* android/app/src/main/python/
 
-      - name: Write build version  # 将构建版本号写入 run_configs.py（未指定则自动生成 dev-{时间戳}）
+      - name: Write build version  # 将构建版本号写入 run_configs.py（dev_mode 时追加 dev 标识）
         env:
-          BUILD_VER: ${{ inputs.build_version || '' }}
+          BUILD_VER: ${{ needs.build-info.outputs.build_version || '' }}
+          DEV_MODE: ${{ needs.build-info.outputs.dev_mode || 'false' }}
         run: |
-          if [ -z "$BUILD_VER" ]; then
-            BUILD_VER="dev-$(date +%Y%m%d%H%M%S)"
+          if [ "$DEV_MODE" = "true" ]; then
+            BUILD_VER="${BUILD_VER}-dev"
           fi
           echo "Build version: $BUILD_VER"
           TARGET_FILE="android/app/src/main/python/utils/run_configs.py"
           sed -i "s/^BUILD_VERSION = \".*\"/BUILD_VERSION = \"$BUILD_VER\"/" "$TARGET_FILE"
 
-      - name: Write Android versionName  # 将构建版本号写入 build.gradle 的 versionName
+      - name: Write Android versionName  # 将构建版本号写入 build.gradle 的 versionName（dev_mode 时追加 dev 标识）
         env:
-          BUILD_VER: ${{ inputs.build_version || '' }}
+          BUILD_VER: ${{ needs.build-info.outputs.build_version || '' }}
+          DEV_MODE: ${{ needs.build-info.outputs.dev_mode || 'false' }}
         run: |
           if [ -z "$BUILD_VER" ]; then
             BUILD_VER="dev-$(date +%Y%m%d%H%M%S)"
+          elif [ "$DEV_MODE" = "true" ]; then
+            BUILD_VER="${BUILD_VER}-dev"
           fi
           sed -i "s/versionName '.*'/versionName '$BUILD_VER'/" android/app/build.gradle
           echo "Android versionName: $BUILD_VER"
@@ -263,15 +320,18 @@ jobs:
           CAPITALIZED=$(echo "$BUILD_TYPE" | sed 's/^./\U&/')
           gradle "assemble${CAPITALIZED}" --no-daemon --stacktrace
 
-      - name: Rename APK  # 重命名为 EasyTier-EUI-android-{arch}-{version}.apk
+      - name: Rename APK  # 重命名为 EasyTier-EUI-android-{arch}-{version}.apk（dev_mode 时追加 dev 标识）
         working-directory: android
         env:
           BUILD_TYPE: ${{ inputs.build_type || 'debug' }}
-          BUILD_VER: ${{ inputs.build_version || '' }}
+          BUILD_VER: ${{ needs.build-info.outputs.build_version || '' }}
+          DEV_MODE: ${{ needs.build-info.outputs.dev_mode || 'false' }}
           APK_ARCH: ${{ matrix.arch }}
         run: |
           if [ -z "$BUILD_VER" ]; then
             BUILD_VER="dev-$(date +%Y%m%d%H%M%S)"
+          elif [ "$DEV_MODE" = "true" ]; then
+            BUILD_VER="${BUILD_VER}-dev"
           fi
           APK_DIR="app/build/outputs/apk/${BUILD_TYPE}"
           for apk in "$APK_DIR"/*.apk; do
