@@ -326,6 +326,8 @@ Android 构建需注意：
 
 如果这个项目对你有帮助，欢迎 **Star ⭐** 或是 赞赏 支持！
 
+- 爱发电主页：<https://ifdian.net/a/easytier-eui>
+
 <p align="center">
   <img src="frontend/public/images/reward_code.jpg" width="200" />
 </p>
