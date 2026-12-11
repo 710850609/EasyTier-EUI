@@ -496,7 +496,27 @@ html.dark .collapse-btn {
 .menu-list {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.menu-list:hover {
+  scrollbar-color: var(--color-outline) transparent;
+}
+
+.menu-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+.menu-list::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 4px;
+}
+
+.menu-list:hover::-webkit-scrollbar-thumb {
+  background: var(--color-outline);
 }
 
 .repo-stats {
@@ -580,6 +600,7 @@ html.dark .collapse-btn {
   cursor: pointer;
   transition: all 0.2s;
   color: var(--color-on-surface);
+  overflow: hidden;
 }
 
 .side-menu.collapsed .menu-item {
@@ -601,6 +622,7 @@ html.dark .collapse-btn {
 }
 
 .menu-icon {
+  flex-shrink: 0;
   margin-right: 12px;
   color: var(--color-on-surface-variant);
 }
@@ -611,10 +633,15 @@ html.dark .collapse-btn {
 
 .menu-title {
   flex: 1;
+  min-width: 0;
   font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .expand-icon {
+  flex-shrink: 0;
   transition: transform 0.2s;
   color: var(--color-on-surface-variant);
 }
