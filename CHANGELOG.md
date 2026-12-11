@@ -12,9 +12,11 @@
 - 优化：【节点】页面配置名过长显示问题
 ----
 - 新增：【设置】页面支持设置牌有效期
+- 新增：飞牛版本加入证书签名
 - 优化：移动端tip弹出溢出屏幕问题
 - 优化：win、mac版本启动显示等待画面
 - 优化：部分操作提供震动触感
+- 变更：根据飞牛新上架版本限制，统一上游使用新版本号规则
 ----
 - 新增：【配置】页面支持压缩算法 LZO、 UDP 向前纠错（需要内核>=2.7.1）
 - 优化：界面UI
@@ -37,9 +39,11 @@
 - Improved: [Node] Page configuration name too long display issues
 ----
 - New: [Settings] page now supports configuring Token Validity
+- New: Certificate signing added to the Feiniu build
 - Improved: Fixed the mobile tooltip overflowing off-screen issue
 - Improved: Windows and macOS versions show a waiting screen on startup
 - Improved: Added haptic feedback (vibration) for some actions
+- Changed: To comply with Feiniu's new listing version restrictions, upstream now uniformly adopts the new version numbering rules
 ----
 - Added: The [Configuration] page now supports the LZO compression algorithm and UDP Forward Error Correction (FEC) (requires kernel >= 2.7.1)
 - Improved: UI
