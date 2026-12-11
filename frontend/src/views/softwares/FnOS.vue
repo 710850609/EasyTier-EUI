@@ -138,7 +138,7 @@ const downloadEasyTierEui = (platform, arch) => {
 }
 
 .item-title {
-  font-weight: 600;
+  font-weight: 700;
   font-size: 15px;
   text-align: center;
 }
@@ -172,7 +172,7 @@ const downloadEasyTierEui = (platform, arch) => {
 .eui-opt-desc-table :deep(th) {
   background: var(--color-surface-container-high);
   color: var(--color-on-surface) !important;
-  font-weight: 600;
+  font-weight: 700;
   padding: 12px 16px;
   text-align: center;
   border-bottom: 1px solid var(--color-outline-variant);
@@ -195,7 +195,7 @@ const downloadEasyTierEui = (platform, arch) => {
   color: var(--color-primary);
   padding: 4px 10px;
   border-radius: 6px;
-  font-family: 'Fira Code', 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 500;
 }

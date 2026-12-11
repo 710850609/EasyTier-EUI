@@ -26,11 +26,44 @@ import AuthLogin from './components/AuthLogin.vue'
   --toolbar-offset: 16px;
   --toolbar-height: 68px;
   --app-primary: var(--color-primary);
+  /* 字体栈：按「平台原生 UI 字体 → 中文系统字体 → 兜底无衬线」顺序排列，
+     Windows / macOS / Linux / Android / iOS / HarmonyOS 各自命中本机原生字体，
+     避免落到 Arial 再回退导致的中英文混排字重、字宽不一致 */
+  --font-sans:
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI Variable Text',
+    'Segoe UI',
+    'PingFang SC',
+    'Hiragino Sans GB',
+    'HarmonyOS Sans SC',
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    'Noto Sans CJK SC',
+    'Noto Sans SC',
+    'Source Han Sans SC',
+    Roboto,
+    'Helvetica Neue',
+    Arial,
+    sans-serif;
+  /* 等宽字体：代码 / IP / 端口 / 版本号等需要定宽对齐的场景 */
+  --font-mono:
+    ui-monospace,
+    'SF Mono',
+    'Cascadia Mono',
+    'JetBrains Mono',
+    Menlo,
+    Consolas,
+    'Noto Sans Mono CJK SC',
+    'DejaVu Sans Mono',
+    monospace;
   --button-border-radius: 10px;
   --field-decorator-line-border-radius: 10px;
   --snackbar-border-radius: 10px;
   --color-surface-rgb: 255, 255, 255;
   --color-surface-container-rgb: 244, 247, 252;
+  --color-on-surface-rgb: 30, 41, 59;
   /* 卡片边界：描边 + 柔光阴影，保证亮色下卡片与画布可辨 */
   --card-border: 1px solid var(--color-outline-variant);
   --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 10px 30px -14px rgba(15, 23, 42, 0.12);
@@ -46,6 +79,7 @@ import AuthLogin from './components/AuthLogin.vue'
 html.dark {
   --color-surface-rgb: 20, 26, 36;
   --color-surface-container-rgb: 27, 35, 49;
+  --color-on-surface-rgb: 241, 245, 249;
   --card-border: 1px solid rgba(255, 255, 255, 0.07);
   --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 12px 32px -14px rgba(0, 0, 0, 0.8);
   --divider-gradient: linear-gradient(90deg, transparent, rgba(255,255,255,0.1) 20%, rgba(255,255,255,0.1) 80%, transparent);
@@ -72,7 +106,14 @@ body,
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-sans);
+  /* 跨平台渲染一致性：统一灰度抗锯齿 + 优化字形间距与连字 */
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  /* 禁止移动端浏览器/WebView 自动放大字号，保证 1px = 1px */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   background: var(--color-body);
   color: var(--color-text);
   transition: background-color 0.3s, color 0.3s;

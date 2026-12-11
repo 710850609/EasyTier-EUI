@@ -201,7 +201,7 @@ const handleSubMenuClick = (key) => {
 
 .popup-title {
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 700;
   margin-bottom: 16px;
   color: var(--color-on-surface);
   text-align: center;

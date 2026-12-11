@@ -1568,7 +1568,7 @@ onUnmounted(() => {
 
 .block-title {
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-text);
 }
 
@@ -1662,7 +1662,7 @@ onUnmounted(() => {
 
 .mirror-detect__delay {
   flex: 0 0 auto;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-success);
 }
 
@@ -1910,7 +1910,7 @@ onUnmounted(() => {
 
 /*.about-title {*/
 /*  font-size: 13px;*/
-/*  font-weight: 600;*/
+/*  font-weight: 700;*/
 /*  color: var(--color-text-secondary);*/
 /*  margin-bottom: 8px;*/
 /*}*/

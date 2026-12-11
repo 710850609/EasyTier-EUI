@@ -329,8 +329,8 @@ html.dark .collapse-btn {
   transform: translateY(-50%);
   text-align: center;
   pointer-events: none;
-  font-size: 18px;
-  font-weight: 600;
+  font-size: 20px;
+  font-weight: 500;
   color: var(--color-primary);
   white-space: nowrap;
   overflow: hidden;
@@ -573,7 +573,7 @@ html.dark .submenu-popup-content::before {
 
 .submenu-popup-title {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-on-surface);
   padding: 8px 12px;
   border-bottom: 1px solid var(--color-outline);

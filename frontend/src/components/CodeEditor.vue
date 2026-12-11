@@ -68,7 +68,7 @@ onMounted(() => {
         '.cm-content': {
           padding: '16px',
           lineHeight: '1.7',
-          fontFamily: '"JetBrains Mono", "Fira Code", "Cascadia Code", "Source Code Pro", "SF Mono", "Ubuntu Mono", Consolas, "Courier New", monospace',
+          fontFamily: 'var(--font-mono)',
           fontFeatureSettings: '"calt" 1, "liga" 1, "ss02" 1, "ss03" 1, "ss04" 1, "ss05" 1, "ss06" 1, "zero" 1',
           fontVariantLigatures: 'contextual',
           fontWeight: '400'

@@ -841,7 +841,7 @@ function onBeforeUnload(e) {
 
 .block-title {
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-on-surface);
   min-width: 0;
   overflow: hidden;
@@ -866,7 +866,7 @@ function onBeforeUnload(e) {
 
 .tip-popup-title {
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-on-surface);
 }
 
@@ -1131,13 +1131,13 @@ html.dark .sk-breathe {
 .profile-row-arrow {
   font-size: 13px;
   color: var(--color-text-disabled);
-  font-family: 'Consolas', 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
 }
 
 .profile-row-mapping {
   font-size: 12px;
   color: var(--color-success);
-  font-family: 'Consolas', 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   background: rgba(76, 175, 80, 0.08);
   padding: 1px 8px;
   border-radius: 4px;
@@ -1152,7 +1152,7 @@ html.dark .sk-breathe {
 .profile-row-dns {
   font-size: 12px;
   color: var(--color-primary);
-  font-family: 'Consolas', 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   background: rgba(33, 150, 243, 0.08);
   padding: 1px 8px;
   border-radius: 4px;
@@ -1170,7 +1170,7 @@ html.dark .sk-breathe {
   gap: 4px;
   font-size: 12px;
   color: var(--color-danger);
-  font-family: 'Consolas', 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   background: rgba(244, 67, 54, 0.06);
   padding: 4px 8px;
   border-radius: 4px;
@@ -1230,7 +1230,7 @@ html.dark .sk-breathe {
   align-items: center;
   gap: 4px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-primary);
   margin-bottom: 12px;
   padding: 6px 0;

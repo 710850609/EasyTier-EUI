@@ -26,7 +26,7 @@ const renderedMarkdown = computed(() => {
 
 <style scoped>
 .markdown-content {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.8;
   color: var(--color-text, #333);
@@ -38,7 +38,7 @@ const renderedMarkdown = computed(() => {
 .markdown-content :deep(h4),
 .markdown-content :deep(h5),
 .markdown-content :deep(h6) {
-  font-weight: 600;
+  font-weight: 700;
   margin-top: 16px;
   margin-bottom: 8px;
   color: var(--color-primary, #1890ff);
@@ -69,7 +69,7 @@ const renderedMarkdown = computed(() => {
   background-color: rgba(0, 0, 0, 0.05);
   padding: 2px 6px;
   border-radius: 4px;
-  font-family: 'Monaco', 'Menlo', monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
 }
 
@@ -124,7 +124,7 @@ const renderedMarkdown = computed(() => {
 
 .markdown-content :deep(th) {
   background: rgba(var(--color-surface-container-rgb, 255, 255, 255), 0.45);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .markdown-content :deep(tr:nth-child(even) td) {

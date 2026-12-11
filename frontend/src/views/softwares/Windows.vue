@@ -338,7 +338,7 @@ const download = async (type, arch, prerelease) => {
 }
 
 .item-title {
-  font-weight: 600;
+  font-weight: 700;
   font-size: 15px;
   text-align: center;
 }
@@ -376,7 +376,7 @@ const download = async (type, arch, prerelease) => {
   overflow: hidden;
   font-size: 11px;
   line-height: 20px;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
   text-decoration: none;
   cursor: pointer;
   transition: opacity 0.2s;

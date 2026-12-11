@@ -21,7 +21,7 @@
 <!--        </var-cell>-->
         <var-divider />
         <var-cell>
-          <p style="margin-bottom: 12px; font-weight: 600;">{{ $t('software.dockerStepTitle') }}</p>
+          <p style="margin-bottom: 12px; font-weight: 700;">{{ $t('software.dockerStepTitle') }}</p>
         </var-cell>
         <!-- 步骤卡片 -->
         <div class="docker-steps">
@@ -44,7 +44,7 @@
         </div>
         <var-divider />
         <var-cell>
-          <p style="margin-bottom: 8px; font-weight: 600;">{{ $t('software.dockerImageTags') }}</p>
+          <p style="margin-bottom: 8px; font-weight: 700;">{{ $t('software.dockerImageTags') }}</p>
           <p style="font-size: 13px; color: var(--color-on-surface-variant);">{{ $t('software.dockerImageTagsDesc') }}</p>
         </var-cell>
         <div class="eui-opt-desc-table-container">
@@ -77,7 +77,7 @@
         </div>
         <var-divider />
         <var-cell>
-          <p style="margin-bottom: 8px; font-weight: 600;">{{ $t('software.dockerComposeTitle') }}</p>
+          <p style="margin-bottom: 8px; font-weight: 700;">{{ $t('software.dockerComposeTitle') }}</p>
           <p style="font-size: 13px; color: var(--color-on-surface-variant); margin-bottom: 12px;">{{ $t('software.dockerComposeDesc') }}</p>
         </var-cell>
         <div class="compose-code-block">
@@ -193,7 +193,7 @@ const stableBadgeUrl = computed(() => {
 }
 
 .step-title {
-  font-weight: 600;
+  font-weight: 700;
   font-size: 15px;
   color: var(--color-on-surface);
   margin: 0 0 4px 0;
@@ -211,7 +211,7 @@ const stableBadgeUrl = computed(() => {
   color: var(--color-primary);
   padding: 8px 14px;
   border-radius: 8px;
-  font-family: 'Fira Code', 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
   word-break: break-all;
 }
@@ -231,7 +231,7 @@ const stableBadgeUrl = computed(() => {
 }
 
 .compose-code-block code {
-  font-family: 'Fira Code', 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.6;
   color: var(--color-on-surface);
@@ -252,7 +252,7 @@ const stableBadgeUrl = computed(() => {
 .eui-opt-desc-table :deep(th) {
   background: var(--color-surface-container) !important;
   color: var(--color-on-surface);
-  font-weight: 600;
+  font-weight: 700;
   padding: 14px 16px;
   text-align: center;
   border-bottom: 2px solid var(--color-outline-variant);
@@ -279,7 +279,7 @@ const stableBadgeUrl = computed(() => {
   color: var(--color-primary);
   padding: 4px 10px;
   border-radius: 6px;
-  font-family: 'Fira Code', 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 500;
 }
@@ -322,7 +322,7 @@ const stableBadgeUrl = computed(() => {
   }
 
   .compose-code-block code {
-    font-size: 10px;
+    font-size: 11px;
   }
 }
 </style>

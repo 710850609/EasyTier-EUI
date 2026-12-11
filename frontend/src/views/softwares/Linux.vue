@@ -399,7 +399,7 @@ const handleConfigConfirm = async () => {
 }
 
 .item-title {
-  font-weight: 600;
+  font-weight: 700;
   font-size: 15px;
   text-align: center;
 }
@@ -444,7 +444,7 @@ const handleConfigConfirm = async () => {
 .eui-opt-desc-table :deep(th) {
   background: var(--color-surface-container) !important;
   color: var(--color-on-surface);
-  font-weight: 600;
+  font-weight: 700;
   padding: 14px 16px;
   text-align: center;
   border-bottom: 2px solid var(--color-outline-variant);
@@ -471,7 +471,7 @@ const handleConfigConfirm = async () => {
   color: var(--color-primary);
   padding: 4px 10px;
   border-radius: 6px;
-  font-family: 'Fira Code', 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 500;
 }
@@ -533,7 +533,7 @@ const handleConfigConfirm = async () => {
   overflow: hidden;
   font-size: 12px;
   line-height: 20px;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
   text-decoration: none;
   cursor: pointer;
   transition: opacity 0.2s;

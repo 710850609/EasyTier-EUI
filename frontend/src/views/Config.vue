@@ -240,7 +240,7 @@
                 <div class="peer-cell-header">
                   <div class="section-subtitle">
                     {{ $t('config.initialPeers') }}
-                    <var-icon name="information-outline" size="12pt" @click="showPublicPeerTip = true" color="var(--color-primary)" />
+                    <var-icon name="information-outline" size="12pt" @click="showPublicPeerTip = true" color="var(--color-primary)" class="help-icon" />
                   </div>
                 </div>
                 
@@ -1174,8 +1174,8 @@
             </thead>
             <tbody>
               <tr v-for="item in publicPeerOptions" :key="item.uri">
-                <td v-if="item.owner !== ''" style="font-size: 10pt;">{{ item.uri }}</td>
-                <td v-if="item.owner !== ''" style="font-size: 10pt;">{{ item.owner }}</td>
+                <td v-if="item.owner !== ''" style="font-size: 13px;">{{ item.uri }}</td>
+                <td v-if="item.owner !== ''" style="font-size: 13px;">{{ item.owner }}</td>
               </tr>
             </tbody>
           </var-table>
@@ -1257,7 +1257,7 @@ const segmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'func
 
 const truncateText = (str) => {
   if (!str) return ''
-  const maxWidth = isMobile.value ? 5 : 16
+  const maxWidth = isMobile.value ? 5 : 14
   let width = 0
   let result = ''
   const graphemes = segmenter
@@ -1833,11 +1833,11 @@ const formatDnsConfig = (json) => {
   const dns = json.dns || {}
   const zone = (dns.zone || []).map(z => ({
     origin: z.origin || '',
-    ttl: z.ttl != null ? z.ttl : null,
+    ttl: z.ttl != null ? String(z.ttl) : null,
     records: (z.records || []).map(r => ({
       name: r.name || '',
       type: r.type || 'A',
-      ttl: r.ttl != null ? r.ttl : null,
+      ttl: r.ttl != null ? String(r.ttl) : null,
       value: r.value != null ? String(r.value) : '',
     })),
   }))
@@ -2724,7 +2724,7 @@ const addDnsExample = () => {
   }
   zones.push({
     origin,
-    ttl: 60,
+    ttl: '60',
     records: [
       { name: 'nas', type: 'A', ttl: null, value: '10.0.0.8' },
       { name: 'www', type: 'CNAME', ttl: null, value: 'nas' },
@@ -2816,8 +2816,12 @@ onUnmounted(() => {
 .sk-toolbar {
   flex-shrink: 0;
   position: relative;
-  margin: 0 0 12px;
+  /* 与 PageToolbar 默认 margin 完全一致：负向水平/顶部外边距抵消
+     content-wrapper 的 16px 内边距，使骨架条带与真实条带同样铺满全宽 */
+  margin: -16px -16px 12px;
   padding: 14px 16px;
+  /* 与 PageToolbar 的 min-height 对齐，保证骨架与真实工具栏等高 */
+  min-height: var(--toolbar-height, 68px);
   border-radius: 0;
   background: var(--color-body);
   display: flex;
@@ -2862,7 +2866,7 @@ html.dark .sk-pill {
 }
 
 .sk-pill-select {
-  height:40px;
+  height: 40px;
   width: 180px;
   border-radius: 8px;
 }
@@ -2921,16 +2925,19 @@ html.dark .sk-breathe {
 .sk-content {
   flex: 1;
   overflow-y: auto;
-  padding: 16px;
+  /* 与真实 .content-area 一致：上边距 4px、左右 16px、底部留出底部导航空间 */
+  margin-top: 4px;
+  padding: 0 16px calc(64px + var(--safe-area-inset-bottom, 0px) + 16px);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .sk-section {
-  padding: 14px 18px;
+  padding: 20px;
   border-radius: 16px;
-  background: var(--color-surface-container);
+  background: var(--color-surface-container-low);
+  box-shadow: var(--card-shadow);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -3050,7 +3057,9 @@ html.dark .sk-breathe {
   margin: 0 16px;
   padding: 18px 20px;
   border-radius: 14px;
-  background: var(--color-surface-container);
+  /* 与真实 .config-section 保持同底色，避免骨架期与数据期底色跳变 */
+  background: var(--color-surface-container-low);
+  box-shadow: var(--card-shadow);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -3073,7 +3082,7 @@ html.dark .sk-breathe {
 
 .empty-title {
   font-size: 18px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-text);
   margin: 0;
 }
@@ -3273,7 +3282,7 @@ html.dark .sk-breathe {
 
 .section-title {
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-text);
 }
 
@@ -3546,7 +3555,7 @@ html.dark .sk-breathe {
 
 .section-subtitle {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-text);
   margin-bottom: 12px;
 }
@@ -3641,7 +3650,6 @@ html.dark .sk-breathe {
 
 .dns-master-label {
   font-size: 14px;
-  font-weight: 600;
   color: var(--color-text);
 }
 
@@ -3691,7 +3699,7 @@ html.dark .sk-breathe {
   align-items: center;
   gap: 6px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-text);
   min-width: 0;
 }
@@ -3716,7 +3724,7 @@ html.dark .sk-breathe {
 }
 
 .dns-record-preview-domain {
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-primary);
   word-break: break-all;
 }
@@ -3759,7 +3767,7 @@ html.dark .sk-breathe {
 
 .port-forward-header {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-text);
   padding: 0 4px;
 }
@@ -3771,7 +3779,7 @@ html.dark .sk-breathe {
 .port-forward-label {
   display: none;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-text-secondary);
   margin-bottom: 4px;
 }
@@ -3841,7 +3849,7 @@ html.dark .sk-breathe {
 
 .editor-title {
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-primary);
   letter-spacing: 0.5px;
 }
@@ -4038,6 +4046,25 @@ html.dark .sk-breathe {
     --pt-margin-mobile: 12px 0 8px;
   }
 
+  /* 骨架屏与真实布局对齐：工具栏内边距/间距、内容区内边距、卡片内边距 */
+  .sk-toolbar {
+    margin: 12px 0 8px;
+    padding: 10px 12px;
+    /* 移动端 PageToolbar 不再固定条带高度，骨架同步取消 */
+    min-height: 0;
+  }
+
+  .sk-content {
+    /* 对齐移动端 .content-area：无上边距，内边距 8px 12px + 底部导航留白 */
+    margin-top: 0;
+    padding: 8px 12px calc(64px + var(--safe-area-inset-bottom, 0px) + 16px);
+    gap: 12px;
+  }
+
+  .sk-section {
+    padding: 16px;
+  }
+
   .toggle-label {
     font-size: 11px;
     max-width: 88px;
@@ -4107,7 +4134,7 @@ html.dark .sk-breathe {
   }
 
   .peer-tag {
-    font-size: 10px;
+    font-size: 11px;
     padding: 1px 4px;
   }
 
@@ -4174,7 +4201,7 @@ html.dark .sk-breathe {
 @media (max-width: 400px) {
   .toggle-label {
     max-width: 60px;
-    font-size: 10px;
+    font-size: 11px;
   }
 
   .config-actions-group {
@@ -4371,7 +4398,7 @@ html.dark .port-forward-row {
 
 .var-select-dropdown .var-cell__title {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4489,7 +4516,7 @@ html.dark .port-forward-row {
   }
   
   .var-select-dropdown .peer-tag {
-    font-size: 10px;
+    font-size: 11px;
     padding: 1px 4px;
   }
   

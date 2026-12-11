@@ -565,7 +565,7 @@ export default {
     dnsZoneTtl: '区域TTL',
     dnsTtlPlaceholder: '留空继承区域TTL',
     dnsRecordName: '记录名',
-    dnsRecordNamePlaceholder: '例如: @、www 或 *',
+    dnsRecordNamePlaceholder: '例如: {\'@\'}、www 或 *',
     dnsRecordNameRequired: 'DNS区域[{zone}]记录[{index}]的记录名不能为空',
     dnsRecordNameInvalid: 'DNS区域[{zone}]记录[{index}]的记录名格式不正确',
     dnsRecordType: '类型',

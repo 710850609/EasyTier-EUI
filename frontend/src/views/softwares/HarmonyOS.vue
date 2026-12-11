@@ -113,7 +113,7 @@ const copyAndOpenLink = () => {
 }
 
 .item-title {
-  font-weight: 600;
+  font-weight: 700;
   font-size: 15px;
   text-align: center;
 }

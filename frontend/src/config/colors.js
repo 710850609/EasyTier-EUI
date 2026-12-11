@@ -54,6 +54,7 @@ export const freshLightTheme = {
   '--color-text': '#1e293b',
   '--color-text-secondary': '#64748b',
   '--color-on-surface': '#1e293b',
+  '--color-on-surface-rgb': '30, 41, 59',
   '--color-on-surface-variant': '#475569',
   '--collapse-text-color': 'var(--color-text)',
 
@@ -131,6 +132,7 @@ export const freshDarkTheme = {
   '--color-text': '#f1f5f9',
   '--color-text-secondary': '#94a3b8',
   '--color-on-surface': '#f1f5f9',
+  '--color-on-surface-rgb': '241, 245, 249',
   '--color-on-surface-variant': '#94a3b8',
   '--collapse-text-color': 'var(--color-text)',
 

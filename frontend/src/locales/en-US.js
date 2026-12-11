@@ -563,7 +563,7 @@ export default {
     dnsZoneTtl: 'Zone TTL',
     dnsTtlPlaceholder: 'Blank inherits zone TTL',
     dnsRecordName: 'Name',
-    dnsRecordNamePlaceholder: 'e.g. @, www or *',
+    dnsRecordNamePlaceholder: 'e.g. {\'@\'}, www or *',
     dnsRecordNameRequired: 'DNS zone[{zone}] record[{index}] name cannot be empty',
     dnsRecordNameInvalid: 'DNS zone[{zone}] record[{index}] name format is invalid',
     dnsRecordType: 'Type',

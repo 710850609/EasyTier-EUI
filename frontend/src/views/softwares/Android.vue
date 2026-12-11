@@ -318,7 +318,7 @@ const downloadEui = (arch) => {
 }
 
 .item-title {
-  font-weight: 600;
+  font-weight: 700;
   font-size: 15px;
   text-align: center;
 }
@@ -345,7 +345,7 @@ const downloadEui = (arch) => {
   overflow: hidden;
   font-size: 12px;
   line-height: 20px;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
   text-decoration: none;
   cursor: pointer;
   transition: opacity 0.2s;

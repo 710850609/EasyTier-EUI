@@ -61,9 +61,21 @@ const VARLET_LOCALE_MAP = {
   ja: 'ja-JP'
 }
 
+// 与语言一一对应的 BCP 47 标签，用于同步 <html lang>，
+// 让浏览器按正确语种选取 CJK 字形（简/繁/日文字形差异明显）
+const HTML_LANG_MAP = {
+  zh: 'zh-CN',
+  zhtw: 'zh-TW',
+  en: 'en',
+  de: 'de',
+  fr: 'fr',
+  ja: 'ja'
+}
+
 export function setLanguage(lang) {
   i18n.global.locale.value = lang
   document.title = TITLES[lang] || TITLES.zh
+  document.documentElement.setAttribute('lang', HTML_LANG_MAP[lang] || 'zh-CN')
   try {
     localStorage.setItem(STORAGE_KEY, lang)
   } catch (e) {
@@ -97,5 +109,6 @@ const i18n = createI18n({
 })
 
 document.title = TITLES[i18n.global.locale.value] || TITLES.zh
+document.documentElement.setAttribute('lang', HTML_LANG_MAP[i18n.global.locale.value] || 'zh-CN')
 
 export default i18n

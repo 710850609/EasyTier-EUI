@@ -167,7 +167,7 @@ const createLogEditor = () => {
         '.cm-content': {
           padding: '12px',
           lineHeight: '1.7',
-          fontFamily: '"SF Mono", "Cascadia Code", "Consolas", "Courier New", monospace',
+          fontFamily: 'var(--font-mono)',
         },
         '&.cm-focused': {
           outline: 'none',
@@ -335,7 +335,7 @@ onUnmounted(() => {
 
 .log-viewer-title {
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-on-surface);
   white-space: nowrap;
 }

@@ -187,8 +187,13 @@
                     {{ parseNode(node, 'loss_rate') }}
                   </span>
                 </template>
+                <template v-else-if="['cidr', 'version'].includes(col.key)">
+                  <span class="cell-text cell-text-long">
+                    {{ parseNode(node, col.key) }}
+                  </span>
+                </template>
                 <template v-else>
-                  <help-tip v-if="'hostname' == col.key" trigger="hover" :content="parseNode(node, col.key) + (node['peer_uri'] ? '\n' + node['peer_uri'] : '')">
+                  <help-tip v-if="col.key === 'hostname'" trigger="hover" :content="parseNode(node, col.key) + (node['peer_uri'] ? '\n' + node['peer_uri'] : '')">
                     <span class="cell-text" @click="handleClickCell(node, col.key)">{{ parseNode(node, col.key) }}</span>
                   </help-tip>
                   <help-tip v-else-if="['tunnel_proto'].includes(col.key)" trigger="hover" :content="parseNode(node, col.key)">
@@ -474,8 +479,10 @@
       </var-paper>
     </var-popup>
 
+    <!-- 日志查看器 -->
     <LogViewer v-model:show="showLogViewer" />
 
+    <!-- 停止服务确认弹窗 -->
     <var-dialog
       v-model:show="showStopConfirm"
       :title="$t('nodes.stop') + '【' + truncateText(selectedConfig?.replace('.toml', '')) + '】'"
@@ -486,7 +493,8 @@
       <p class="stop-confirm-text">{{ $t('nodes.confirmStopDesc') }}</p>
     </var-dialog>
 
-    <var-dialog v-model:show="showFastSettingTip" :close-on-click-overlay="false" 
+    <!-- 快速设置提示弹窗 -->
+    <var-dialog v-model:show="showFastSettingTip" :close-on-click-overlay="false"
       @confirm="openConfigView(true)" @cancel="openConfigView(false)"
       :confirmButtonText="$t('nodes.need')" :cancelButtonText="$t('nodes.noNeed')">
       <template #title>
@@ -523,7 +531,7 @@ const segmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'func
 
 const truncateText = (str) => {
   if (!str) return ''
-  const maxWidth = isMobile.value ? 10 : 14
+  const maxWidth = isMobile.value ? 8 : 12
   let width = 0
   let result = ''
   const graphemes = segmenter
@@ -1285,7 +1293,7 @@ onUnmounted(() => {
 
 .stat-value {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-on-surface);
   font-variant-numeric: tabular-nums;
 }
@@ -1588,7 +1596,7 @@ onUnmounted(() => {
 th {
   padding: 12px 16px;
   text-align: left;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-on-surface);
   border-bottom: 1px solid var(--color-outline-variant);
   white-space: nowrap;
@@ -1607,6 +1615,10 @@ td {
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 120px;
+}
+
+.cell-text-long {
+  max-width: 220px;
 }
 
 .cell-text.lat-medium {
@@ -1674,7 +1686,7 @@ td {
 
 .relay-section-title {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-text-secondary, #666);
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -1720,8 +1732,8 @@ td {
   align-items: center;
   padding: 0 5px;
   border-radius: 4px;
-  font-size: 10px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 700;
   line-height: 1.6;
   white-space: nowrap;
   flex-shrink: 0;
@@ -1745,8 +1757,8 @@ td {
 }
 
 .relay-hop-url {
-  font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
-  font-size: 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
   color: var(--color-text-tertiary, #999);
   white-space: nowrap;
   overflow: hidden;
@@ -1836,8 +1848,8 @@ html.dark .cell-text.loss-high {
   border-radius: 10px;
   background: rgba(156, 39, 176, 0.1);
   color: var(--color-secondary, #9c27b0);
-  font-size: 10px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 700;
   cursor: pointer;
   transition: background 0.15s;
   white-space: nowrap;
@@ -1848,7 +1860,7 @@ html.dark .cell-text.loss-high {
 }
 
 .proxy-count {
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .proxy-arrow {
@@ -1882,12 +1894,12 @@ html.dark .cell-text.loss-high {
 
 .proxy-section-title {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-text-primary, #333);
 }
 
 .proxy-section-summary {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--color-text-secondary, #666);
 }
 
@@ -1930,7 +1942,7 @@ html.dark .cell-text.loss-high {
 
 .proxy-cidr-ip {
   flex: 0 0 160px;
-  font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-family: var(--font-mono);
   color: var(--color-text-primary, #333);
   cursor: pointer;
   overflow: hidden;
@@ -1952,9 +1964,9 @@ html.dark .cell-text.loss-high {
   align-items: center;
   padding: 1px 6px;
   border-radius: 3px;
-  font-size: 10px;
-  font-weight: 600;
-  font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--font-mono);
   background: rgba(156, 39, 176, 0.12);
   color: var(--color-secondary, #9c27b0);
   cursor: pointer;
@@ -1968,7 +1980,7 @@ html.dark .cell-text.loss-high {
 
 .proxy-ip-text {
   display: inline-block;
-  font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--color-primary, #1976d2);
   cursor: pointer;
@@ -2004,7 +2016,7 @@ html.dark .cell-text.loss-high {
 
 .proxy-mobile-title {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-text-primary, #333);
 }
 
@@ -2024,13 +2036,13 @@ html.dark .cell-text.loss-high {
 
 .proxy-mobile-cidr {
   flex: 0 0 auto;
-  font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-family: var(--font-mono);
   color: var(--color-text-primary, #333);
   cursor: pointer;
 }
 
 .proxy-mobile-ip {
-  font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--color-primary, #1976d2);
   cursor: pointer;
@@ -2052,7 +2064,7 @@ html.dark .cell-text.loss-high {
 
 .proxy-port-tag-mobile {
   padding: 1px 5px;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .proxy-no-traffic-mobile {
@@ -2149,16 +2161,17 @@ tr[aria-hidden="true"]:hover td {
 }
 
 .skeleton-pc {
-  padding: 12px 0;
+  padding: 0;
 }
 
-/* PC 头部 */
+/* PC 头部：padding / 背景 / 分割线与真实表头 .fixed-header th 完全一致，
+   并去掉上下外边距，使色带紧贴统计栏底部分割线，不留白边 */
 .sk-pc-header {
   display: flex;
   gap: 10px;
-  padding: 10px 16px 12px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--color-outline-variant);
-  margin-bottom: 4px;
+  background: var(--color-surface-container-high);
 }
 
 .sk-pill-hdr {
@@ -2175,16 +2188,19 @@ html.dark .sk-pill-hdr {
   opacity: 0.5;
 }
 
-/* PC 行 */
+/* PC 行：底色与真实数据行 td 的 --color-surface 一致 */
 .sk-pc-body {
   display: flex;
   flex-direction: column;
+  background: var(--color-surface);
 }
 
 .sk-pc-row {
   display: flex;
   gap: 10px;
   padding: 12px 16px;
+  /* 与真实数据行 td 的分割线一致 */
+  border-bottom: 1px solid var(--color-outline-variant);
   animation: sk-slideUp 0.45s ease both;
 }
 
@@ -2375,7 +2391,7 @@ html.dark .sk-chip {
 
 .node-ip {
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-on-surface);
   flex: 1 1 auto;
   min-width: 0;
@@ -2436,7 +2452,7 @@ html.dark .sk-chip {
   padding-left: 1px;
   gap: 4px;
   color: var(--color-text-tertiary, #999);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .relay-path-mobile .relay-hop-url-line::before {
@@ -2480,25 +2496,25 @@ html.dark .sk-chip {
 .info-chip.loss-medium {
   background: rgba(var(--color-warning-rgb, 234, 88, 12), 0.12);
   color: var(--color-warning);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .info-chip.loss-high {
   background: rgba(var(--color-danger-rgb, 239, 68, 68), 0.12);
   color: var(--color-danger);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .info-chip.lat-medium {
   background: rgba(255, 167, 38, 0.12);
   color: #f57c00;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .info-chip.lat-high {
   background: rgba(239, 83, 80, 0.12);
   color: #d32f2f;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .info-chip.metric-chip {
@@ -2515,25 +2531,25 @@ html.dark .info-chip {
 html.dark .info-chip.loss-medium {
   background: rgba(var(--color-warning-rgb, 251, 191, 36), 0.25);
   color: var(--color-warning);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 html.dark .info-chip.loss-high {
   background: rgba(var(--color-danger-rgb, 248, 113, 113), 0.25);
   color: var(--color-danger);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 html.dark .info-chip.lat-medium {
   background: rgba(255, 193, 7, 0.25);
   color: #ffd54f;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 html.dark .info-chip.lat-high {
   background: rgba(255, 82, 82, 0.25);
   color: #ff6b6b;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 html.dark .info-chip.nat-chip {
