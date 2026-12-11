@@ -543,11 +543,12 @@ html.dark .collapse-btn {
   font-variant-numeric: tabular-nums;
 }
 
-.stat-feedback:hover {
+/* 通用 hover：反馈、Stars、赞赏三个入口统一主题色点亮 */
+.stat-item:is(.stat-feedback, .stat-stars, .stat-reward):hover {
   color: var(--color-primary);
 }
 
-.stat-feedback:hover .stat-icon {
+.stat-item:is(.stat-feedback, .stat-stars, .stat-reward):hover .stat-icon {
   opacity: 1;
 }
 
@@ -567,22 +568,6 @@ html.dark .collapse-btn {
 }
 
 .stat-feedback.is-guide:hover .stat-icon {
-  opacity: 1;
-}
-
-.stat-stars:hover {
-  color: var(--color-primary);
-}
-
-.stat-stars:hover .stat-icon {
-  opacity: 1;
-}
-
-.stat-reward:hover {
-  color: var(--color-primary);
-}
-
-.stat-reward:hover .stat-icon {
   opacity: 1;
 }
 

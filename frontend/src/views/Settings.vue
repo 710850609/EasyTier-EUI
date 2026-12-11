@@ -476,24 +476,12 @@
                 <span class="version-name">{{ $t('settings.about.appName') }} {{ forUser ? $t('settings.about.liteVersion') : '' }}</span>
               </div>
               <div class="version-actions">
-                <var-chip
-                  v-if="repoStarsText"
-                  elevation="0"
-                  type="primary"
-                  size="small"
-                  style="cursor: pointer;"
-                  @click="openRepo"
-                >
-                  <template #default>
+                <a class="shield-badge" href="https://github.com/710850609/EasyTier-EUI" target="_blank">
+                  <span class="badge-label">
                     <svg-icon type="mdi" :path="mdiGithub" width="14" height="14" />
-                    <span class="chip-text">{{ $t('settings.about.starsLabel') }} {{ repoStarsText }}</span>
-                  </template>
-                </var-chip>
-                <a v-else href="https://github.com/710850609/EasyTier-EUI" target="_blank" style="text-decoration: none;">
-                  <var-chip elevation="0" type="primary" size="small" style="cursor: pointer;">
-                    <svg-icon type="mdi" :path="mdiGithub" width="14" height="14" />
-                    <span class="chip-text">{{ $t('settings.about.starsLabel') }}</span>
-                  </var-chip>
+                    <span>{{ $t('settings.about.starsLabel') }}</span>
+                  </span>
+                  <span class="badge-value">{{ repoStarsText || '--' }}</span>
                 </a>
                 <var-chip elevation="0" @click="showRewardCdoe = true" type="primary" size="small" style="cursor: pointer;">{{ $t('settings.about.reward') }}</var-chip>
                 <a href="https://github.com/710850609/EasyTier-EUI/issues/new?template=bug_report.yml" target="_blank" style="text-decoration: none;">
@@ -508,9 +496,14 @@
                 <p>{{ $t('settings.about.description2') }}</p>
     <!--            <p>{{ $t('settings.about.description3') }}</p>-->
                 <p>{{ $t('settings.about.description4') }}</p>
-                <div v-if="repoDownloadText" class="download-stat">
-                  <svg-icon type="mdi" :path="mdiDownload" width="16" height="16" />
-                  <span>{{ $t('settings.about.downloadCount') }} {{ repoDownloadText }}</span>
+                <div class="about-stats">
+                  <a class="shield-badge" href="https://github.com/710850609/EasyTier-EUI/releases" target="_blank">
+                    <span class="badge-label">
+                      <svg-icon type="mdi" :path="mdiDownload" width="14" height="14" />
+                      <span>{{ $t('settings.about.downloadCount') }}</span>
+                    </span>
+                    <span class="badge-value">{{ repoDownloadText || '--' }}</span>
+                  </a>
                 </div>
               </div>
             </div>
@@ -834,10 +827,6 @@ const formatCompact = (value) => {
 
 const repoStarsText = computed(() => formatCompact(repoStats?.stars))
 const repoDownloadText = computed(() => formatCompact(repoStats?.totalDownload))
-
-const openRepo = () => {
-  window.open('https://github.com/710850609/EasyTier-EUI', '_blank')
-}
 
 // 加载 VConsole（动态导入）
 const loadVConsole = async () => {
@@ -1958,20 +1947,44 @@ onUnmounted(() => {
   margin: 4px 0;
 }
 
-.chip-text {
-  margin-left: 4px;
+.about-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
 }
 
-.download-stat {
+.shield-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: var(--color-surface-container-high);
-  color: var(--color-on-surface-variant);
-  font-size: 13px;
+  border-radius: 6px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 20px;
+  font-family: var(--font-sans);
+  text-decoration: none;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+
+.shield-badge:hover {
+  opacity: 0.85;
+}
+
+.badge-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  background: #555;
+  color: #fff;
+}
+
+.badge-value {
+  padding: 0 8px;
+  background: #007ec6;
+  color: #fff;
   font-variant-numeric: tabular-nums;
 }
 
