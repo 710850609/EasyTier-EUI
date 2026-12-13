@@ -89,6 +89,11 @@ export default {
     software: { label: 'Apps', title: 'Software Downloads', windows: 'Windows', macos: 'MacOS', linux: 'Linux', docker: 'Docker', fnos: 'FnOS / FygoOS', android: 'Android', ios: 'IOS', harmonyos: 'HarmonyOS' },
     settings: { label: 'Einstellungen', title: 'Systemeinstellungen' },
     repoStats: {
+      download: 'Downloads',
+      stars: 'Stars',
+      feedback: 'Feedback',
+      reward: 'Spende',
+      more: 'Mehr',
       downloadTip: 'Gesamte GitHub-Downloads: {count}',
       starsTip: 'GitHub Stars: {count}\nZum Markieren klicken',
       feedbackTip: 'Vorschläge & Feedback\nKlicken, um ein Issue zu melden',
@@ -96,7 +101,10 @@ export default {
     }
   },
   settings: {
-    appearance: { title: 'Erscheinungsbild', glassEffect: 'Glaseffekt' },
+    appearance: {
+      title: 'Erscheinungsbild',
+      glassEffect: 'Glaseffekt',
+    },
     theme: { light: 'Hell', dark: 'Dunkel', auto: 'Auto' },
     optionalInitialNodes: 'Optionale Startknoten',
     initialNodes: {
@@ -115,6 +123,19 @@ export default {
     prereleaseVersion: 'Prerelease',
     easytierDoc: 'EasyTier Doku',
     checkUpdate: 'Update prüfen',
+    updateNotify: 'Update-Erinnerung',
+    appUpdateNotify: 'Update-Erinnerung',
+    appUpdateNotifyTip: 'Prerelease-Erinnerungen enthalten stabile Releases',
+    notifyLevel: {
+      off: 'Aus',
+      stable: 'Stabil',
+      prerelease: 'Prerelease',
+    },
+    notify: {
+      kernelUpdate: 'EasyTier-Kernel v{version} verfügbar',
+      stableUpdate: 'EasyTier-Release v{version} verfügbar',
+      prereleaseUpdate: 'EasyTier-Prerelease v{version} verfügbar',
+    },
     version: 'Version',
     stable: 'Rel',
     prerelease: 'Pre',

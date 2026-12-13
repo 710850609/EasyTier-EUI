@@ -15,6 +15,7 @@
  */
 
 import { ref, computed } from 'vue'
+import { PLATFORM_CACHE_KEY } from './storage-keys.js'
 
 // 核心页面（Nodes、Config）同步加载，确保首屏速度
 const coreModules = import.meta.glob('../views/{Nodes,Config}.vue', { eager: true })
@@ -23,10 +24,25 @@ const coreModules = import.meta.glob('../views/{Nodes,Config}.vue', { eager: tru
 const lazyModules = import.meta.glob('../views/**/*.vue')
 
 // 当前系统平台（由 Layout 启动时调用 setCurrentPlatform 设置）
-export const currentPlatform = ref('')
+// 初始值优先取上一次的缓存：首屏即可按平台过滤，避免"先显示后隐藏"的菜单闪现
+const readCachedPlatform = () => {
+  try {
+    return localStorage.getItem(PLATFORM_CACHE_KEY) || ''
+  } catch (e) {
+    return ''
+  }
+}
+
+export const currentPlatform = ref(readCachedPlatform())
 
 export function setCurrentPlatform(platform) {
+  if (!platform) return
   currentPlatform.value = platform
+  try {
+    localStorage.setItem(PLATFORM_CACHE_KEY, platform)
+  } catch (e) {
+    // 隐私模式等场景写缓存失败，忽略即可
+  }
 }
 
 // 菜单树结构（每个节点单行）
@@ -83,10 +99,11 @@ const buildComponentMap = () => {
 }
 
 // 根据当前平台过滤菜单树
+// 平台未知（首屏缓存为空）时先隐藏受限菜单：宁可稍后"出现"，也不要先出现再消失造成跳动
 const filterByPlatform = (items) => {
   return items.filter(item => {
     if (!item.platforms || item.platforms.length === 0) return true
-    return item.platforms.includes(currentPlatform.value)
+    return !!currentPlatform.value && item.platforms.includes(currentPlatform.value)
   }).map(item => {
     if (item.children) {
       const filteredChildren = filterByPlatform(item.children)
@@ -97,11 +114,7 @@ const filterByPlatform = (items) => {
   }).filter(Boolean)
 }
 
-export const filteredMenuTree = computed(() => {
-  const platform = currentPlatform.value
-  if (!platform) return menuTree
-  return filterByPlatform(menuTree)
-})
+export const filteredMenuTree = computed(() => filterByPlatform(menuTree))
 
 export const componentMap = buildComponentMap()
 

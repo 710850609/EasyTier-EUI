@@ -16,6 +16,9 @@ export const NODES_SETTINGS_MOBILE_KEY = 'eui-nodes-settings-mobile'
 // 侧边栏折叠状态
 export const SIDEBAR_COLLAPSED_KEY = 'eui-sidebar-collapsed'
 
+// 运行平台缓存（用于首屏就按平台过滤菜单，避免受限菜单闪现）
+export const PLATFORM_CACHE_KEY = 'eui-platform'
+
 // GitHub版本
 export const ET_VERSION_LIST_KEY = 'eui-version-list'
 

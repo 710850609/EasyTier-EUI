@@ -1197,7 +1197,7 @@
       id="qr-reader"
       class="qr-scan-video"
       :class="{ 'qr-camera-ready': cameraReady }"
-      :style="{ transform: `scale(${qrZoomScale})` }"
+      :style="{ transform: qrHardwareZoom ? 'scale(1)' : `scale(${qrZoomScale})` }"
     ></video>
     <div v-if="!cameraReady" class="qr-loading">
       <var-loading type="circle" color="#4fc08d" size="large" />
@@ -1210,6 +1210,31 @@
         <var-icon name="chevron-left" size="30" />
         {{ $t('common.cancel') }}
       </var-button>
+      <var-button
+        v-if="qrCameraList.length > 1"
+        text
+        round
+        class="qr-camera-btn"
+        :loading="qrSwitchingCamera"
+        @click="switchQrCamera"
+      >
+        <svg-icon
+          v-if="!qrSwitchingCamera"
+          type="mdi"
+          :size="26"
+          :path="mdiCameraSwitchOutline"
+        ></svg-icon>
+      </var-button>
+    </div>
+    <div v-if="qrZoomLevels.length > 1" class="qr-zoom-bar">
+      <button
+        v-for="level in qrZoomLevels"
+        :key="level"
+        type="button"
+        class="qr-zoom-chip"
+        :class="{ 'qr-zoom-chip-active': isQrZoomActive(level) }"
+        @click="setQrZoom(level)"
+      >{{ level }}x</button>
     </div>
     <var-button
       v-if="flashAvailable"
@@ -1238,7 +1263,7 @@ import HelpTip from '../components/HelpTip.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import { vibrate } from '../utils/haptic.js'
 import SvgIcon from '@jamescoyle/vue-icon'
-import { mdiEye, mdiEyeOff, mdiHomeEdit, mdiRouterNetwork, mdiMonitor, mdiLanConnect, mdiTuneVariant, mdiPlus, mdiDrawPen, mdiShareOutline, mdiSquareEditOutline, mdiTrashCanOutline, mdiDraw, mdiShapeSquareRoundedPlus, mdiClipboardTextMultipleOutline, mdiLineScan, mdiRotateRight, mdiFlashlight, mdiFlashlightOff, mdiHeadDotsHorizontalOutline, mdiArrowLeft, mdiDotsHorizontal, mdiDns } from '@mdi/js'
+import { mdiEye, mdiEyeOff, mdiHomeEdit, mdiRouterNetwork, mdiMonitor, mdiLanConnect, mdiTuneVariant, mdiPlus, mdiDrawPen, mdiShareOutline, mdiSquareEditOutline, mdiTrashCanOutline, mdiDraw, mdiShapeSquareRoundedPlus, mdiClipboardTextMultipleOutline, mdiLineScan, mdiRotateRight, mdiFlashlight, mdiFlashlightOff, mdiHeadDotsHorizontalOutline, mdiArrowLeft, mdiDotsHorizontal, mdiDns, mdiCameraSwitchOutline } from '@mdi/js'
 import { mdilAccount, mdilLock } from '@mdi/light-js'
 import QrScanner from 'qr-scanner'
 import QRCode from 'qrcode'
@@ -1351,8 +1376,18 @@ const qrScanner = ref(null)
 const flashAvailable = ref(false)
 const flashOn = ref(false)
 const qrZoomScale = ref(1)
+// 摄像头驱动是否支持硬件 zoom（applyConstraints）。支持时由驱动决定用哪颗镜头，能真正提升远距离扫码成功率
+const qrHardwareZoom = ref(false)
+// 手势缩放上限：硬件变焦时取驱动能力的相对倍率，否则固定 4x
+const qrZoomMax = ref(4)
+const qrCameraList = ref([])
+const qrCameraIndex = ref(0)
+const qrSwitchingCamera = ref(false)
+const qrZoomRange = { min: 1, max: 1 }
 let qrPinchStartDistance = 0
 let qrPinchStartScale = 1
+let qrZoomTarget = null
+let qrZoomLoopActive = false
 const newConfigName = ref('')
 const editNameValue = ref('')
 const customExitNode = ref('')
@@ -2141,6 +2176,116 @@ const qrTouchDistance = (touches) => {
   return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
 }
 
+const qrVideoTrack = () => {
+  const stream = qrScanner.value?.$video?.srcObject
+  if (!stream || typeof stream.getVideoTracks !== 'function') return null
+  return stream.getVideoTracks()[0] || null
+}
+
+// 读取驱动支持的 zoom 范围；不支持则退回 CSS 缩放 + 裁剪解码区域
+const qrRefreshZoomCapabilities = () => {
+  qrHardwareZoom.value = false
+  qrZoomMax.value = 4
+  try {
+    const zoom = qrVideoTrack()?.getCapabilities?.()?.zoom
+    console.info('[QR] zoom capability:', zoom || 'unsupported')
+    if (!zoom || typeof zoom.max !== 'number') return
+    const base = typeof zoom.min === 'number' && zoom.min > 0 ? zoom.min : 1
+    if (zoom.max <= base) return
+    qrZoomRange.min = base
+    qrZoomRange.max = zoom.max
+    const maxRatio = zoom.max / base
+    if (maxRatio <= 1.1) return
+    qrZoomMax.value = Math.min(4, maxRatio)
+    qrHardwareZoom.value = true
+  } catch {
+    // getCapabilities 不被支持时保持 CSS 缩放
+  }
+}
+
+const qrCalculateScanRegion = (video) => {
+  const width = video.videoWidth || 0
+  const height = video.videoHeight || 0
+  const smallest = Math.min(width, height)
+  if (!smallest) {
+    return { x: 0, y: 0, width: 1, height: 1, downScaledWidth: 1, downScaledHeight: 1 }
+  }
+  // 硬件变焦时解码整幅画面；否则按手势比例裁剪中心区域。
+  // 解码画布按区域大小自适应（400~800），区域越大保留的细节越多，小码更容易识别。
+  const zoom = qrHardwareZoom.value ? 1 : Math.max(1, qrZoomScale.value)
+  const size = Math.min(smallest, Math.max(32, Math.round((2 / 3) * smallest / zoom)))
+  const canvasSize = Math.min(800, Math.max(400, size))
+  return {
+    x: Math.round((width - size) / 2),
+    y: Math.round((height - size) / 2),
+    width: size,
+    height: size,
+    downScaledWidth: canvasSize,
+    downScaledHeight: canvasSize
+  }
+}
+
+const qrUpdateScanRegion = () => {
+  const scanner = qrScanner.value
+  const video = scanner?.$video
+  if (!scanner || !video) return
+  // qr-scanner 只在 loadedmetadata / play 时重算 scanRegion，缩放变化需要手动刷新
+  scanner._scanRegion = qrCalculateScanRegion(video)
+}
+
+const qrZoomLevels = computed(() => {
+  const max = Math.max(1, qrZoomMax.value)
+  return [1, 2, 3, 4].filter((level) => level <= max + 0.01)
+})
+
+const isQrZoomActive = (level) => Math.abs(qrZoomScale.value - level) < 0.2
+
+const setQrZoom = (level) => {
+  qrZoomScale.value = Math.min(qrZoomMax.value, Math.max(1, level))
+  if (qrHardwareZoom.value) {
+    qrApplyHardwareZoom()
+  } else {
+    qrUpdateScanRegion()
+  }
+  vibrate()
+}
+
+// 把捏合倍率换算成驱动的 zoom 约束；用串行队列合并高频 touchmove
+const qrApplyHardwareZoom = async () => {
+  if (!qrHardwareZoom.value) return
+  qrZoomTarget = qrZoomScale.value
+  if (qrZoomLoopActive) return
+  qrZoomLoopActive = true
+  try {
+    while (qrZoomTarget !== null) {
+      const scale = qrZoomTarget
+      qrZoomTarget = null
+      const track = qrVideoTrack()
+      if (!track) break
+      const target = Math.min(qrZoomRange.max, Math.max(qrZoomRange.min, qrZoomRange.min * scale))
+      try {
+        // advanced 里的约束是尽力而为的，驱动不支持时会被忽略而不会抛错
+        await track.applyConstraints({ advanced: [{ zoom: target }] })
+      } catch {
+        qrHardwareZoom.value = false
+        qrZoomMax.value = 4
+        qrUpdateScanRegion()
+        break
+      }
+      // 有的 WebView/驱动会静默忽略 zoom 约束，检查实际生效值，没变化就退回 CSS 缩放
+      const applied = track.getSettings?.()?.zoom
+      if (typeof applied === 'number' && Math.abs(applied - target) > 0.3) {
+        qrHardwareZoom.value = false
+        qrZoomMax.value = 4
+        qrUpdateScanRegion()
+        break
+      }
+    }
+  } finally {
+    qrZoomLoopActive = false
+  }
+}
+
 const onQrTouchStart = (e) => {
   if (e.touches.length === 2) {
     qrPinchStartDistance = qrTouchDistance(e.touches)
@@ -2154,12 +2299,102 @@ const onQrTouchMove = (e) => {
   const distance = qrTouchDistance(e.touches)
   if (qrPinchStartDistance <= 0) return
   const scale = qrPinchStartScale * (distance / qrPinchStartDistance)
-  qrZoomScale.value = Math.min(4, Math.max(1, scale))
+  qrZoomScale.value = Math.min(qrZoomMax.value, Math.max(1, scale))
+  if (qrHardwareZoom.value) {
+    qrApplyHardwareZoom()
+  } else {
+    qrUpdateScanRegion()
+  }
 }
 
 const onQrTouchEnd = (e) => {
   if (e.touches.length < 2) {
     qrPinchStartDistance = 0
+  }
+}
+
+const QR_FRONT_CAMERA_RE = /front|facetime|user|前置|前面/i
+const QR_BACK_CAMERA_RE = /back|rear|environment|wide|ultra|tele|main|后置|背面/i
+
+// 浏览器只暴露「逻辑摄像头」，iOS 会把后置广角/超广角/长焦分别列出，
+// 安卓 Chrome 通常只有一个后置，此时不会显示切换按钮。
+const qrLoadCameras = async () => {
+  qrCameraList.value = []
+  qrCameraIndex.value = 0
+  try {
+    const cameras = await QrScanner.listCameras(true)
+    console.info('[QR] cameras:', (cameras || []).map((c) => `${c.label}(${(c.id || '').slice(0, 8)})`).join(', '))
+    if (!cameras || cameras.length < 2) return
+    const currentId = qrVideoTrack()?.getSettings?.().deviceId
+    // 只保留标签可判定为后置的摄像头：安卓 WebView 只暴露一个逻辑后置，
+    // 标签缺失时宁可不出切换入口，也不要切到前置
+    const list = cameras.filter((c) => QR_BACK_CAMERA_RE.test(c.label) && !QR_FRONT_CAMERA_RE.test(c.label))
+    if (list.length < 2) return
+    qrCameraList.value = list
+    const index = list.findIndex((c) => c.id === currentId)
+    qrCameraIndex.value = index >= 0 ? index : 0
+  } catch (err) {
+    console.warn('List cameras failed:', err)
+  }
+}
+
+const switchQrCamera = async () => {
+  const scanner = qrScanner.value
+  if (!scanner || qrCameraList.value.length < 2 || qrSwitchingCamera.value) return
+  vibrate()
+  let nextIndex = (qrCameraIndex.value + 1) % qrCameraList.value.length
+  const currentId = qrVideoTrack()?.getSettings?.().deviceId
+  if (qrCameraList.value[nextIndex]?.id === currentId) {
+    nextIndex = (nextIndex + 1) % qrCameraList.value.length
+  }
+  qrSwitchingCamera.value = true
+  cameraReady.value = false
+  try {
+    qrZoomScale.value = 1
+    await scanner.setCamera(qrCameraList.value[nextIndex].id)
+    qrCameraIndex.value = nextIndex
+    qrRefreshZoomCapabilities()
+    qrUpdateScanRegion()
+    flashAvailable.value = await scanner.hasFlash()
+    flashOn.value = scanner.isFlashOn()
+  } catch (err) {
+    console.error('Switch camera failed:', err)
+    toast.error(t('config.scanFailed'))
+  } finally {
+    qrSwitchingCamera.value = false
+    cameraReady.value = true
+  }
+}
+
+
+const QR_ANDROID = /Android/i.test(navigator.userAgent)
+
+// Android WebView 默认只给 720p 左右的流，数码变焦裁剪后非常糊。
+// 先要一路高分辨率流，qr-scanner 检测到 srcObject 已存在时会直接复用。
+const qrAcquireHighResStream = async (deviceId) => {
+  if (!QR_ANDROID) return null
+  const base = deviceId
+    ? { deviceId: { exact: deviceId } }
+    : { facingMode: { ideal: 'environment' } }
+  const attempts = [
+    { ...base, width: { ideal: 3840 }, height: { ideal: 2160 } },
+    { ...base, width: { ideal: 1920 }, height: { ideal: 1080 } },
+    base,
+  ]
+  for (const video of attempts) {
+    try {
+      return await navigator.mediaDevices.getUserMedia({ audio: false, video })
+    } catch {
+      // 分辨率不被支持时继续降一档
+    }
+  }
+  return null
+}
+
+const qrLogStreamInfo = () => {
+  const settings = qrVideoTrack()?.getSettings?.() || {}
+  if (settings.width) {
+    console.info('[QR] stream:', `${settings.width}x${settings.height}@${settings.frameRate || '?'}`)
   }
 }
 
@@ -2183,6 +2418,11 @@ const onStartScan = async () => {
       await exitAddMode()
       return
     }
+    // 在 scanner.start() 之前挂高分辨率流，避免二次占用摄像头
+    const highResStream = await qrAcquireHighResStream()
+    if (highResStream) {
+      videoEl.srcObject = highResStream
+    }
     const scanner = new QrScanner(
       videoEl,
       (result) => {
@@ -2193,16 +2433,22 @@ const onStartScan = async () => {
         // highlightCodeOutline: true,
         maxScansPerSecond: 5,
         preferredCamera: 'environment',
+        calculateScanRegion: qrCalculateScanRegion,
       }
     )
     qrScanner.value = scanner
     await scanner.start()
     cameraReady.value = true
+    qrLogStreamInfo()
+    qrRefreshZoomCapabilities()
+    qrUpdateScanRegion()
     try {
-      flashAvailable.value = scanner.hasFlash
+      flashAvailable.value = await scanner.hasFlash()
     } catch {
       flashAvailable.value = false
     }
+    flashOn.value = scanner.isFlashOn()
+    await qrLoadCameras()
   } catch (err) {
     console.error('QR scan error:', err)
     isScanning.value = false
@@ -2276,6 +2522,13 @@ const toggleFlash = async () => {
     try {
       await qrScanner.value.toggleFlash()
       flashOn.value = qrScanner.value.isFlashOn()
+      // turnFlashOff 会重建视频流，驱动侧的变焦会被重置，需要重新下发
+      qrRefreshZoomCapabilities()
+      if (qrHardwareZoom.value) {
+        qrApplyHardwareZoom()
+      } else {
+        qrUpdateScanRegion()
+      }
     } catch {
     }
   }
@@ -2286,8 +2539,14 @@ const stopQrScanner = () => {
   flashAvailable.value = false
   flashOn.value = false
   qrZoomScale.value = 1
+  qrHardwareZoom.value = false
+  qrZoomMax.value = 4
   qrPinchStartDistance = 0
   qrPinchStartScale = 1
+  qrZoomTarget = null
+  qrCameraList.value = []
+  qrCameraIndex.value = 0
+  qrSwitchingCamera.value = false
   if (qrScanner.value) {
     const scanner = qrScanner.value
     qrScanner.value = null
@@ -3067,7 +3326,7 @@ html.dark .sk-breathe {
 }
 
 .sk-config-section + .sk-config-section {
-  margin-top: 14px;
+  margin-top: var(--section-gap);
 }
 
 .empty-state-full {
@@ -3230,7 +3489,7 @@ html.dark .sk-breathe {
 }
 
 .config-section {
-  margin: 0 0 16px;
+  margin: 0 0 var(--section-gap);
   padding: 20px;
   border-radius: 16px;
   background: var(--color-surface-container-low) !important;
@@ -3514,7 +3773,7 @@ html.dark .sk-breathe {
 
 /* ===== 配置面板通用样式 ===== */
 .config-section-panel {
-  margin-top: 12px;
+  margin-top: var(--section-gap);
   border-radius: 16px;
   overflow: hidden;
   background: var(--color-surface-container-low) !important;
@@ -4104,7 +4363,7 @@ html.dark .sk-breathe {
   }
 
   .config-section {
-    margin: 0 0 12px;
+    margin: 0 0 var(--section-gap);
     padding: 16px;
   }
 
@@ -4169,7 +4428,7 @@ html.dark .sk-breathe {
   }
 
   .config-section-panel {
-    margin-top: 12px;
+    margin-top: var(--section-gap);
   }
 
   .port-forward-row {
@@ -4327,6 +4586,42 @@ html.dark .port-forward-row {
 .qr-back-btn {
   color: #fff !important;
   font-size: 18px !important;
+}
+
+.qr-camera-btn {
+  margin-left: auto;
+  color: #fff !important;
+}
+
+.qr-zoom-bar {
+  position: absolute;
+  top: calc(72px + env(safe-area-inset-top, 0px));
+  left: 0;
+  right: 0;
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+.qr-zoom-chip {
+  min-width: 44px;
+  padding: 5px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.4);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 13px;
+  line-height: 1.2;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.qr-zoom-chip-active {
+  background: rgba(79, 192, 141, 0.9);
+  border-color: rgba(79, 192, 141, 0.9);
+  color: #fff;
 }
 
 .qr-flash-btn {

@@ -113,6 +113,11 @@ export default {
       title: 'STUN Traversal',
     },
     repoStats: {
+      download: 'Downloads',
+      stars: 'Stars',
+      feedback: 'Feedback',
+      reward: 'Support',
+      more: 'More',
       downloadTip: 'Total downloads on GitHub: {count}',
       starsTip: 'GitHub Stars: {count}\nClick to star this project',
       feedbackTip: 'Suggestions & feedback\nClick to submit an issue',
@@ -163,6 +168,19 @@ export default {
     prereleaseVersion: 'Prerelease',
     easytierDoc: 'EasyTier Docs',
     checkUpdate: 'Check Update',
+    updateNotify: 'Update Reminder',
+    appUpdateNotify: 'Update Reminder',
+    appUpdateNotifyTip: 'Prerelease reminders include stable releases',
+    notifyLevel: {
+      off: 'Off',
+      stable: 'Stable',
+      prerelease: 'Prerelease',
+    },
+    notify: {
+      kernelUpdate: 'EasyTier kernel v{version} is available',
+      stableUpdate: 'EasyTier release v{version} is available',
+      prereleaseUpdate: 'EasyTier prerelease v{version} is available',
+    },
 
     version: 'Version',
     stable: 'Rel',

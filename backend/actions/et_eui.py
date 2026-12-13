@@ -177,12 +177,12 @@ def _fetch_release_info() -> dict:
         assets = {}
         ver = item.get('name')
         is_latest_prerelease = item['prerelease'] and not release_info['latest_prerelease']
-        is_prerelease = not item['prerelease'] and not release_info['latest_release']
+        is_latest_release = not item['prerelease'] and not release_info['latest_release']
         for asset in item['assets']:
             download_count = asset.get('download_count', 0)
             item_download_count += download_count
             total_download += download_count
-            if is_latest_prerelease or is_prerelease:
+            if is_latest_prerelease or is_latest_release:
                 filename = asset.get('name')
                 download_url = asset.get('browser_download_url')
                 platform_arch = filename.replace('EasyTier-EUI-', '').replace(f'-{ver}', '').replace('.zip', '').replace('.fpk', '').replace('.apk', '')
@@ -190,7 +190,7 @@ def _fetch_release_info() -> dict:
                 info = {'version': ver, 'download_count': item_download_count, 'assets': assets, 'changelog': item.get('body')}
                 if is_latest_prerelease:
                     release_info['latest_prerelease'] = info
-                elif is_prerelease:
+                elif is_latest_release:
                     release_info['latest_release'] = info
         release_info['total_download'] = total_download
     return release_info

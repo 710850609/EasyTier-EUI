@@ -1,21 +1,8 @@
 <template>
-  <div class="side-menu" :class="{ collapsed: isCollapsed }" @click="submenuPopup.show = false">
+  <div class="side-menu" :class="{ collapsed: isCollapsed }" @click="closeAll">
     <div class="logo">
       <div v-if="!isCollapsed" class="logo-brand">
-        <div class="logo-title">
-          <span class="logo-text">{{ $t('settings.about.appName') }}</span>
-          <help-tip
-            v-if="downloadText"
-            trigger="hover"
-            placement="bottom"
-            :content="$t('menu.repoStats.downloadTip', { count: downloadFullText })"
-          >
-            <div class="logo-download">
-              <svg-icon type="mdi" :path="mdilDownload" size="12"></svg-icon>
-              <span>{{ downloadText }}</span>
-            </div>
-          </help-tip>
-        </div>
+        <span class="logo-text">{{ $t('settings.about.appName') }}</span>
       </div>
       <img v-if="isCollapsed" class="logo-img" src="/images/logo.png" alt="Logo" />
       <var-button
@@ -29,13 +16,14 @@
       </var-button>
     </div>
 
-    <div class="menu-list">
+    <div class="menu-list" @scroll="closeSubmenu">
       <template v-for="menu in filteredMenuTree" :key="menu.key">
         <!-- 有子菜单的项 -->
         <div v-if="menu.children" class="menu-group">
           <div
             class="menu-item"
-            :class="{ active: active?.startsWith(menu.key) }"
+            :class="{ 'section-active': isSectionActive(menu), 'has-children': isCollapsed }"
+            :title="isCollapsed ? $t(menu.label) : undefined"
             @click.stop="isCollapsed ? showSubmenuPopup(menu, $event) : toggleExpand(menu.key)"
           >
             <!-- Varlet 内置图标 -->
@@ -90,6 +78,7 @@
           v-else
           class="menu-item"
           :class="{ active: active === menu.key }"
+          :title="isCollapsed ? $t(menu.label) : undefined"
           @click="handleClick(menu.key)"
         >
           <!-- Varlet 内置图标 -->
@@ -110,58 +99,125 @@
       </template>
     </div>
 
-    <!-- 底部操作入口：展开态展示反馈、Stars 与赞赏，收缩态仅保留反馈引导入口 -->
+    <!-- 底部操作入口：展开态上排操作（反馈/赞赏）、下排数据（下载量/Stars）；折叠态收进「…」浮层 -->
     <div class="repo-stats" :class="{ collapsed: isCollapsed }">
-      <help-tip
-        trigger="hover"
-        placement="top"
-        :content="$t('menu.repoStats.feedbackTip')"
-      >
-        <div
-          class="stat-item stat-feedback"
-          :class="{ 'is-guide': isCollapsed }"
-          @click="openFeedback"
-        >
-          <var-icon name="message-text-outline" class="stat-icon" size="18" />
+      <template v-if="!isCollapsed">
+        <div class="stats-grid">
+          <div class="stat-cell cell-feedback">
+            <help-tip
+              trigger="hover"
+              placement="top"
+              :content="$t('menu.repoStats.feedbackTip')"
+            >
+              <div class="stat-item stat-feedback" @click="openFeedback">
+                <var-icon name="message-text-outline" class="stat-icon" size="15" />
+                <span class="stat-label">{{ $t('menu.repoStats.feedback') }}</span>
+              </div>
+            </help-tip>
+          </div>
+          <div class="stat-cell cell-reward">
+            <help-tip
+              trigger="hover"
+              placement="top"
+              :content="$t('menu.repoStats.rewardTip')"
+            >
+              <div class="stat-item stat-reward" @click="showReward = true">
+                <var-icon name="thumb-up-outline" class="stat-icon" size="15" />
+                <span class="stat-label">{{ $t('menu.repoStats.reward') }}</span>
+              </div>
+            </help-tip>
+          </div>
+          <div class="stat-cell cell-download">
+            <help-tip
+              v-if="downloadText"
+              trigger="hover"
+              placement="top"
+              :content="$t('menu.repoStats.downloadTip', { count: downloadFullText })"
+            >
+              <div class="stat-item stat-download">
+                <svg-icon type="mdi" :path="mdilDownload" size="15" class="stat-icon" />
+                <span class="stat-value">{{ downloadText }}</span>
+              </div>
+            </help-tip>
+          </div>
+          <div class="stat-cell cell-stars">
+            <help-tip
+              v-if="starsText"
+              trigger="hover"
+              placement="top"
+              :content="$t('menu.repoStats.starsTip', { count: starsFullText })"
+            >
+              <div class="stat-item stat-stars" @click="openRepo">
+                <var-icon name="star-outline" class="stat-icon" size="15" />
+                <span class="stat-value">{{ starsText }}</span>
+              </div>
+            </help-tip>
+          </div>
         </div>
-      </help-tip>
-      <help-tip
-        v-if="!isCollapsed && starsText"
-        trigger="hover"
-        placement="top"
-        :content="$t('menu.repoStats.starsTip', { count: starsFullText })"
+      </template>
+
+      <div
+        v-else
+        class="stat-item stat-more"
+        :class="{ 'is-open': footerMenuOpen }"
+        role="button"
+        tabindex="0"
+        :aria-label="$t('menu.repoStats.more')"
+        :aria-expanded="footerMenuOpen"
+        @click.stop="toggleFooterMenu"
+        @keydown.enter.prevent="toggleFooterMenu"
+        @keydown.space.prevent="toggleFooterMenu"
       >
-        <div class="stat-item stat-stars" @click="openRepo">
-          <var-icon name="star-outline" class="stat-icon" size="18" />
-          <span class="stat-value">{{ starsText }}</span>
-        </div>
-      </help-tip>
-      <help-tip
-        v-if="!isCollapsed"
-        trigger="hover"
-        placement="top"
-        :content="$t('menu.repoStats.rewardTip')"
-      >
-        <div class="stat-item stat-reward" @click="showReward = true">
-          <var-icon name="thumb-up-outline" class="stat-icon" size="18" />
-        </div>
-      </help-tip>
+        <svg-icon type="mdi" :path="mdilDotsHorizontal" class="stat-icon" size="18" />
+      </div>
     </div>
 
     <!-- 微信赞赏码弹窗 -->
     <reward-dialog v-model:show="showReward" />
 
+    <!-- 折叠态「更多」浮层 -->
+    <Transition name="submenu">
+      <div v-if="footerMenuOpen">
+        <div class="footer-menu-overlay" @click="footerMenuOpen = false"></div>
+        <div class="submenu-popup-content footer-menu-panel">
+          <div class="footer-menu-title">{{ $t('menu.repoStats.more') }}</div>
+          <div class="footer-menu-item" @click="onFooterAction(openFeedback)">
+            <var-icon name="message-text-outline" class="fm-icon" size="16" />
+            <span class="fm-label">{{ $t('menu.repoStats.feedback') }}</span>
+          </div>
+          <div class="footer-menu-item" @click="onFooterAction(showRewardDialog)">
+            <var-icon name="thumb-up-outline" class="fm-icon" size="16" />
+            <span class="fm-label">{{ $t('menu.repoStats.reward') }}</span>
+          </div>
+          <div class="footer-menu-item" @click="onFooterAction(openRepo)">
+            <var-icon name="star-outline" class="fm-icon" size="16" />
+            <span class="fm-label">{{ $t('menu.repoStats.stars') }}</span>
+            <span class="fm-value">{{ starsFullText || '—' }}</span>
+          </div>
+          <div class="footer-menu-item" @click="onFooterAction(openReleases)">
+            <svg-icon type="mdi" :path="mdilDownload" size="16" class="fm-icon" />
+            <span class="fm-label">{{ $t('menu.repoStats.download') }}</span>
+            <span class="fm-value">{{ downloadFullText || '—' }}</span>
+          </div>
+        </div>
+      </div>
+    </Transition>
+
     <!-- 收缩状态下的子菜单弹出框 -->
     <Transition name="submenu">
       <div v-if="submenuPopup.show">
         <!-- 透明遮罩层，点击关闭 -->
-        <div class="submenu-overlay" @click="submenuPopup.show = false"></div>
+        <div class="submenu-overlay" @click="closeSubmenu"></div>
         <!-- 弹出框内容 -->
         <div
           class="submenu-popup-wrapper"
-          :style="submenuPopupStyle"
+          :style="submenuPopupWrapperStyle"
         >
-          <div class="submenu-popup-content" @click.stop>
+          <div
+            class="submenu-popup-content"
+            :style="submenuPopupContentStyle"
+            @click.stop
+          >
             <div class="submenu-popup-title">{{ $t(submenuPopup.menu?.label) }}</div>
             <div
               v-for="child in submenuPopup.menu?.children"
@@ -193,9 +249,8 @@
 
 <script setup>
 import { filteredMenuTree } from '../config/menu.js'
-import { SIDEBAR_COLLAPSED_KEY } from '../config/storage-keys.js'
 import SvgIcon from '@jamescoyle/vue-icon'
-import { mdilDownload } from '@mdi/light-js';
+import { mdilDownload, mdilDotsHorizontal } from '@mdi/light-js'
 import RewardDialog from './RewardDialog.vue'
 import HelpTip from './HelpTip.vue'
 import { isVarletIcon, isImageIcon, isSvgIcon, getIconPath } from '../utils/iconHelper.js'
@@ -251,6 +306,10 @@ const openRepo = () => {
   window.open('https://github.com/710850609/EasyTier-EUI', '_blank')
 }
 
+const openReleases = () => {
+  window.open('https://github.com/710850609/EasyTier-EUI/releases', '_blank')
+}
+
 const openFeedback = () => {
   window.open('https://github.com/710850609/EasyTier-EUI/issues/new?template=bug_report.yml', '_blank')
 }
@@ -261,64 +320,110 @@ const showReward = ref(false)
 const expandedKeys = ref([])
 const isCollapsed = ref(props.collapsed || false)
 
+// 折叠态「更多」浮层
+const footerMenuOpen = ref(false)
+
+const showRewardDialog = () => {
+  showReward.value = true
+}
+
+const onFooterAction = (action) => {
+  footerMenuOpen.value = false
+  action()
+}
+
+// 折叠态「更多」入口：与子菜单浮层互斥，避免两层浮层叠在一起
+const toggleFooterMenu = () => {
+  closeSubmenu()
+  footerMenuOpen.value = !footerMenuOpen.value
+}
+
 // 子菜单弹出框状态
+const SUBMENU_MARGIN = 12
+const SUBMENU_MIN_HEIGHT = 160
 const submenuPopup = ref({
   show: false,
   menu: null,
-  top: 0
+  top: 0,
+  maxHeight: 0
 })
 
-// 弹出框位置样式
-const submenuPopupStyle = computed(() => ({
-  position: 'fixed',
-  top: `${submenuPopup.value.top}px`,
-  left: '72px',
-  zIndex: 101
+const submenuPopupWrapperStyle = computed(() => ({
+  top: `${submenuPopup.value.top}px`
 }))
 
-// 显示子菜单弹出框
+const submenuPopupContentStyle = computed(() => ({
+  maxHeight: `${submenuPopup.value.maxHeight}px`
+}))
+
+const closeSubmenu = () => {
+  submenuPopup.value.show = false
+}
+
+const closeAll = () => {
+  closeSubmenu()
+  footerMenuOpen.value = false
+}
+
+const onGlobalKeydown = (event) => {
+  if (event.key === 'Escape') closeAll()
+}
+
+// 显示子菜单弹出框：再次点击同一入口收起；空间不足时钳制到视口内并允许内部滚动
 const showSubmenuPopup = (menu, event) => {
+  if (submenuPopup.value.show && submenuPopup.value.menu?.key === menu.key) {
+    closeSubmenu()
+    return
+  }
   const rect = event.currentTarget.getBoundingClientRect()
-  submenuPopup.value.menu = menu
-  submenuPopup.value.top = rect.top
-  submenuPopup.value.show = true
+  const viewportH = window.innerHeight
+  footerMenuOpen.value = false
+  const top = Math.max(
+    SUBMENU_MARGIN,
+    Math.min(rect.top, viewportH - SUBMENU_MARGIN - SUBMENU_MIN_HEIGHT)
+  )
+  submenuPopup.value = {
+    show: true,
+    menu,
+    top,
+    maxHeight: Math.max(SUBMENU_MIN_HEIGHT, viewportH - top - SUBMENU_MARGIN)
+  }
 }
 
 // 处理子菜单点击
 const handleSubmenuClick = (key) => {
-  submenuPopup.value.show = false
+  closeSubmenu()
   handleClick(key)
 }
 
-// 页面加载时从 localStorage 恢复折叠状态
-onMounted(() => {
-  const saved = localStorage.getItem(SIDEBAR_COLLAPSED_KEY)
-  if (saved !== null) {
-    isCollapsed.value = saved === 'true'
-    emit('update:collapsed', isCollapsed.value)
-  }
-})
+// 分组内包含当前页面时，仅点亮文字/图标，不整行填充，避免与子项双重高亮
+const isSectionActive = (menu) => !!menu.children && !!props.active?.startsWith(menu.key)
 
-// 监听 props.collapsed 变化
+// 折叠状态由 Layout 统一持久化（首屏即正确），这里只做双向同步
 watch(() => props.collapsed, (val) => {
   isCollapsed.value = val
 })
 
-// 监听 isCollapsed 变化，保存到 localStorage
-watch(isCollapsed, (val) => {
-  localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(val))
+onMounted(() => {
+  window.addEventListener('keydown', onGlobalKeydown)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', onGlobalKeydown)
 })
 
 const toggleCollapse = () => {
-  submenuPopup.value.show = false
+  closeAll()
   isCollapsed.value = !isCollapsed.value
   emit('update:collapsed', isCollapsed.value)
 }
 
-// 监听 active 变化，自动展开父菜单
+// 监听 active 变化，自动展开所属分组（不依赖 key 前缀，避免 "software" / "softwares-*" 这类命名踩坑）
 watch(() => props.active, (val) => {
-  if (val?.startsWith('software-') && !expandedKeys.value.includes('software')) {
-    expandedKeys.value.push('software')
+  if (!val) return
+  const parent = filteredMenuTree.value.find(menu => menu.children?.some(child => child.key === val))
+  if (parent && !expandedKeys.value.includes(parent.key)) {
+    expandedKeys.value.push(parent.key)
   }
 }, { immediate: true })
 
@@ -338,34 +443,43 @@ const handleClick = (key) => {
 
 <style scoped>
 .side-menu {
-  height: var(--app-height, 100vh);
+  /* 底部操作区高度：右侧分割线终点等依赖该高度的样式共用同一基准 */
+  --sidebar-footer-h: 64px;
+  position: fixed;
+  left: var(--safe-area-inset-left, 0px);
+  top: var(--safe-area-inset-top, 0px);
+  z-index: 100;
+  height: calc(
+    var(--app-height, 100vh) - var(--safe-area-inset-top, 0px) - var(--safe-area-inset-bottom, 0px)
+  );
+  width: var(--sidebar-width, 200px);
+  flex-shrink: 0;
   background: var(--color-surface);
   display: flex;
   flex-direction: column;
-  width: 200px;
   transition: width 0.3s ease;
 }
 
-/* 右侧分割线：贯穿整条侧栏，首尾渐隐，使折叠按钮压在连续线上而非线头上 */
+/* 右侧分割线：贯穿菜单区，首尾渐隐，使折叠按钮压在连续线上而非线头上 */
 .side-menu::after {
   content: '';
   position: absolute;
   top: 0;
   right: 0;
-  bottom: 0;
+  bottom: var(--sidebar-footer-h);
   width: 1px;
   pointer-events: none;
   background: linear-gradient(
     180deg,
     transparent 0,
     var(--color-outline-variant) 32px,
-    var(--color-outline-variant) calc(100% - 96px),
+    var(--color-outline-variant) calc(100% - 20px),
     transparent 100%
   );
 }
 
 .side-menu.collapsed {
-  width: 72px;
+  width: var(--sidebar-width-collapsed, 72px);
 }
 
 .logo {
@@ -440,15 +554,6 @@ html.dark .collapse-btn {
   pointer-events: none;
 }
 
-/* 标题容器：文字与下载量并排，下载量对齐文字右下角 */
-.logo-title {
-  display: inline-flex;
-  align-items: flex-end;
-  gap: 4px;
-  max-width: 100%;
-  pointer-events: none;
-}
-
 .logo-text {
   display: block;
   min-width: 0;
@@ -458,31 +563,6 @@ html.dark .collapse-btn {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-/* 下载量：紧贴标题文字右侧、底部对齐 */
-.logo-download {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  padding: 0 4px;
-  border-radius: 4px;
-  font-size: 11px;
-  line-height: 1;
-  color: var(--color-on-surface-variant);
-  font-variant-numeric: tabular-nums;
-  pointer-events: auto;
-  cursor: default;
-}
-
-/* HelpTip 触发层继承自 logo-brand 的 pointer-events: none，需单独恢复交互 */
-.logo-brand :deep(.help-tip-trigger) {
-  pointer-events: auto;
-}
-
-.logo-download-icon {
-  opacity: 0.7;
 }
 
 .logo-img {
@@ -499,7 +579,7 @@ html.dark .collapse-btn {
   overflow-x: hidden;
   padding: 8px;
   scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
+  scrollbar-color: var(--color-outline-variant) transparent;
 }
 
 .menu-list:hover {
@@ -511,7 +591,7 @@ html.dark .collapse-btn {
 }
 
 .menu-list::-webkit-scrollbar-thumb {
-  background: transparent;
+  background: var(--color-outline-variant);
   border-radius: 4px;
 }
 
@@ -520,25 +600,77 @@ html.dark .collapse-btn {
 }
 
 .repo-stats {
+  position: relative;
   flex-shrink: 0;
+  height: var(--sidebar-footer-h);
   display: flex;
-  align-items: center;
+  flex-direction: column;
   justify-content: center;
   gap: 2px;
-  padding: 8px 10px 14px;
+  padding: 4px 10px 6px;
+  overflow: hidden;
+}
+
+/* 与菜单区分隔的细线，让底栏视觉上更"落地" */
+.repo-stats::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 10px;
+  right: 10px;
+  height: 1px;
+  background: var(--color-outline-variant);
+  opacity: 0.6;
 }
 
 .repo-stats.collapsed {
-  flex-direction: column;
+  padding: 0;
+  align-items: center;
+}
+
+/* 2×2 网格：同列图标左缘对齐，整体居中 */
+.stats-grid {
+  display: grid;
+  grid-template-columns: max-content max-content;
   justify-content: center;
-  padding: 8px 0 14px;
+  align-items: center;
+  column-gap: 30px;
+  row-gap: 2px;
+}
+
+.stat-cell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.cell-feedback {
+  grid-area: 1 / 1;
+}
+
+.cell-reward {
+  grid-area: 1 / 2;
+}
+
+.cell-download {
+  grid-area: 2 / 1;
+}
+
+.cell-stars {
+  grid-area: 2 / 2;
+}
+
+.stat-cell :deep(.help-tip-trigger) {
+  display: inline-flex;
+  justify-content: flex-start;
 }
 
 .stat-item {
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 6px;
+  gap: 4px;
+  padding: 4px 6px;
+  min-width: 0;
   border-radius: 8px;
   cursor: pointer;
   color: var(--color-on-surface-variant);
@@ -555,12 +687,31 @@ html.dark .collapse-btn {
   opacity: 0.8;
 }
 
+.stat-label {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
 .stat-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 12px;
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+/* 下载量只做展示，不暗示可点击 */
+.stat-download {
+  cursor: default;
+}
+
+.stat-download:hover {
+  background: transparent;
 }
 
 /* 通用 hover：反馈、Stars、赞赏三个入口统一主题色点亮 */
@@ -572,26 +723,29 @@ html.dark .collapse-btn {
   opacity: 1;
 }
 
-/* 收缩态反馈入口：主题色低存在感引导，悬浮时点亮 */
-.stat-feedback.is-guide {
+/* 折叠态「更多」入口：常显主题色，悬浮/展开时加重 */
+.stat-more {
   justify-content: center;
   color: var(--color-primary);
 }
 
-.stat-feedback.is-guide .stat-icon {
-  opacity: 0.5;
+.stat-more .stat-icon {
+  opacity: 0.7;
 }
 
-.stat-feedback.is-guide:hover {
+.stat-more:hover,
+.stat-more.is-open {
   background: var(--color-primary-container);
   color: var(--color-on-primary-container);
 }
 
-.stat-feedback.is-guide:hover .stat-icon {
+.stat-more:hover .stat-icon,
+.stat-more.is-open .stat-icon {
   opacity: 1;
 }
 
 .menu-item {
+  position: relative;
   display: flex;
   align-items: center;
   padding: 12px 16px;
@@ -612,11 +766,40 @@ html.dark .collapse-btn {
   margin-right: 0;
 }
 
+/* 折叠态纯图标栏：有子菜单的项加角标，提示点击会弹出二级菜单 */
+.side-menu.collapsed .menu-item.has-children::after {
+  content: '';
+  position: absolute;
+  right: 9px;
+  bottom: 9px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.5;
+  pointer-events: none;
+}
+
 .menu-item:hover {
   background: var(--color-surface-container-highest);
 }
 
 .menu-item.active {
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+}
+
+/* 分组内包含当前页面：只点亮文字与图标，填充交给子项 */
+.menu-item.section-active {
+  color: var(--color-primary);
+}
+
+.menu-item.section-active .menu-icon {
+  color: var(--color-primary);
+}
+
+/* 折叠态看不到子项，由分组本身承担"当前页"的填充高亮 */
+.side-menu.collapsed .menu-item.section-active {
   background: var(--color-primary-container);
   color: var(--color-on-primary-container);
 }
@@ -683,7 +866,7 @@ html.dark .collapse-btn {
 .submenu-overlay {
   position: fixed;
   top: 0;
-  left: 72px;
+  left: calc(var(--safe-area-inset-left, 0px) + var(--sidebar-width-collapsed, 72px));
   right: 0;
   bottom: 0;
   z-index: 99;
@@ -706,12 +889,17 @@ html.dark .submenu-overlay {
 
 .submenu-popup-wrapper {
   position: fixed;
+  left: calc(var(--safe-area-inset-left, 0px) + var(--sidebar-width-collapsed, 72px));
   z-index: 100;
 }
 
 .submenu-popup-content {
   position: relative;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-outline) transparent;
   background: rgba(var(--color-surface-container-rgb, 226, 236, 250), 0.08);
   backdrop-filter: blur(20px) saturate(140%);
   -webkit-backdrop-filter: blur(20px) saturate(140%);
@@ -911,5 +1099,74 @@ html.dark .submenu-popup-item.active {
 .submenu-icon {
   width: 18px;
   height: 18px;
+}
+
+/* ---------- 折叠态「更多」浮层 ---------- */
+.footer-menu-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 101;
+  background: transparent;
+}
+
+/* 复用子菜单弹层的玻璃质感，仅覆盖定位与内边距 */
+.footer-menu-panel {
+  position: fixed;
+  left: calc(var(--safe-area-inset-left, 0px) + var(--sidebar-width-collapsed, 72px) + 8px);
+  bottom: calc(var(--safe-area-inset-bottom, 0px) + var(--sidebar-footer-h) + 8px);
+  z-index: 102;
+  margin-left: 0;
+  padding: 8px;
+  min-width: 176px;
+  max-height: min(60vh, 320px);
+}
+
+.footer-menu-title {
+  padding: 4px 8px 7px;
+  margin-bottom: 3px;
+  border-bottom: 1px solid var(--color-outline-variant);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+}
+
+.footer-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--color-on-surface);
+  transition: background 0.15s ease;
+}
+
+.footer-menu-item:hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+html.dark .footer-menu-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.fm-icon {
+  flex-shrink: 0;
+  color: var(--color-on-surface-variant);
+}
+
+.fm-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fm-value {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
 }
 </style>

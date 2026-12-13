@@ -89,6 +89,11 @@ export default {
     software: { label: 'Apps', title: 'Téléchargements', windows: 'Windows', macos: 'MacOS', linux: 'Linux', docker: 'Docker', fnos: 'FnOS / FygoOS', android: 'Android', ios: 'IOS', harmonyos: 'HarmonyOS' },
     settings: { label: 'Paramètres', title: 'Paramètres système' },
     repoStats: {
+      download: 'Téléchargements',
+      stars: 'Stars',
+      feedback: 'Retours',
+      reward: 'Soutenir',
+      more: 'Plus',
       downloadTip: 'Téléchargements GitHub au total : {count}',
       starsTip: 'GitHub Stars : {count}\nCliquez pour ajouter une étoile',
       feedbackTip: 'Suggestions & retours\nCliquez pour ouvrir un ticket',
@@ -96,7 +101,10 @@ export default {
     }
   },
   settings: {
-    appearance: { title: 'Apparence', glassEffect: 'Effet verre' },
+    appearance: {
+      title: 'Apparence',
+      glassEffect: 'Effet verre',
+    },
     theme: { light: 'Clair', dark: 'Sombre', auto: 'Auto' },
     optionalInitialNodes: 'Nœuds initiaux optionnels',
     initialNodes: {
@@ -115,6 +123,19 @@ export default {
     prereleaseVersion: 'pré-release',
     easytierDoc: 'Documentation EasyTier',
     checkUpdate: 'Vérifier MAJ',
+    updateNotify: 'Rappel de mise à jour',
+    appUpdateNotify: 'Rappel de mise à jour',
+    appUpdateNotifyTip: 'Les rappels de pré-version incluent les versions stables',
+    notifyLevel: {
+      off: 'Désactivé',
+      stable: 'Stable',
+      prerelease: 'Pré-version',
+    },
+    notify: {
+      kernelUpdate: 'Noyau EasyTier v{version} disponible',
+      stableUpdate: 'Version stable EasyTier v{version} disponible',
+      prereleaseUpdate: 'Pré-version EasyTier v{version} disponible',
+    },
     version: 'Version',
     stable: 'Rel',
     prerelease: 'Pre',

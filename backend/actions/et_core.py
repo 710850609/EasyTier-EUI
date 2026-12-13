@@ -8,6 +8,7 @@ import shutil
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 import zipfile
 from pathlib import Path
@@ -30,64 +31,131 @@ def set_log_level(params:dict, *args, **kwargs):
     get_facade().change_log_level(log_level)
     # services.change_log_level(log_level)
 
+ET_RELEASE_CACHE_FILE = 'et_release.json'
+ET_RELEASE_CACHE_TTL = 1000 * 60
+
+_et_release_refresh_lock = threading.Lock()
+
+
+def _empty_et_release_info() -> dict:
+    return {'update_time': 0, 'total_download': 0, 'versions': []}
+
+
+def _read_et_release_cache(release_file: Path):
+    if not os.path.exists(release_file):
+        return None
+    try:
+        with open(release_file, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        logger.warning('读取内核 release 缓存失败, 忽略缓存文件', exc_info=True)
+        return None
+
+
+def _fetch_et_release_info() -> dict:
+    cur_time = int(time.time() * 1000)
+    total_download = 0
+    versions = []
+    release_info = {'update_time': cur_time, 'total_download': total_download, 'versions': versions}
+    releases = github_util.get_api('https://api.github.com/repos/EasyTier/EasyTier/releases?per_page=100')
+    if not releases:
+        return release_info
+    for item in releases:
+        item_download_count = 0
+        assets = {}
+        ver = item.get('name')
+        info = {'version': ver, 'prerelease': item['prerelease'], 'download_count': item_download_count, 'assets': assets, 'changelog': item.get('body')}
+        versions.append(info)
+        for asset in item['assets']:
+            download_count = asset.get('download_count', 0)
+            item_download_count += download_count
+            total_download += download_count
+            filename = asset.get('name')
+            need_platform = ['linux', 'windows', 'macos']
+            need_arch = ['x86_64', 'x86', 'aarch64', 'armv7', 'riscv64']
+            if filename.startswith('easytier-') and filename.endswith(f'.zip'):
+                # 只取核心包 只适配部分平台架构
+                # Nightly 版本规则是 easytier-windows-x86_64-v2.7.0.zip、 easytier-linux-aarch64-v2.7.0.zip
+                platform_arch = filename.replace('easytier-', '').replace(f'.zip', '').replace(f'-{ver}', '')
+                t_p_a = platform_arch.split('-')
+                if t_p_a[0] in need_platform and t_p_a[1] in need_arch:
+                    assets[platform_arch] = {'download_url': asset.get('browser_download_url', ''), 'download_count': download_count}
+            elif filename.startswith('app-') and filename.endswith('-release.apk'):
+                # 只取安卓应用包
+                platform_arch = filename.replace('app-', '').replace('release.', '')
+                assets[platform_arch] = {'download_url': asset.get('browser_download_url', ''), 'download_count': download_count}
+            elif filename.startswith('easytier-gui') :
+                # 只取gui包
+                rel_ver = ver.replace('v', '')
+                platform_arch = filename.replace(f'easytier-gui_{rel_ver}_', '')
+                platform_arch = platform_arch.replace(f'easytier-gui-{rel_ver}-1.', '') # 针对rpm包 特殊处理 easytier-gui-2.6.4-1.x86_64.rpm
+                platform_arch = platform_arch.replace(f'-setup', '') # 针对exe包 特殊处理 easytier-gui_2.6.4_x86-setup.exe
+                platform_arch = platform_arch.replace('.', '-')
+                assets[platform_arch] = {'download_url': asset.get('browser_download_url', ''), 'download_count': download_count}
+
+        info['download_count'] = item_download_count
+    release_info['total_download'] = total_download
+    return release_info
+
+
+def _refresh_et_release_cache(release_file: Path) -> dict:
+    try:
+        release_info = _fetch_et_release_info()
+    except Exception:
+        logger.warning('获取内核 GitHub release 信息失败', exc_info=True)
+        return _empty_et_release_info()
+    try:
+        with open(release_file, "w", encoding="utf-8") as f:
+            f.write(json.dumps(release_info, ensure_ascii=False, indent=2))
+    except OSError:
+        logger.warning('写入内核 release 缓存失败', exc_info=True)
+    return release_info
+
+
+def _refresh_et_release_cache_in_background(release_file: Path) -> None:
+    if not _et_release_refresh_lock.acquire(blocking=False):
+        return
+
+    def _worker():
+        try:
+            _refresh_et_release_cache(release_file)
+        finally:
+            _et_release_refresh_lock.release()
+
+    threading.Thread(target=_worker, daemon=True, name='et-release-info-refresh').start()
+
+
 def get_release_info(params: dict, *args, **kwargs) -> dict:
     params = params or {}
     refresh = params.get('refresh', 'false').lower() == 'true'
-    release_file = Path(run_configs.data_dir()).joinpath('et_release.json')
-    release_info = None
-    if os.path.exists(release_file):
-        with open(release_file, "r", encoding="utf-8") as f:
-            release_info = json.load(f)
+    release_file = Path(run_configs.data_dir()).joinpath(ET_RELEASE_CACHE_FILE)
 
-    cur_time = int(time.time() * 1000)
-    cur_diff_time = cur_time - (release_info or {}).get('update_time', 0)
-    cache_time = 1000 * 60
-    if refresh or release_info is None:
-        if cur_diff_time < cache_time and release_info is not None:
-            logger.info(f'上次刷新时间距离当前时间仅隔 {cur_diff_time} ms, 直接返回上次刷新结果')
-            return release_info or {}
-        total_download = 0
-        versions = []
-        release_info = {'update_time': cur_time, 'total_download': total_download, 'versions': versions}
-        releases = github_util.get_api('https://api.github.com/repos/EasyTier/EasyTier/releases?per_page=100')
-        for item in releases:
-            item_download_count = 0
-            assets = {}
-            ver = item.get('name')
-            info = {'version': ver, 'prerelease': item['prerelease'], 'download_count': item_download_count, 'assets': assets, 'changelog': item.get('body')}
-            versions.append(info)
-            for asset in item['assets']:
-                download_count = asset.get('download_count', 0)
-                item_download_count += download_count
-                total_download += download_count
-                filename = asset.get('name')
-                need_platform = ['linux', 'windows', 'macos']
-                need_arch = ['x86_64', 'x86', 'aarch64', 'armv7', 'riscv64']
-                if filename.startswith('easytier-') and filename.endswith(f'.zip'):
-                    # 只取核心包 只适配部分平台架构
-                    # Nightly 版本规则是 easytier-windows-x86_64-v2.7.0.zip、 easytier-linux-aarch64-v2.7.0.zip
-                    platform_arch = filename.replace('easytier-', '').replace(f'.zip', '').replace(f'-{ver}', '')
-                    t_p_a = platform_arch.split('-')
-                    if t_p_a[0] in need_platform and t_p_a[1] in need_arch:
-                        assets[platform_arch] = {'download_url': asset.get('browser_download_url', ''), 'download_count': download_count}
-                elif filename.startswith('app-') and filename.endswith('-release.apk'):
-                    # 只取安卓应用包
-                    platform_arch = filename.replace('app-', '').replace('release.', '')
-                    assets[platform_arch] = {'download_url': asset.get('browser_download_url', ''), 'download_count': download_count}
-                elif filename.startswith('easytier-gui') :
-                    # 只取gui包
-                    rel_ver = ver.replace('v', '')
-                    platform_arch = filename.replace(f'easytier-gui_{rel_ver}_', '')
-                    platform_arch = platform_arch.replace(f'easytier-gui-{rel_ver}-1.', '') # 针对rpm包 特殊处理 easytier-gui-2.6.4-1.x86_64.rpm
-                    platform_arch = platform_arch.replace(f'-setup', '') # 针对exe包 特殊处理 easytier-gui_2.6.4_x86-setup.exe
-                    platform_arch = platform_arch.replace('.', '-')
-                    assets[platform_arch] = {'download_url': asset.get('browser_download_url', ''), 'download_count': download_count}
+    release_info = _read_et_release_cache(release_file)
+    cur_diff_time = int(time.time() * 1000) - (release_info or {}).get('update_time', 0)
+    is_fresh = release_info is not None and cur_diff_time < ET_RELEASE_CACHE_TTL
 
-            info['download_count'] = item_download_count
-        release_info['total_download'] = total_download
-        with open(release_file, "w", encoding="utf-8") as f:
-            f.write(json.dumps(release_info, ensure_ascii=False, indent=2))
-    return release_info
+    if release_info is not None and is_fresh and not refresh:
+        logger.info(f'上次刷新时间距离当前时间仅隔 {cur_diff_time} ms, 直接返回上次刷新结果')
+        return release_info
+
+    if release_info is not None and not refresh:
+        logger.info(f'内核 release 缓存已过期 {cur_diff_time} ms, 返回旧数据并后台刷新')
+        _refresh_et_release_cache_in_background(release_file)
+        return release_info
+
+    # 无任何缓存（首次启动）：立即返回空数据并后台拉取，避免阻塞请求
+    if release_info is None and not refresh:
+        logger.info('内核 release 缓存不存在, 返回空数据并后台刷新')
+        _refresh_et_release_cache_in_background(release_file)
+        return _empty_et_release_info()
+
+    with _et_release_refresh_lock:
+        cached = _read_et_release_cache(release_file)
+        if cached is not None:
+            cached_diff = int(time.time() * 1000) - cached.get('update_time', 0)
+            if cached_diff < ET_RELEASE_CACHE_TTL:
+                return cached
+        return _refresh_et_release_cache(release_file)
 
 def version_list(params: dict, *args, **kwargs):
     release_info = get_release_info(params)

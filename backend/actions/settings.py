@@ -21,6 +21,21 @@ from utils import run_configs, github_util, log_util, app_settings, et_run_info
 
 logger = logging.getLogger(__name__)
 
+# 应用更新提醒档位（进阶式）：off < stable < prerelease（prerelease 同时包含稳定版提醒）
+APP_NOTIFY_LEVELS = ('off', 'stable', 'prerelease')
+DEFAULT_APP_NOTIFY_LEVEL = 'prerelease'
+
+def _app_notify_level():
+    """读取应用更新提醒档位，兼容旧版的两个布尔开关"""
+    level = app_settings.get('update_notify_app_level')
+    if level in APP_NOTIFY_LEVELS:
+        return level
+    if not app_settings.get('update_notify_stable', True):
+        return 'off'
+    if app_settings.get('update_notify_prerelease', True):
+        return 'prerelease'
+    return 'stable'
+
 def sys_info(params=None, *args, **kwargs):
     params = params or {}
     client_ip = (kwargs or {}).get('client_ip')
@@ -66,6 +81,8 @@ def sys_info(params=None, *args, **kwargs):
         'webview_debug': lambda: app_settings.get('webview_debug', False),
         'ignore_ssl_errors': lambda: app_settings.get('ignore_ssl_errors', False),
         'system_tray_enabled': lambda: app_settings.get('system_tray_enabled', True),
+        'update_notify_kernel': lambda: app_settings.get('update_notify_kernel', True),
+        'update_notify_app_level': _app_notify_level,
         'access_password_enabled': auth.is_enabled,
         'local_access_auth': auth.is_local_auth_enabled,
         'access_token_ttl': auth.get_token_ttl,
@@ -269,6 +286,18 @@ def set_system_tray_enabled(params=None, *args, **kwargs):
     params = params or {}
     enabled = params.get('enabled', True)
     app_settings.save('system_tray_enabled', enabled)
+
+def set_update_notify_kernel(params=None, *args, **kwargs):
+    params = params or {}
+    enabled = params.get('enabled', True)
+    app_settings.save('update_notify_kernel', enabled)
+
+def set_update_notify_app_level(params=None, *args, **kwargs):
+    params = params or {}
+    level = str(params.get('level', DEFAULT_APP_NOTIFY_LEVEL)).lower()
+    if level not in APP_NOTIFY_LEVELS:
+        level = DEFAULT_APP_NOTIFY_LEVEL
+    app_settings.save('update_notify_app_level', level)
 
 # def enabled_start_recovery(params=None, *args, **kwargs):
 #     params = params or {}

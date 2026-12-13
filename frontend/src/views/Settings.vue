@@ -17,7 +17,12 @@
                 :key="option.value"
                 class="theme-option"
                 :class="{ active: currentThemeMode === option.value }"
+                role="button"
+                tabindex="0"
+                :aria-pressed="currentThemeMode === option.value"
                 @click="setThemeMode(option.value)"
+                @keydown.enter.prevent="setThemeMode(option.value)"
+                @keydown.space.prevent="setThemeMode(option.value)"
               >
                 <var-icon :name="option.icon" size="20" />
                 <span>{{ $t(option.label) }}</span>
@@ -122,7 +127,7 @@
             <div class="setting-row">
               <div class="setting-actions">
                 <var-chip v-if="hasNewVersion" type="warning" size="mini" plain>{{ $t('common.canUpgrade') }}</var-chip>
-                <var-button type="primary" size="small" @click="installEtCore(true)" auto-loading :loading="etInstallProgress.active" :disabled="!etVersion.selected_version">
+                <var-button type="primary" size="small" @click="installEtCore()" auto-loading :loading="etInstallProgress.active" :disabled="!etVersion.selected_version">
                     <!-- <var-icon name="download" /> -->
                     {{ $t('common.install') }}
                 </var-button>
@@ -131,6 +136,10 @@
                   {{ $t('common.updateContent') }}
                 </var-button>
               </div>
+            </div>
+            <div class="setting-row">
+              <span class="setting-label">{{ $t('settings.updateNotify') }}</span>
+              <var-switch variant :size="switchSize" v-model="kernelNotifyEnabled" @change="setKernelNotify" />
             </div>
             <div class="setting-row" v-if="etInstallProgress.active" style="flex-direction: column; align-items: stretch;">
               <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
@@ -179,7 +188,7 @@
                 </span>
                 <span class="version-value">{{ euiReleaseInfo.latest_release.version }}</span>
               </div>
-              <var-chip type="warning" size="mini" plain v-if="buildVersion < euiReleaseInfo.latest_release.version">{{ $t('common.newVersion') }}</var-chip>
+              <var-chip type="warning" size="mini" plain v-if="isNewerVersion(euiReleaseInfo.latest_release.version, buildVersion)">{{ $t('common.newVersion') }}</var-chip>
               <var-button type="primary" size="small" @click="installEuiVersion('release')" auto-loading
                  :disabled="updateProgress.active"
                  v-if="euiReleaseInfo?.latest_release?.version && buildVersion !== euiReleaseInfo.latest_release.version">
@@ -196,7 +205,7 @@
                 </span>
                 <span class="version-value">{{ euiReleaseInfo.latest_prerelease.version }}</span>
               </div>
-              <var-chip type="warning" size="mini" plain v-if="buildVersion < euiReleaseInfo.latest_prerelease.version">{{ $t('common.newVersion') }}</var-chip>
+              <var-chip type="warning" size="mini" plain v-if="isNewerVersion(euiReleaseInfo.latest_prerelease.version, buildVersion)">{{ $t('common.newVersion') }}</var-chip>
               <var-button type="primary" size="small" @click="installEuiVersion('prerelease')" auto-loading
                  :disabled="updateProgress.active">
                 <var-icon name="download" />
@@ -214,6 +223,26 @@
                 line-width="6"
                 ripple
               />
+            </div>
+            <div class="setting-row">
+              <span class="setting-label">
+                {{ $t('settings.appUpdateNotify') }}
+                <help-tip trigger="hover" :content="$t('settings.appUpdateNotifyTip')">
+                  <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                </help-tip>
+              </span>
+              <div class="notify-level" role="radiogroup" :aria-label="$t('settings.appUpdateNotify')">
+                <button
+                  v-for="option in notifyLevelOptions"
+                  :key="option.value"
+                  type="button"
+                  role="radio"
+                  class="notify-level__item"
+                  :class="{ active: appNotifyLevel === option.value }"
+                  :aria-checked="appNotifyLevel === option.value"
+                  @click="setAppNotifyLevel(option.value)"
+                >{{ $t(option.label) }}</button>
+              </div>
             </div>
           </div>
         </var-collapse-item>
@@ -472,7 +501,12 @@
             <!-- 版本信息卡片 -->
             <div class="about-version-card">
               <div class="version-main">
-                <img src="/images/logo.png" alt="Logo" style="width: 50px; height: 50px; border-radius: 50%; object-fit: cover;cursor: pointer;" @click="onAboutTitleClick" />
+                <img
+                  src="/images/logo.png"
+                  :alt="$t('settings.about.appName')"
+                  style="width: 50px; height: 50px; border-radius: 50%; object-fit: cover;cursor: pointer;"
+                  @click="onAboutTitleClick"
+                />
                 <span class="version-name">{{ $t('settings.about.appName') }} {{ forUser ? $t('settings.about.liteVersion') : '' }}</span>
               </div>
               <div class="version-actions">
@@ -552,29 +586,9 @@
     <!-- 赞赏码 -->
     <reward-dialog v-model:show="showRewardCdoe" />
 
-    <!-- 弹窗更新说明 -->
-    <var-popup v-model:show="showEuiReleaseInfo" :safe-area="true" :safe-area-top="true">
-      <var-result type="info">
-        <template #image>
-           <MarkdownRenderer :content="`${euiChangeMarkdown}`" class="markdown-renderer" />
-        </template>
-        <template #footer>
-          <var-button type="primary" @click="showEuiReleaseInfo = false" style="margin: 10px;">{{ $t('common.close') }}</var-button>
-        </template>
-      </var-result>
-    </var-popup>
-
-    <!-- ET 版本更新说明 -->
-    <var-popup :default-style="false" v-model:show="showEtChangeLog" :safe-area="true" :safe-area-top="true">
-      <var-result type="info">
-        <template #image>
-          <MarkdownRenderer :content="etChangeLog" class="markdown-renderer" />
-        </template>
-        <template #footer>
-          <var-button type="primary" @click="showEtChangeLog = false">{{ $t('common.close') }}</var-button>
-        </template>
-      </var-result>
-    </var-popup>
+    <!-- 更新说明弹窗（易组网 / 内核共用） -->
+    <changelog-dialog v-model:show="showEuiReleaseInfo" :content="euiChangeMarkdown" />
+    <changelog-dialog v-model:show="showEtChangeLog" :content="etChangeLog" />
 
     <!-- 访问密码设置 -->
     <var-dialog v-model:show="showAccessPasswordPopup" @before-close="beforeCloseAccessPassword" width="340px"
@@ -652,16 +666,20 @@
 </template>
 
 <script setup>
-import MarkdownRenderer from '../components/MarkdownRenderer.vue'
 import ResetPasswordDialog from '../components/ResetPasswordDialog.vue'
 import RewardDialog from '../components/RewardDialog.vue'
+import ChangelogDialog from '../components/ChangelogDialog.vue'
 import HelpTip from '../components/HelpTip.vue'
 import { themeOptions, setThemeMode, themeMode, glassEffectEnabled, setGlassEffect } from '../config/theme.js'
+import {
+  kernelNotifyEnabled, appNotifyLevel, setKernelNotify, setAppNotifyLevel, applyUpdateNotifySettings,
+} from '../composables/useUpdateNotify.js'
 import { VCONSOLE_ENABLED_KEY } from '../config/storage-keys.js'
 import toast from '../components/toast.js'
 import api, { cancelRequest } from '../utils/api.js'
 import { getAcceleratedDownloadUrl } from '../utils/github.js'
 import { openDownloadUrl, appendDownloadToken } from '../utils/download.js'
+import { isNewerVersion } from '../utils/version.js'
 import { setLanguage, getLanguage } from '../locales/index.js'
 import { useI18n } from 'vue-i18n'
 import SvgIcon from '@jamescoyle/vue-icon'
@@ -718,11 +736,25 @@ const platform = ref('')
 const isMobile = ref(window.innerWidth < 768)
 const switchSize = computed(() => (isMobile.value ? 20 : 16))
 let resizeHandler = null
+// 安装/更新轮询定时器：组件卸载时统一清理，避免切页后继续请求
+const pollTimers = new Set()
+const startPoll = (handler, delay) => {
+  const timer = setInterval(handler, delay)
+  pollTimers.add(timer)
+  return timer
+}
+const stopPoll = (timer) => {
+  clearInterval(timer)
+  pollTimers.delete(timer)
+}
+const stopAllPolls = () => {
+  pollTimers.forEach(timer => clearInterval(timer))
+  pollTimers.clear()
+}
 const isDocker = ref(false)
 const logLevel = ref('warn')
 const etLogLevel = ref('error')
 const euiReleaseInfo = ref({})
-const euiRelease = ref({})
 const euiChangeMarkdown = ref('')
 const updateProgress = ref({ current_progress: 0, description: '', status: -1, active: false })
 const etInstallProgress = ref({ current_progress: 0, description: '', status: -1, active: false })
@@ -744,6 +776,12 @@ const languageOptions = [
   { value: 'en', label: 'English' },
   { value: 'de', label: 'Deutsch' },
   { value: 'fr', label: 'Français' },
+]
+
+const notifyLevelOptions = [
+  { value: 'off', label: 'settings.notifyLevel.off' },
+  { value: 'stable', label: 'settings.notifyLevel.stable' },
+  { value: 'prerelease', label: 'settings.notifyLevel.prerelease' },
 ]
 
 const tokenTtlOptions = computed(() => [
@@ -797,7 +835,7 @@ const onAboutTitleClick = () => {
   }
 };
 
-const hasNewVersion = computed(() => etVersion.value.version && etVersion.value.version !== 'Nightly' && etVersion.value.latest_version && etVersion.value.version < etVersion.value.latest_version)
+const hasNewVersion = computed(() => etVersion.value.version && etVersion.value.version !== 'Nightly' && etVersion.value.latest_version && isNewerVersion(etVersion.value.latest_version, etVersion.value.version))
 // 计算当前主题模式（从 theme.js 获取）
 const currentThemeMode = computed(() => themeMode.value)
 
@@ -1042,13 +1080,16 @@ const beforeCloseAccessPassword = async (action, done) => {
 
 const togglePeerSource = async (val) => {
   changingPeerSource.value = true
-  const data = { source: val ? 'test' : 'stable' }
-  await api.peers.setEuiPeerSource(data).then(() => {
+  try {
+    await api.peers.setEuiPeerSource({ source: val ? 'test' : 'stable' })
     testPeerSourceEnabled.value = val
     toast.success(t(val ? 'settings.toast.peerSourceTest' : 'settings.toast.peerSourceStable'))
-  }).finally(() => {
+  } catch (e) {
+    testPeerSourceEnabled.value = !val
+    console.error('切换节点来源失败:', e)
+  } finally {
     changingPeerSource.value = false
-  })
+  }
 }
 
 const loadPeerSource = async () => {
@@ -1063,8 +1104,13 @@ const loadPeerSource = async () => {
 
 const savePeerSource = async () => {
   const loadingToast = toast.loading(t('settings.toast.saving'))
-  await api.peers.setPeerSource({ peer_source: peerSource.value })
-  loadingToast.clear()
+  try {
+    await api.peers.setPeerSource({ peer_source: peerSource.value })
+  } catch (e) {
+    console.error('保存初始节点失败:', e)
+  } finally {
+    loadingToast.clear()
+  }
 }
 
 const addPeerSource = () => {
@@ -1116,7 +1162,7 @@ const installEtCore = () => {
       const { data: installResp } = await api.etCore.install({ version: etVersion.value.selected_version })
       const installId = installResp.install_id
 
-      const pollTimer = setInterval(async () => {
+      const pollTimer = startPoll(async () => {
         try {
           const { data: progress } = await api.etCore.getInstallProgress({ install_id: installId })
           pollErrorCount = 0
@@ -1124,7 +1170,7 @@ const installEtCore = () => {
           loadingToast.content = `${progress.description} (${progress.current_progress}%)`
 
           if (progress.status === 1) {
-            clearInterval(pollTimer)
+            stopPoll(pollTimer)
             etInstallProgress.value = { ...progress, active: false }
             loadingToast.clear()
             toast.success(progress.description || t('settings.toast.kernelInstalled', { version: etVersion.value.selected_version }))
@@ -1134,7 +1180,7 @@ const installEtCore = () => {
             }
             resolve()
           } else if (progress.status === 2) {
-            clearInterval(pollTimer)
+            stopPoll(pollTimer)
             etInstallProgress.value = { ...progress, active: false }
             loadingToast.clear()
             toast.error(progress.description || t('settings.toast.updateFailed'))
@@ -1143,7 +1189,7 @@ const installEtCore = () => {
         } catch (e) {
           pollErrorCount++
           if (pollErrorCount >= 3) {
-            clearInterval(pollTimer)
+            stopPoll(pollTimer)
             etInstallProgress.value = { ...etInstallProgress.value, active: false }
             loadingToast.clear()
             reject(e)
@@ -1227,6 +1273,7 @@ const getSysInfo = async () => {
     httpsAvailable.value = data.https_available !== undefined ? data.https_available : false
     httpsEnabled.value = data.https_enabled !== undefined ? data.https_enabled : false
     systemTrayEnabled.value = data.system_tray_enabled !== undefined ? data.system_tray_enabled : true
+    applyUpdateNotifySettings(data)
     accessPasswordEnabled.value = data.access_password_enabled !== undefined ? data.access_password_enabled : false
     localAccessAuth.value = data.local_access_auth !== undefined ? !!data.local_access_auth : false
     tokenTtl.value = data.access_token_ttl !== undefined ? data.access_token_ttl : (30 * 60)
@@ -1243,7 +1290,7 @@ const getSysInfo = async () => {
 
 const installEuiVersion = (versionType) => {
   return new Promise(async (resolve, reject) => {
-    if (window.location.href.indexOf('/cgi/ThirdParty/EasyTier-EUI.User/index.cgi') !== -1) {
+    if (forUser.value) {
       toast.error(t('settings.toast.liteNotSupported'))
       resolve()
       return
@@ -1257,7 +1304,7 @@ const installEuiVersion = (versionType) => {
       const { data: updateResp } = await api.etEui.update({ ver_tag: versionType })
       const updateId = updateResp.update_id
 
-      let pollTimer = setInterval(async () => {
+      const pollTimer = startPoll(async () => {
         try {
           const { data: progress } = await api.etEui.getUpdateProgress({ update_id: updateId })
           pollErrorCount = 0
@@ -1268,7 +1315,7 @@ const installEuiVersion = (versionType) => {
           loadingToast.content = `${progress.description} (${progress.current_progress}%)`
 
           if (progress.status === 1) {
-            clearInterval(pollTimer)
+            stopPoll(pollTimer)
             updateProgress.value = { ...progress, active: false }
             loadingToast.clear()
             toast.success(progress.description || t('settings.toast.updateReady'))
@@ -1280,7 +1327,7 @@ const installEuiVersion = (versionType) => {
               waitForRestart(targetVersion)
             }
           } else if (progress.status === 2) {
-            clearInterval(pollTimer)
+            stopPoll(pollTimer)
             updateProgress.value = { ...progress, active: false }
             loadingToast.clear()
             toast.error(progress.description || t('settings.toast.updateFailed'))
@@ -1289,7 +1336,7 @@ const installEuiVersion = (versionType) => {
         } catch (e) {
           pollErrorCount++
           if (pollErrorCount >= 3 && targetVersion) {
-            clearInterval(pollTimer)
+            stopPoll(pollTimer)
             updateProgress.value = { ...updateProgress.value, active: false }
             loadingToast.clear()
             resolve()
@@ -1312,12 +1359,12 @@ const waitForRestart = (targetVersion) => {
   const waitingToast = toast.loading(t('settings.toast.restarting'))
   let retryCount = 0
 
-  const checkRestart = setInterval(async () => {
+  const checkRestart = startPoll(async () => {
     retryCount++
     try {
       const { data: sysInfo } = await api.settings.getSysInfo()
       if (sysInfo.build_version === targetVersion) {
-        clearInterval(checkRestart)
+        stopPoll(checkRestart)
         waitingToast.clear()
         buildVersion.value = sysInfo.build_version
         toast.success(t('settings.toast.updateCompleted'))
@@ -1328,7 +1375,7 @@ const waitForRestart = (targetVersion) => {
     }
 
     if (retryCount >= 60) {
-      clearInterval(checkRestart)
+      stopPoll(checkRestart)
       waitingToast.clear()
       toast.error(t('settings.updateTimeout'))
     }
@@ -1352,7 +1399,7 @@ const setEtLogLevel = async (level) => {
   const loadingToast = toast.loading(t('settings.settingLogLevel'))
   try {
     await api.etCore.setEtLogLevel({ level: level })
-    const selectedLabel = logLevelOptions.value.filter(item => item.value === level)[0].label
+    const selectedLabel = logLevelOptions.value.find(item => item.value === level)?.label || level
     toast.success(t('settings.logLevelSet', {label: selectedLabel}))
   } finally {
     loadingToast.clear()
@@ -1371,13 +1418,8 @@ const changeLogLevel = async (level) => {
 }
 
 const deleteLog = async () => {
-  return new Promise((resolve) => {
-    api.settings.deleteLog().then(data => {
-      toast.success(data.data || t('settings.logDeleted'))
-    }).finally(() => {
-      resolve()
-    })
-  })
+  const { data } = await api.settings.deleteLog()
+  toast.success(data || t('settings.logDeleted'))
 }
 
 const downloadLog = async () => {
@@ -1397,17 +1439,16 @@ const downloadLog = async () => {
   }
 }
 
-const getEuiReleaseInfo = (refresh=false, showTip = true) => {
-  return new Promise((resolve, reject) => {
-    api.etEui.getReleaseInfo({'refresh': refresh, 'no_assets': true }).then((data) => {
-      euiReleaseInfo.value = data.data
-      if (refresh && showTip) {
-        toast.success(t('settings.versionRefreshed', {update_time: formatDate(data.data.update_time)}))
-      }
-    }).finally((error) => {
-      resolve()
-    })
-  })
+const getEuiReleaseInfo = async (refresh = false, showTip = true) => {
+  try {
+    const { data } = await api.etEui.getReleaseInfo({ refresh, no_assets: true })
+    euiReleaseInfo.value = data
+    if (refresh && showTip) {
+      toast.success(t('settings.versionRefreshed', { update_time: formatDate(data.update_time) }))
+    }
+  } catch (e) {
+    console.error('获取易组网版本信息失败:', e)
+  }
 }
 
 const setupShowEuiReleaseInfo = (releaseType) => {
@@ -1418,44 +1459,31 @@ const setupShowEuiReleaseInfo = (releaseType) => {
   euiChangeMarkdown.value = `
 # ${ info.version }
 >  ${formatDate(euiReleaseInfo.value.update_time)} ${t('settings.about.changelogDownloadCount')}  ${info.download_count }
-## 更新内容
+## ${t('common.updateContent')}
 ${ info.changelog }
 `
   showEuiReleaseInfo.value = true
 }
 
-const handleShowEtChangeLog = () => {
+const handleShowEtChangeLog = async () => {
   const selectedVersion = etVersion.value.selected_version
-  return new Promise((resolve, reject) => {
-    api.etCore.getVersionChangeLog({
-      version: selectedVersion
-    }).then(data => {
-      etChangeLog.value = data.data || ''
-      showEtChangeLog.value = true
-    })
-  }).finally(() => {
-    resolve()
-  })
+  try {
+    const { data } = await api.etCore.getVersionChangeLog({ version: selectedVersion })
+    etChangeLog.value = data || ''
+    showEtChangeLog.value = true
+  } catch (e) {
+    console.error('获取内核更新内容失败:', e)
+  }
 }
 
 const deleteCache = async () => {
-  return new Promise((resolve, reject) => {
-    api.settings.deleteCache().then(data => {
-      toast.success(data.data || t('settings.cacheCleared'))
-    }).finally(() => {
-      resolve()
-    })
-  })
+  const { data } = await api.settings.deleteCache()
+  toast.success(data || t('settings.cacheCleared'))
 }
 
 const releaseConfig = async () => {
-  return new Promise((resolve, reject) => {
-    api.settings.releaseConfig().then(data => {
-      toast.success(data.data || t('common.save'))
-    }).finally(() => {
-      resolve()
-    })
-  })
+  const { data } = await api.settings.releaseConfig()
+  toast.success(data || t('common.save'))
 }
 
 const extractRealGithubUrl = (url) => {
@@ -1497,7 +1525,7 @@ const confirmGithubDownload = async () => {
 }
 
 const formatDate = (date, sep = '-') => {
-    const f = new Intl.DateTimeFormat('zh-CN', {
+    const f = new Intl.DateTimeFormat(LOCALE_TAG_MAP[locale.value] || 'zh-CN', {
         year: 'numeric',
         month: '2-digit',
         day: '2-digit',
@@ -1545,6 +1573,8 @@ onUnmounted(() => {
     window.removeEventListener('resize', resizeHandler)
     resizeHandler = null
   }
+  stopAllPolls()
+  clearTimeout(devClickResetTimer)
 })
 </script>
 
@@ -1581,11 +1611,11 @@ onUnmounted(() => {
 }
 
 :deep(.settings-collapse-inner .var-collapse-item__header) {
-  padding: 12px 16px;
+  padding: 14px 20px;
 }
 
 :deep(.settings-collapse-inner .var-collapse-item__content) {
-  padding: 0 16px 8px;
+  padding: 0 20px 12px;
 }
 
 .block-title {
@@ -1719,8 +1749,8 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 12px;
-  padding-bottom: 12px;
-  margin-bottom: 12px;
+  padding-bottom: 16px;
+  margin-bottom: 16px;
   border-bottom: 1px solid rgba(var(--color-outline-variant-rgb), 0.55);
 }
 
@@ -1744,6 +1774,11 @@ onUnmounted(() => {
   cursor: pointer;
 }
 
+.theme-option:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
 .theme-option.active {
   border-color: var(--color-primary);
   background: var(--color-primary-container);
@@ -1760,9 +1795,9 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 0;
+  padding: 14px 0;
   gap: 6px;
-  min-height: 56px;
+  min-height: 60px;
   box-sizing: border-box;
   border-bottom: 1px solid rgba(var(--color-outline-variant-rgb), 0.55);
   flex-wrap: wrap;
@@ -1819,6 +1854,46 @@ onUnmounted(() => {
 
 .setting-input-group .visit-url-input {
   flex: 1;
+}
+
+/* 应用更新提醒档位（进阶式：关闭 → 稳定版 → 预发版） */
+.notify-level {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--color-surface-container);
+  border: 1px solid var(--color-outline-variant);
+}
+
+.notify-level__item {
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  padding: 7px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.notify-level__item:hover {
+  background: var(--color-surface-container-high);
+  color: var(--color-text);
+}
+
+.notify-level__item.active {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.notify-level__item:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 
@@ -2014,17 +2089,25 @@ onUnmounted(() => {
 /*  padding: 6px 0;*/
 /*}*/
 
-.markdown-renderer {
-  padding: 16px;
-  max-height: 560px;
-  overflow-y: auto;
-}
-
 /* 移动端响应式 */
 @media (max-width: 767px) {
   .settings-page {
     padding: var(--page-gutter);
     padding-bottom: calc(64px + var(--safe-area-inset-bottom, 0px) + 16px);
+  }
+
+  /* 小屏收窄卡片内边距，把宽度留给内容 */
+  :deep(.settings-collapse-inner .var-collapse-item__header) {
+    padding: 12px 16px;
+  }
+
+  :deep(.settings-collapse-inner .var-collapse-item__content) {
+    padding: 0 16px 10px;
+  }
+
+  .theme-options {
+    padding-bottom: 12px;
+    margin-bottom: 12px;
   }
 
   /* 小屏收缩右侧控件宽度，避免左侧文案被挤到换行 */
@@ -2040,6 +2123,10 @@ onUnmounted(() => {
 
   .setting-label {
     min-width: 84px;
+  }
+
+  .notify-level__item {
+    padding: 7px 8px;
   }
 
   /* 内核版本行：下拉菜单需完整展示版本号/下载量/预发标记，

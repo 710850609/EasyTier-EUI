@@ -342,6 +342,8 @@ export const api = {
     setIgnoreSslErrors: (params = {}) => post('/settings/set_ignore_ssl_errors', params),
     setHttpsEnabled: (params = {}) => post('/settings/set_https_enabled', params),
     setSystemTrayEnabled: (params = {}) => post('/settings/set_system_tray_enabled', params),
+    setUpdateNotifyKernel: (params = {}) => post('/settings/set_update_notify_kernel', params, {}, { toastError: false }),
+    setUpdateNotifyAppLevel: (params = {}) => post('/settings/set_update_notify_app_level', params, {}, { toastError: false }),
     restartWeb: () => post('/settings/restart_web'),
   },
   // et app

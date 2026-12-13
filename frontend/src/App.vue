@@ -16,7 +16,8 @@ import AuthLogin from './components/AuthLogin.vue'
   --safe-area-inset-left: env(safe-area-inset-left, 0px);
   /* 页面级间距节奏：统一各页面顶部留白与卡片间距 */
   --page-gutter: 16px;
-  --section-gap: 16px;
+  /* 区块之间留出呼吸感；移动端在下方媒体查询中收窄，避免一屏内容过少 */
+  --section-gap: 24px;
   /* 无工具栏页面（Settings / Stun / Software）的额外顶部留白：
      内容区自身已提供 --page-gutter，再叠加同等留白后首屏内容距顶 32px，
      与工具栏页面的控件视觉中心（约 50px）接近，切换页面时视线不跳动 */
@@ -25,6 +26,9 @@ import AuthLogin from './components/AuthLogin.vue'
      侧边栏 logo 区高度 = offset + height，保证两条分割线落在同一水平线上 */
   --toolbar-offset: 16px;
   --toolbar-height: 68px;
+  /* 侧边栏宽度：展开态 / 折叠图标栏。布局偏移与浮层定位统一引用，避免多处硬编码 */
+  --sidebar-width: 200px;
+  --sidebar-width-collapsed: 72px;
   --app-primary: var(--color-primary);
   /* 字体栈：按「平台原生 UI 字体 → 中文系统字体 → 兜底无衬线」顺序排列，
      Windows / macOS / Linux / Android / iOS / HarmonyOS 各自命中本机原生字体，
@@ -141,6 +145,11 @@ body {
 
 /* 移动端：设置页隐藏竖向滚动条，保留上下滚动 */
 @media (max-width: 767px) {
+  /* 小屏信息密度更高，区块间距收回到 16px */
+  :root {
+    --section-gap: 16px;
+  }
+
   .content-wrapper:has(.settings-page) {
     scrollbar-width: none;
     -ms-overflow-style: none;

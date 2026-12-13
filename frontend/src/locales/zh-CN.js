@@ -113,6 +113,11 @@ export default {
       title: 'STUN 穿透',
     },
     repoStats: {
+      download: '下载量',
+      stars: 'Stars',
+      feedback: '反馈',
+      reward: '赞赏',
+      more: '更多',
       downloadTip: 'GitHub 累计下载量：{count} 次',
       starsTip: 'GitHub Stars：{count}\n点击前往点亮',
       feedbackTip: '建议或问题反馈\n点击前往提交 Issue',
@@ -163,6 +168,19 @@ export default {
     prereleaseVersion: '预发版本',
     easytierDoc: 'EasyTier文档',
     checkUpdate: '检查更新',
+    updateNotify: '更新提醒',
+    appUpdateNotify: '更新提醒',
+    appUpdateNotifyTip: '预发版提醒同时包含稳定版更新',
+    notifyLevel: {
+      off: '关闭',
+      stable: '稳定版',
+      prerelease: '预发版',
+    },
+    notify: {
+      kernelUpdate: '内核 EasyTier 有新版本 v{version}',
+      stableUpdate: '易组网稳定版 v{version} 已发布',
+      prereleaseUpdate: '易组网预发版 v{version} 已发布',
+    },
 
     version: '版本',
     stable: '稳定',

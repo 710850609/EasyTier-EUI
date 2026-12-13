@@ -5,7 +5,6 @@
         :active="activeMenu"
         v-model:collapsed="isMenuCollapsed"
         @update:active="handleMenuChange"
-        class="side-menu"
       />
 
       <main class="main-content" :class="{ 'has-bottom-nav': isMobile }">
@@ -22,15 +21,19 @@
         :active="activeMenu"
         @update:active="handleMenuChange"
       />
+
+      <update-notify-bar />
     </div>
 </template>
 
 <script setup>
 import SideMenu from './SideMenu.vue'
 import BottomNav from './BottomNav.vue'
+import UpdateNotifyBar from './UpdateNotifyBar.vue'
+import { checkUpdates } from '../composables/useUpdateNotify.js'
 import { componentMap, filteredMenuTree, setCurrentPlatform } from '../config/menu.js'
 import { isDark } from '../config/theme.js'
-import { VCONSOLE_ENABLED_KEY } from '../config/storage-keys.js'
+import { VCONSOLE_ENABLED_KEY, SIDEBAR_COLLAPSED_KEY } from '../config/storage-keys.js'
 import { useI18n } from 'vue-i18n'
 import toast from './toast.js'
 import api from '../utils/api.js'
@@ -42,8 +45,30 @@ const Empty = defineAsyncComponent(() => import('../views/Empty.vue'))
 
 const isMobile = ref(window.innerWidth < 768)
 const activeMenu = ref('nodes')
-const isMenuCollapsed = ref(false)
+
+// 首次渲染前就确定折叠状态：避免先按展开态绘制、挂载后再收起造成首屏抖动。
+// 用户已手动设置过则以其为准，否则平板上默认折叠为图标栏。
+const SIDEBAR_AUTO_COLLAPSE_WIDTH = 1024
+const readInitialCollapsed = () => {
+  try {
+    const saved = localStorage.getItem(SIDEBAR_COLLAPSED_KEY)
+    if (saved !== null) return saved === 'true'
+  } catch (e) {
+    // 读取失败时按视口宽度决定
+  }
+  return window.innerWidth < SIDEBAR_AUTO_COLLAPSE_WIDTH
+}
+const isMenuCollapsed = ref(readInitialCollapsed())
 const fastSettingMode = ref(false)
+
+// 折叠状态只在这里持久化，SideMenu 仅通过 v-model 上报，保持单一数据源
+watch(isMenuCollapsed, (val) => {
+  try {
+    localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(val))
+  } catch (e) {
+    // 隐私模式等场景写缓存失败，忽略即可
+  }
+})
 
 const handleMenuChange = (key) => {
   activeMenu.value = key
@@ -68,14 +93,21 @@ const loadRepoStats = async (force = false) => {
   if (repoStatsLoading.value || (repoStatsLoaded && !force)) return
   repoStatsLoading.value = true
   try {
-    const { data } = await api.settings.getSysInfo({ keys: 'repo_stars,release_info' })
+    // 合并请求：同时获取平台信息、仓库统计与更新提醒所需字段，避免重复调用 sys_info
+    const { data } = await api.settings.getSysInfo({
+      keys: 'platform,repo_stars,release_info,build_version,et_version,update_notify_kernel,update_notify_app_level',
+    })
     if (data) {
+      if (data.platform) {
+        setCurrentPlatform(data.platform)
+      }
       const stars = data.repo_stars?.stars
       if (typeof stars === 'number') repoStats.stars = stars
       const totalDownload = data.release_info?.total_download
       if (typeof totalDownload === 'number') repoStats.totalDownload = totalDownload
       const hasData = (repoStats.stars ?? 0) > 0 || (repoStats.totalDownload ?? 0) > 0
-      if (hasData) {
+      const releaseMissing = !data.release_info?.latest_release?.version && !data.release_info?.latest_prerelease?.version
+      if (hasData && !releaseMissing) {
         repoStatsLoaded = true
         repoStatsRetryCount = 0
         clearTimeout(repoStatsRetryTimer)
@@ -89,6 +121,8 @@ const loadRepoStats = async (force = false) => {
           loadRepoStats(true)
         }, delay)
       }
+      // 复用本次 sys_info 结果检查更新提醒（不重复请求）
+      checkUpdates(false, data)
     }
   } catch (e) {
     console.error('获取仓库统计信息失败:', e)
@@ -179,12 +213,7 @@ onMounted(() => {
   window.addEventListener('resize', handleResizeDebounced)
   handleResize()
   loadVConsole()
-  api.settings.getSysInfo({ keys: 'platform' }).then(res => {
-    if (res?.data?.platform) {
-      setCurrentPlatform(res.data.platform)
-    }
-  }).catch(() => {})
-  // 仓库统计信息：异步加载，不阻塞首屏（后端返回缓存旧值并后台刷新）
+  // 仓库统计信息 + 平台信息 + 更新提醒：统一走一次 sys_info，异步加载不阻塞首屏
   loadRepoStats()
 })
 
@@ -203,6 +232,16 @@ onUnmounted(() => {
   min-width: 0;
   overflow: hidden;
   padding: var(--safe-area-inset-top, 0px) var(--safe-area-inset-right, 0px) var(--safe-area-inset-bottom, 0px) var(--safe-area-inset-left, 0px);
+  /* 侧栏占位宽度：给底部通知条等全局浮层引用，避免盖住侧栏底部入口 */
+  --layout-sidebar-offset: var(--sidebar-width, 200px);
+}
+
+.layout.menu-collapsed {
+  --layout-sidebar-offset: var(--sidebar-width-collapsed, 72px);
+}
+
+.layout.is-mobile {
+  --layout-sidebar-offset: 0px;
 }
 
 .layout::before {
@@ -221,15 +260,6 @@ onUnmounted(() => {
   background: var(--color-body);
 }
 
-.side-menu {
-  flex-shrink: 0;
-  position: fixed;
-  left: var(--safe-area-inset-left, 0px);
-  top: var(--safe-area-inset-top, 0px);
-  height: calc(var(--app-height, 100vh) - var(--safe-area-inset-top, 0px) - var(--safe-area-inset-bottom, 0px));
-  z-index: 100;
-}
-
 .main-content {
   flex: 1;
   display: flex;
@@ -237,12 +267,12 @@ onUnmounted(() => {
   overflow: hidden;
   min-width: 0;
   min-height: 0;
-  margin-left: 200px;
+  margin-left: var(--sidebar-width, 200px);
   transition: margin-left 0.3s ease;
 }
 
 .menu-collapsed .main-content {
-  margin-left: 72px;
+  margin-left: var(--sidebar-width-collapsed, 72px);
 }
 
 .main-content.has-bottom-nav {
@@ -313,40 +343,5 @@ onUnmounted(() => {
 
 .layout.is-mobile .content-wrapper.has-submenu-title {
   padding-top: 0;
-}
-
-/* 媒体查询作为后备 */
-@media (max-width: 767px) {
-  .layout {
-    flex-direction: column;
-    height: var(--app-height, 100vh);
-    padding: 0;
-    position: relative;
-  }
-  
-  .side-menu {
-    position: relative;
-    width: 100%;
-    height: auto;
-  }
-  
-  .main-content {
-    width: 100%;
-    margin-left: 0;
-  }
-  
-  .content-wrapper {
-    overflow-x: hidden;
-    overflow-y: auto;
-    padding: 0;
-    padding-top: var(--safe-area-inset-top, 0px);
-    flex: 1;
-    min-width: 0;
-    min-height: 0;
-  }
-
-  .content-wrapper[data-scroll="inner"] {
-    overflow: hidden;
-  }
 }
 </style>

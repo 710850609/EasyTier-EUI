@@ -109,6 +109,11 @@ export default {
       title: '系統設定',
     },
     repoStats: {
+      download: '下載量',
+      stars: 'Stars',
+      feedback: '回報',
+      reward: '讚賞',
+      more: '更多',
       downloadTip: 'GitHub 累計下載量：{count} 次',
       starsTip: 'GitHub Stars：{count}\n點擊前往點亮',
       feedbackTip: '建議或問題回報\n點擊前往提交 Issue',
@@ -159,6 +164,19 @@ export default {
     prereleaseVersion: '預發版本',
     easytierDoc: 'EasyTier文件',
     checkUpdate: '檢查更新',
+    updateNotify: '更新提醒',
+    appUpdateNotify: '更新提醒',
+    appUpdateNotifyTip: '預發版提醒同時包含穩定版更新',
+    notifyLevel: {
+      off: '關閉',
+      stable: '穩定版',
+      prerelease: '預發版',
+    },
+    notify: {
+      kernelUpdate: '核心 EasyTier 有新版本 v{version}',
+      stableUpdate: '易組網穩定版 v{version} 已發佈',
+      prereleaseUpdate: '易組網預發版 v{version} 已發佈',
+    },
 
     version: '版本',
     stable: '穩定',

@@ -258,7 +258,7 @@ const downloadEui = (arch) => {
 .download-card {
   padding: 24px;
   border-radius: 20px;
-  margin-bottom: 20px;
+  margin-bottom: var(--section-gap);
   text-align: center;
   background: var(--color-surface-container-low) !important;
   border: none;
