@@ -1226,16 +1226,6 @@
         ></svg-icon>
       </var-button>
     </div>
-    <div v-if="qrZoomLevels.length > 1" class="qr-zoom-bar">
-      <button
-        v-for="level in qrZoomLevels"
-        :key="level"
-        type="button"
-        class="qr-zoom-chip"
-        :class="{ 'qr-zoom-chip-active': isQrZoomActive(level) }"
-        @click="setQrZoom(level)"
-      >{{ level }}x</button>
-    </div>
     <var-button
       v-if="flashAvailable"
       text
@@ -2231,23 +2221,6 @@ const qrUpdateScanRegion = () => {
   if (!scanner || !video) return
   // qr-scanner 只在 loadedmetadata / play 时重算 scanRegion，缩放变化需要手动刷新
   scanner._scanRegion = qrCalculateScanRegion(video)
-}
-
-const qrZoomLevels = computed(() => {
-  const max = Math.max(1, qrZoomMax.value)
-  return [1, 2, 3, 4].filter((level) => level <= max + 0.01)
-})
-
-const isQrZoomActive = (level) => Math.abs(qrZoomScale.value - level) < 0.2
-
-const setQrZoom = (level) => {
-  qrZoomScale.value = Math.min(qrZoomMax.value, Math.max(1, level))
-  if (qrHardwareZoom.value) {
-    qrApplyHardwareZoom()
-  } else {
-    qrUpdateScanRegion()
-  }
-  vibrate()
 }
 
 // 把捏合倍率换算成驱动的 zoom 约束；用串行队列合并高频 touchmove
@@ -4591,37 +4564,6 @@ html.dark .port-forward-row {
 .qr-camera-btn {
   margin-left: auto;
   color: #fff !important;
-}
-
-.qr-zoom-bar {
-  position: absolute;
-  top: calc(72px + env(safe-area-inset-top, 0px));
-  left: 0;
-  right: 0;
-  z-index: 3;
-  display: flex;
-  justify-content: center;
-  gap: 10px;
-}
-
-.qr-zoom-chip {
-  min-width: 44px;
-  padding: 5px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.4);
-  color: rgba(255, 255, 255, 0.85);
-  font-size: 13px;
-  line-height: 1.2;
-  -webkit-tap-highlight-color: transparent;
-  cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-}
-
-.qr-zoom-chip-active {
-  background: rgba(79, 192, 141, 0.9);
-  border-color: rgba(79, 192, 141, 0.9);
-  color: #fff;
 }
 
 .qr-flash-btn {
