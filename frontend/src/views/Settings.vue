@@ -124,7 +124,7 @@
                 </template>
               </var-select>
             </div>
-            <div class="setting-row">
+            <div class="setting-row" style="flex-direction: column; align-items: stretch;">
               <div class="setting-actions">
                 <var-chip v-if="hasNewVersion" type="warning" size="mini" plain>{{ $t('common.canUpgrade') }}</var-chip>
                 <var-button type="primary" size="small" @click="installEtCore()" auto-loading :loading="etInstallProgress.active" :disabled="!etVersion.selected_version">
@@ -136,22 +136,22 @@
                   {{ $t('common.updateContent') }}
                 </var-button>
               </div>
+              <div v-if="etInstallProgress.active" style="display: flex; flex-direction: column; margin-top: 8px;">
+                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                  <span style="font-size: 13px; color: var(--color-text-secondary);">{{ etInstallProgress.description }}</span>
+                  <span style="font-size: 13px; color: var(--color-primary);">{{ etInstallProgress.current_progress }}%</span>
+                </div>
+                <var-progress
+                  :value="Number(etInstallProgress.current_progress) || 0"
+                  :color="'var(--color-primary)'"
+                  line-width="6"
+                  ripple
+                />
+              </div>
             </div>
             <div class="setting-row">
               <span class="setting-label">{{ $t('settings.updateNotify') }}</span>
               <var-switch variant :size="switchSize" v-model="kernelNotifyEnabled" @change="setKernelNotify" />
-            </div>
-            <div class="setting-row" v-if="etInstallProgress.active" style="flex-direction: column; align-items: stretch;">
-              <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                <span style="font-size: 13px; color: var(--color-text-secondary);">{{ etInstallProgress.description }}</span>
-                <span style="font-size: 13px; color: var(--color-primary);">{{ etInstallProgress.current_progress }}%</span>
-              </div>
-              <var-progress
-                :value="Number(etInstallProgress.current_progress) || 0"
-                :color="'var(--color-primary)'"
-                line-width="6"
-                ripple
-              />
             </div>
           </div>
         </var-collapse-item>

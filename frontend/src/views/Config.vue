@@ -2289,22 +2289,47 @@ const onQrTouchEnd = (e) => {
 const QR_FRONT_CAMERA_RE = /front|facetime|user|前置|前面/i
 const QR_BACK_CAMERA_RE = /back|rear|environment|wide|ultra|tele|main|后置|背面/i
 
-// 浏览器只暴露「逻辑摄像头」，iOS 会把后置广角/超广角/长焦分别列出，
-// 安卓 Chrome 通常只有一个后置，此时不会显示切换按钮。
+// 直接拿 InputDeviceInfo：Chrome 在设备对象上就能读 facingMode，比猜标签可靠
+const qrEnumerateCameras = async () => {
+  if (!navigator.mediaDevices?.enumerateDevices) return []
+  const devices = await navigator.mediaDevices.enumerateDevices()
+  return devices
+    .filter((device) => device.kind === 'videoinput')
+    .map((device, index) => {
+      let facing = ''
+      try {
+        const raw = device.getCapabilities?.().facingMode
+        facing = (Array.isArray(raw) ? raw[0] : raw) || ''
+      } catch {
+        // 部分实现不提供 InputDeviceInfo.getCapabilities
+      }
+      return {
+        id: device.deviceId,
+        label: device.label || `Camera ${index + 1}`,
+        facing,
+      }
+    })
+}
+
+const qrIsRearCamera = (camera) => {
+  if (camera.facing) return camera.facing === 'environment'
+  return QR_BACK_CAMERA_RE.test(camera.label) && !QR_FRONT_CAMERA_RE.test(camera.label)
+}
+
+// 只有平台把多颗后置镜头作为独立设备暴露时（例如 iOS Safari）才会出现切换入口。
+// 安卓 WebView 只暴露一个逻辑后置 camera，这里会得到 1，因此不显示按钮。
 const qrLoadCameras = async () => {
   qrCameraList.value = []
   qrCameraIndex.value = 0
   try {
-    const cameras = await QrScanner.listCameras(true)
-    console.info('[QR] cameras:', (cameras || []).map((c) => `${c.label}(${(c.id || '').slice(0, 8)})`).join(', '))
-    if (!cameras || cameras.length < 2) return
+    const cameras = await qrEnumerateCameras()
+    console.info('[QR] cameras:', cameras.map((c) => `${c.label}[${c.facing || 'unknown'}]`).join(', '))
+    const rear = cameras.filter(qrIsRearCamera)
+    console.info('[QR] rear cameras:', rear.length, rear.length > 1 ? '(switch entry shown)' : '(no switch entry)')
+    if (rear.length < 2) return
+    qrCameraList.value = rear.map(({ id, label }) => ({ id, label }))
     const currentId = qrVideoTrack()?.getSettings?.().deviceId
-    // 只保留标签可判定为后置的摄像头：安卓 WebView 只暴露一个逻辑后置，
-    // 标签缺失时宁可不出切换入口，也不要切到前置
-    const list = cameras.filter((c) => QR_BACK_CAMERA_RE.test(c.label) && !QR_FRONT_CAMERA_RE.test(c.label))
-    if (list.length < 2) return
-    qrCameraList.value = list
-    const index = list.findIndex((c) => c.id === currentId)
+    const index = rear.findIndex((c) => c.id === currentId)
     qrCameraIndex.value = index >= 0 ? index : 0
   } catch (err) {
     console.warn('List cameras failed:', err)
