@@ -819,7 +819,6 @@ export default {
     dockerDesc: 'Description',
     dockerLatest: 'Stable (Recommandé)',
     dockerEdge: 'Pré-version',
-    dockerDev: 'Développement',
     dockerComposeTitle: 'Configuration complète',
     dockerComposeDesc: 'Les configs et données sont sauvegardées dans les dossiers config et logs du répertoire courant',
   }

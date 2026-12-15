@@ -834,7 +834,6 @@ export default {
     dockerDesc: '说明',
     dockerLatest: '正式版（推荐）',
     dockerEdge: '预发版',
-    dockerDev: '开发版',
     dockerComposeTitle: '完整配置参考',
     dockerComposeDesc: '配置文件和数据会保存在当前目录的 config 和 logs 文件夹中',
   },

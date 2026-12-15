@@ -2,9 +2,10 @@
   <var-popup
     v-model:show="showLocal"
     position="bottom"
+    class="log-viewer-popup"
     :teleport="false"
     :overlay-style="{ background: 'transparent' }"
-    :style="{ height: isMobile ? '85vh' : '70vh', borderRadius: '16px 16px 0 0', '--popup-content-background-color': 'transparent' }"
+    :style="{ height: isMobile ? '85vh' : '70vh', borderRadius: '16px 16px 0 0' }"
     @closed="handleClosed"
   >
     <div class="log-viewer">
@@ -315,10 +316,6 @@ onUnmounted(() => {
   overflow: hidden;
 }
 
-:deep(.var-popup--content-background-color) {
-  background-color: transparent !important;
-}
-
 .log-viewer-toolbar {
   display: flex;
   align-items: center;
@@ -328,7 +325,7 @@ onUnmounted(() => {
   flex-shrink: 0;
   gap: 12px;
   flex-wrap: wrap;
-  background: rgba(var(--color-surface-container-rgb), 0);
+  background: rgba(var(--color-surface-container-rgb, 244, 247, 252), 0.76);
   backdrop-filter: blur(16px) saturate(140%);
   -webkit-backdrop-filter: blur(16px) saturate(140%);
 }
@@ -435,5 +432,29 @@ onUnmounted(() => {
 
 html.dark .log-viewer-content {
   background: rgba(13, 17, 23, 0.3) !important;
+}
+
+html.dark .log-viewer-toolbar {
+  background: rgba(var(--color-surface-container-rgb, 27, 35, 49), 0.68);
+}
+
+/* 日志浮层自带深色内容区和玻璃标题栏：
+   去掉全局 .var-popup__content 的浅色底、描边、顶部高光和环形内发光，
+   避免亮色模式下日志面板顶部/左右出现三条白边。
+   注意 class 会落在 .var-popup__content 自身（而非外层根节点），因此用 :global 直接匹配 */
+:global(.log-viewer-popup.var-popup__content),
+:global(.log-viewer-popup.var-popup__content.var-popup--bottom),
+:global(html.dark .log-viewer-popup.var-popup__content) {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-radius: 16px 16px 0 0 !important;
+}
+
+:global(.log-viewer-popup.var-popup__content::before),
+:global(.log-viewer-popup.var-popup__content::after) {
+  display: none !important;
 }
 </style>

@@ -907,7 +907,6 @@ export default {
     dockerDesc: '說明',
     dockerLatest: '正式版（推薦）',
     dockerEdge: '預發版',
-    dockerDev: '開發版',
     dockerComposeTitle: '完整配置參考',
     dockerComposeDesc: '配置檔和資料會儲存在當前目錄的 config 和 logs 資料夾中',
   }

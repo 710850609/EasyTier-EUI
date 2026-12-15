@@ -67,11 +67,6 @@
                 <td align="center">amd64 / arm64 / riscv64</td>
                 <td align="center">{{ $t('software.dockerEdge') }}</td>
               </tr>
-              <tr>
-                <td align="center"><code>dev</code></td>
-                <td align="center">amd64 / arm64 / riscv64</td>
-                <td align="center">{{ $t('software.dockerDev') }}</td>
-              </tr>
             </tbody>
           </var-table>
         </div>
@@ -301,7 +296,7 @@ const stableBadgeUrl = computed(() => {
     margin-bottom: 16px;
   }
 
-  /* 说明文字保持原样完整展示，仅优化移动端阅读排版：左对齐、收紧字号与行距 */
+  /* 说明正文左对齐便于阅读，仅版本徽标所在行居中 */
   .version-info {
     margin-top: 14px;
     padding-top: 14px;
@@ -310,9 +305,8 @@ const stableBadgeUrl = computed(() => {
     text-align: left;
   }
 
-  .version-info :deep(.var-cell) {
-    padding-left: 0;
-    padding-right: 0;
+  .version-info :deep(.version-badge-cell) {
+    text-align: center;
   }
 
   .version-info :deep(.var-divider) {

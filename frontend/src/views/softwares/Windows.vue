@@ -18,7 +18,7 @@
           <p>{{ $t('software.selfBuildNode') }}</p>
         </var-cell>
         <var-cell><span style="font-style: italic;">{{ $t('software.etEuiAutoStartConflict') }}</span></var-cell>
-        <var-cell>
+        <var-cell class="version-badge-cell">
           <var-link type="primary" underline="none" href="https://github.com/710850609/EasyTier-EUI/releases" target="_blank"><img :src="euiStableBadgeUrl" style="border-radius: 6px" /></var-link>
         </var-cell>
       </div>
@@ -54,7 +54,7 @@
           <p>{{ $t('software.managerUsageMore') }} <var-link type="primary" href="https://easytier.cn/guide/gui/easytier-manager.html" target="_blank" underline="none">{{ $t('software.managerUsageLink') }}</var-link></p>
         </var-cell>
         <var-cell><span style="font-style: italic;">{{ $t('software.autoStartConflict') }}</span></var-cell>
-        <var-cell>
+        <var-cell class="version-badge-cell">
           <var-link type="primary" underline="none" href="https://github.com/EasyTier/easytier-manager/releases" target="_blank"><img :src="managerStableBadgeUrl" style="border-radius: 6px" /></var-link>
         </var-cell>
       </div>
@@ -387,7 +387,7 @@ const download = async (type, arch, prerelease) => {
     margin-bottom: 16px;
   }
 
-  /* 说明文字保持原样完整展示，仅优化移动端阅读排版：左对齐、收紧字号与行距 */
+  /* 说明正文左对齐便于阅读，仅版本徽标所在行居中 */
   .version-info {
     margin-top: 14px;
     padding-top: 14px;
@@ -396,9 +396,8 @@ const download = async (type, arch, prerelease) => {
     text-align: left;
   }
 
-  .version-info :deep(.var-cell) {
-    padding-left: 0;
-    padding-right: 0;
+  .version-info :deep(.version-badge-cell) {
+    text-align: center;
   }
 
   .version-info :deep(.var-divider) {
