@@ -150,7 +150,7 @@
             </div>
             <div class="setting-row">
               <span class="setting-label">{{ $t('settings.updateNotify') }}</span>
-              <var-switch variant :size="switchSize" v-model="kernelNotifyEnabled" @change="setKernelNotify" />
+              <var-switch variant :size="switchSize" v-model="kernelNotifyEnabled" :loading="kernelNotifySaving" :disabled="kernelNotifySaving" @change="setKernelNotify" />
             </div>
           </div>
         </var-collapse-item>
@@ -221,17 +221,35 @@
                   <var-icon name="help-circle-outline" size="16" class="help-icon" />
                 </help-tip>
               </span>
-              <div class="notify-level" role="radiogroup" :aria-label="$t('settings.appUpdateNotify')">
-                <button
-                  v-for="option in notifyLevelOptions"
-                  :key="option.value"
-                  type="button"
-                  role="radio"
-                  class="notify-level__item"
-                  :class="{ active: appNotifyLevel === option.value }"
-                  :aria-checked="appNotifyLevel === option.value"
-                  @click="setAppNotifyLevel(option.value)"
-                >{{ $t(option.label) }}</button>
+              <div class="notify-level-wrap">
+                <div
+                  class="notify-level"
+                  role="radiogroup"
+                  :aria-label="$t('settings.appUpdateNotify')"
+                  :aria-busy="appNotifyLevelSaving"
+                >
+                  <button
+                    v-for="option in notifyLevelOptions"
+                    :key="option.value"
+                    type="button"
+                    role="radio"
+                    class="notify-level__item"
+                    :class="{
+                      active: appNotifyLevel === option.value,
+                      'is-loading': appNotifySavingLevel === option.value,
+                    }"
+                    :aria-checked="appNotifyLevel === option.value"
+                    :disabled="appNotifyLevelSaving"
+                    @click="setAppNotifyLevel(option.value)"
+                  >
+                    <span class="notify-level__label">{{ $t(option.label) }}</span>
+                    <span
+                      v-if="appNotifySavingLevel === option.value"
+                      class="notify-level__spinner"
+                      aria-hidden="true"
+                    ></span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -664,7 +682,8 @@ import TaskProgress from '../components/TaskProgress.vue'
 import { useTask, startTask, isTaskActive, TASK_IDS } from '../composables/useTaskProgress.js'
 import { themeOptions, setThemeMode, themeMode, glassEffectEnabled, setGlassEffect } from '../config/theme.js'
 import {
-  kernelNotifyEnabled, appNotifyLevel, setKernelNotify, setAppNotifyLevel, applyUpdateNotifySettings,
+  kernelNotifyEnabled, kernelNotifySaving, appNotifyLevel, appNotifySavingLevel, appNotifyLevelSaving,
+  setKernelNotify, setAppNotifyLevel, applyUpdateNotifySettings,
 } from '../composables/useUpdateNotify.js'
 import { VCONSOLE_ENABLED_KEY } from '../config/storage-keys.js'
 import { isHapticEnabled, setHapticEnabled, isHapticSupported, vibrate } from '../utils/haptic.js'
@@ -1877,6 +1896,52 @@ onUnmounted(() => {
 }
 
 /* 应用更新提醒档位（进阶式：关闭 → 稳定版 → 预发版） */
+.notify-level-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.notify-level__item {
+  position: relative;
+}
+
+/* 分段按钮保存中：和普通按钮 loading 一致，隐藏文字并在按钮中心显示转圈 */
+.notify-level__item.is-loading .notify-level__label {
+  visibility: hidden;
+}
+
+.notify-level__spinner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  opacity: 0.8;
+  animation: notify-level-spin 0.7s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes notify-level-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notify-level__spinner {
+    animation-duration: 1.5s;
+  }
+}
+
+.notify-level__item:disabled {
+  cursor: wait;
+}
+
 .notify-level {
   display: inline-flex;
   flex: 0 0 auto;

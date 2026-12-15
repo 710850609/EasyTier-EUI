@@ -19,11 +19,21 @@ import { isNewerVersion, normalizeVersion } from '../utils/version.js'
 
 // 开关状态（内核提醒默认开启）
 const kernelNotifyEnabled = ref(true)
+const kernelNotifySaving = ref(false)
+// 最近一次成功落盘的内核提醒开关值（请求失败时用于回滚）
+let lastKernelNotify = true
 
 // 应用更新提醒档位：off | stable | prerelease（prerelease 同时包含稳定版提醒，默认预发版）
 const APP_NOTIFY_LEVELS = ['off', 'stable', 'prerelease']
 const DEFAULT_APP_NOTIFY_LEVEL = 'prerelease'
 const appNotifyLevel = ref(DEFAULT_APP_NOTIFY_LEVEL)
+// 正在保存的档位（用于在对应分段按钮展示 loading，和无值时不显示）
+const appNotifySavingLevel = ref('')
+const appNotifyLevelSaving = computed(() => !!appNotifySavingLevel.value)
+
+// 保存交互至少保持一小段 loading，避免本地接口很快返回时 loading 一闪而过
+const MIN_NOTIFY_SAVING_MS = 300
+const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms))
 
 const normalizeNotifyLevel = (level) => (
   APP_NOTIFY_LEVELS.includes(level) ? level : DEFAULT_APP_NOTIFY_LEVEL
@@ -40,6 +50,8 @@ const hasUpdateBadge = computed(() => notifications.value.length > 0)
 
 // 已检查标记：避免同一时刻重复请求（首次加载 + 轮询 + 设置页同时触发时）
 let checking = false
+// 提醒开关变更计数：用于丢弃变更前发出的旧 sys_info，避免界面被旧值闪回
+let settingsRevision = 0
 // 检查期间又有新的检查请求：等当前这次结束后补跑一次，避免开关切换被丢弃
 let pendingRecheck = false
 // 上次检查完成时间，用于「回到前台」时判断是否需要补一次
@@ -57,6 +69,7 @@ function applySettings(sysInfo) {
   if (!sysInfo) return
   if (sysInfo.update_notify_kernel !== undefined) {
     kernelNotifyEnabled.value = !!sysInfo.update_notify_kernel
+    lastKernelNotify = kernelNotifyEnabled.value
   }
   if (sysInfo.update_notify_app_level !== undefined) {
     appNotifyLevel.value = normalizeNotifyLevel(sysInfo.update_notify_app_level)
@@ -68,26 +81,67 @@ export function applyUpdateNotifySettings(sysInfo) {
   applySettings(sysInfo)
 }
 
-export const setKernelNotify = (v) => {
-  kernelNotifyEnabled.value = v
-  api.settings.setUpdateNotifyKernel({ enabled: v }).catch(() => {})
-  refreshNotify('kernel', v)
+export const setKernelNotify = async (v) => {
+  // 等待防重：保存期间忽略重复操作，并把开关状态恢复到当前已生效值
+  if (kernelNotifySaving.value) {
+    kernelNotifyEnabled.value = lastKernelNotify
+    return
+  }
+  const next = !!v
+  if (next === lastKernelNotify) {
+    kernelNotifyEnabled.value = next
+    return
+  }
+
+  kernelNotifySaving.value = true
+  kernelNotifyEnabled.value = next
+  settingsRevision++
+  try {
+    await api.settings.setUpdateNotifyKernel({ enabled: next })
+    lastKernelNotify = next
+    refreshNotify('kernel', next)
+  } catch (e) {
+    // 保存失败回滚开关，不误清提醒
+    kernelNotifyEnabled.value = lastKernelNotify
+  } finally {
+    kernelNotifySaving.value = false
+  }
 }
 
 // 应用更新提醒档位（进阶式）：关闭 < 稳定版 < 预发版（预发档位同时包含稳定版提醒）
 export const setAppNotifyLevel = async (level) => {
+  // 等待防重：保存中不允许再次切换，避免重复请求和后续 sys_info 同步竞态
+  if (appNotifyLevelSaving.value) return
   const next = normalizeNotifyLevel(level)
   if (appNotifyLevel.value === next) return
 
+  const prev = appNotifyLevel.value
   appNotifyLevel.value = next
+  appNotifySavingLevel.value = next
+  settingsRevision++
 
   // 应用类提醒先清空，再按新档位重新检查；内核提醒不受影响
   notifications.value = notifications.value.filter(n => n.type === 'kernel')
 
-  // 先等档位落盘，避免后续 sys_info 读到旧值把界面改回去
-  await api.settings.setUpdateNotifyAppLevel({ level: next }).catch(() => {})
-  if (next !== 'off') {
-    checkUpdates()
+  let saved = false
+  const startedAt = Date.now()
+  try {
+    await api.settings.setUpdateNotifyAppLevel({ level: next })
+    saved = true
+  } catch (e) {
+    // 保存失败恢复原档位，并重新检查恢复对应提醒
+    appNotifyLevel.value = prev
+  } finally {
+    // 即使接口很快返回，也让按钮 loading 保持完整可见
+    const remain = MIN_NOTIFY_SAVING_MS - (Date.now() - startedAt)
+    if (remain > 0) await wait(remain)
+    appNotifySavingLevel.value = ''
+  }
+
+  if (saved) {
+    if (next !== 'off') checkUpdates()
+  } else {
+    checkUpdates(false)
   }
 }
 
@@ -111,6 +165,7 @@ export async function checkUpdates(retry = true, sysInfo = null) {
     return
   }
   checking = true
+  const revisionAtStart = settingsRevision
   try {
     const [sysRes, kernelRes] = await Promise.allSettled([
       sysInfo ? Promise.resolve({ data: sysInfo }) : api.settings.getSysInfo({
@@ -120,7 +175,10 @@ export async function checkUpdates(retry = true, sysInfo = null) {
     ])
 
     const sys = sysRes.status === 'fulfilled' ? (sysRes.value?.data || {}) : {}
-    applySettings(sys)
+    // 请求期间用户改过提醒开关：丢弃旧 sys_info 里的开关值，避免选中态被旧值闪回
+    if (revisionAtStart === settingsRevision) {
+      applySettings(sys)
+    }
     const buildVersion = sys.build_version || ''
     const etVersion = sys.et_version || ''
     const releaseInfo = sys.release_info || {}
@@ -209,4 +267,4 @@ export function stopUpdateNotifyPolling() {
   document.removeEventListener('visibilitychange', handleVisibilityChange)
 }
 
-export { kernelNotifyEnabled, appNotifyLevel, notifications, hasUpdateBadge }
+export { kernelNotifyEnabled, kernelNotifySaving, appNotifyLevel, appNotifySavingLevel, appNotifyLevelSaving, notifications, hasUpdateBadge }
