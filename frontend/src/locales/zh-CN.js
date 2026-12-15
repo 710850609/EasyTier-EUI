@@ -629,7 +629,9 @@ export default {
     clipboardReadFailed: '读取剪切板失败',
     editAdd: '新增-自定义',
     scanHint: '仅支持toml格式数据的二维码',
-    scanZoomHint: '支持双指缩放摄像头取景',
+    /* 动作提示，不写「摄像头取景」这类技术词；也不用「捏合」——它只描述「往中间收」的动作，
+       缩小时其实是「张开」，用大众更熟的「双指缩放」两个方向都覆盖 */
+    scanZoomHint: '双指缩放画面',
     scanFailed: '二维码扫描失败',
     parseTomlFailed: 'TOML配置解析失败',
     cameraPermissionDenied: '摄像头权限被拒绝',
@@ -733,8 +735,18 @@ export default {
   download: {
     initializing: '正在初始化...',
     failed: '下载失败',
-    start: '开始下载',
-    background: '{key} 将会继续后台下载'
+    start: '开始下载'
+  },
+  task: {
+    downloading: '正在下载 {key}',
+    installingKernel: '正在安装内核',
+    updatingApp: '正在更新应用',
+    waitingRestart: '正在等待服务重启',
+    elapsed: '已用时 {time}',
+    networkRetry: '网络不稳定，正在自动重试…',
+    retry: '立即重试',
+    more: '还有 {count} 个任务',
+    centerLabel: '后台任务'
   },
   software: {
     easyTierEui: '易组网',

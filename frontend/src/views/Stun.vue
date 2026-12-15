@@ -1328,9 +1328,26 @@ html.dark .profile-row-error:hover {
     padding-bottom: calc(64px + var(--safe-area-inset-bottom, 0px) + 16px);
   }
 
+  /* 移动端卡片减负：统一 16px 内边距/圆角，弱化阴影 */
   .stun-block {
-    padding: 12px;
-    margin-bottom: 12px;
+    padding: var(--mobile-card-pad, 16px);
+    margin-bottom: var(--section-gap);
+    border-radius: var(--mobile-card-radius, 16px);
+    box-shadow: none;
+  }
+
+  /* 暗色模式去掉阴影后补一层很淡的边框，保持卡片与画布的层次 */
+  html.dark .stun-block {
+    border: 1px solid rgba(var(--color-outline-variant-rgb), 0.55);
+  }
+
+  /* 列表里的协议/端口标签降噪：统一成中性浅底，只保留状态点表达运行状态 */
+  .profile-row :deep(.var-chip),
+  .block-header :deep(.var-chip),
+  .form-label :deep(.var-chip) {
+    background: var(--color-surface-container) !important;
+    color: var(--color-text-secondary) !important;
+    border-color: transparent !important;
   }
 
   .core-row {

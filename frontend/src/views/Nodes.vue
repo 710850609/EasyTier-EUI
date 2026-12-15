@@ -548,7 +548,7 @@ const segmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'func
 const truncateText = (str) => {
   if (!str) return ''
   // 移动端取 8（= 4 个中文字），与配置页一致；PC 端容器 200px，取 12（= 6 个中文字）
-  const maxWidth = isMobile.value ? 8 : 12
+  const maxWidth = isMobile.value ? 6 : 12
   let width = 0
   let result = ''
   const graphemes = segmenter
@@ -1674,8 +1674,8 @@ onUnmounted(() => {
   }
 
   .config-select {
-    min-width: 160px;
-    max-width: 160px;
+    min-width: 140px;
+    max-width: 140px;
     flex: 1 1 auto;
   }
 

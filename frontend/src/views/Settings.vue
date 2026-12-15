@@ -136,26 +136,16 @@
             <div class="setting-row" style="flex-direction: column; align-items: stretch;">
               <div class="setting-actions">
                 <var-chip v-if="hasNewVersion" type="warning" size="mini" plain>{{ $t('common.canUpgrade') }}</var-chip>
-                <var-button type="primary" size="small" @click="installEtCore()" auto-loading :loading="etInstallProgress.active" :disabled="!etVersion.selected_version">
+                <var-button type="primary" size="small" @click="installEtCore()" auto-loading :loading="etInstallActive" :disabled="!etVersion.selected_version">
                     <!-- <var-icon name="download" /> -->
                     {{ $t('common.install') }}
                 </var-button>
                 <var-button type="primary" size="small" @click="handleShowEtChangeLog()" :disabled="!etVersion.selected_version">
-                  <!-- <var-icon name="information-outline" /> -->
                   {{ $t('common.updateContent') }}
                 </var-button>
               </div>
-              <div v-if="etInstallProgress.active" style="display: flex; flex-direction: column; margin-top: 8px;">
-                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                  <span style="font-size: 13px; color: var(--color-text-secondary);">{{ etInstallProgress.description }}</span>
-                  <span style="font-size: 13px; color: var(--color-primary);">{{ etInstallProgress.current_progress }}%</span>
-                </div>
-                <var-progress
-                  :value="Number(etInstallProgress.current_progress) || 0"
-                  :color="'var(--color-primary)'"
-                  line-width="6"
-                  ripple
-                />
+              <div v-if="etInstallTask" style="display: flex; flex-direction: column; margin-top: 8px;">
+                <task-progress :task="etInstallTask" />
               </div>
             </div>
             <div class="setting-row">
@@ -199,7 +189,7 @@
               </div>
               <var-chip type="warning" size="mini" plain v-if="isNewerVersion(euiReleaseInfo.latest_release.version, buildVersion)">{{ $t('common.newVersion') }}</var-chip>
               <var-button type="primary" size="small" @click="installEuiVersion('release')" auto-loading
-                 :disabled="updateProgress.active"
+                 :disabled="updateActive"
                  v-if="euiReleaseInfo?.latest_release?.version && buildVersion !== euiReleaseInfo.latest_release.version">
                 <var-icon name="download" />
                 {{ $t('common.install') }}
@@ -216,22 +206,13 @@
               </div>
               <var-chip type="warning" size="mini" plain v-if="isNewerVersion(euiReleaseInfo.latest_prerelease.version, buildVersion)">{{ $t('common.newVersion') }}</var-chip>
               <var-button type="primary" size="small" @click="installEuiVersion('prerelease')" auto-loading
-                 :disabled="updateProgress.active">
+                 :disabled="updateActive">
                 <var-icon name="download" />
                 {{ $t('common.install') }}
               </var-button>
             </div>
-            <div class="setting-row" v-if="updateProgress.active" style="flex-direction: column; align-items: stretch;">
-              <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                <span style="font-size: 13px; color: var(--color-text-secondary);">{{ updateProgress.description }}</span>
-                <span style="font-size: 13px; color: var(--color-primary);">{{ updateProgress.current_progress }}%</span>
-              </div>
-              <var-progress
-                :value="Number(updateProgress.current_progress) || 0"
-                :color="'var(--color-primary)'"
-                line-width="6"
-                ripple
-              />
+            <div class="setting-row" v-if="updateTask" style="flex-direction: column; align-items: stretch;">
+              <task-progress :task="updateTask" />
             </div>
             <div class="setting-row">
               <span class="setting-label">
@@ -679,6 +660,8 @@ import ResetPasswordDialog from '../components/ResetPasswordDialog.vue'
 import RewardDialog from '../components/RewardDialog.vue'
 import ChangelogDialog from '../components/ChangelogDialog.vue'
 import HelpTip from '../components/HelpTip.vue'
+import TaskProgress from '../components/TaskProgress.vue'
+import { useTask, startTask, isTaskActive, TASK_IDS } from '../composables/useTaskProgress.js'
 import { themeOptions, setThemeMode, themeMode, glassEffectEnabled, setGlassEffect } from '../config/theme.js'
 import {
   kernelNotifyEnabled, appNotifyLevel, setKernelNotify, setAppNotifyLevel, applyUpdateNotifySettings,
@@ -688,14 +671,14 @@ import { isHapticEnabled, setHapticEnabled, isHapticSupported, vibrate } from '.
 import toast from '../components/toast.js'
 import api, { cancelRequest } from '../utils/api.js'
 import { getAcceleratedDownloadUrl } from '../utils/github.js'
-import { openDownloadUrl, appendDownloadToken } from '../utils/download.js'
+import { openDownloadUrl, appendDownloadToken, deliverDownloadUrl } from '../utils/download.js'
 import { isNewerVersion } from '../utils/version.js'
 import { setLanguage, getLanguage } from '../locales/index.js'
 import { useI18n } from 'vue-i18n'
 import SvgIcon from '@jamescoyle/vue-icon'
 import { mdiBrightness6, mdiDevTo, mdiMapOutline, mdiInformation, mdiWrench, mdiDraw, mdiEye, mdiEyeOff, mdiSecurity, mdiShieldHome, mdiGithub, mdiDownload } from '@mdi/js'
 
-// 手风琴折叠面板的展开状态（多开模式，非 accordion）
+// 手风琴折叠面板的展开状态（多开模式，非 accordion），桌面与移动端默认展开「内核」「版本」
 const expandedBlocks = ref(['kernel', 'version'])
 const { t, locale } = useI18n()
 const currentLanguage = ref(getLanguage())
@@ -746,28 +729,16 @@ const platform = ref('')
 const isMobile = ref(window.innerWidth < 768)
 const switchSize = computed(() => (isMobile.value ? 20 : 16))
 let resizeHandler = null
-// 安装/更新轮询定时器：组件卸载时统一清理，避免切页后继续请求
-const pollTimers = new Set()
-const startPoll = (handler, delay) => {
-  const timer = setInterval(handler, delay)
-  pollTimers.add(timer)
-  return timer
-}
-const stopPoll = (timer) => {
-  clearInterval(timer)
-  pollTimers.delete(timer)
-}
-const stopAllPolls = () => {
-  pollTimers.forEach(timer => clearInterval(timer))
-  pollTimers.clear()
-}
+// 内核安装 / 应用更新任务：由全局任务中心持有（切页不中断），页面只读进度
+const etInstallTask = useTask(TASK_IDS.KERNEL_INSTALL)
+const updateTask = useTask(TASK_IDS.APP_UPDATE)
+const etInstallActive = computed(() => isTaskActive(etInstallTask.value))
+const updateActive = computed(() => isTaskActive(updateTask.value))
 const isDocker = ref(false)
 const logLevel = ref('warn')
 const etLogLevel = ref('error')
 const euiReleaseInfo = ref({})
 const euiChangeMarkdown = ref('')
-const updateProgress = ref({ current_progress: 0, description: '', status: -1, active: false })
-const etInstallProgress = ref({ current_progress: 0, description: '', status: -1, active: false })
 // const enabledStartRecovery = ref(false)
 const showEuiReleaseInfo = ref(false)
 const showEtChangeLog = ref(false)
@@ -1019,9 +990,11 @@ const restartWebService = async () => {
   if (restartingWeb.value) return
   vibrate()
   restartingWeb.value = true
+  let loadingToast = null
   try {
     await api.settings.restartWeb()
-    toast.loading(t('settings.toast.restartWebService'))
+    // 页面即将跳转，常驻 loading 由这里持有句柄：跳转失败时可在 catch 中清理
+    loadingToast = toast.loading(t('settings.toast.restartWebService'))
     const targetProtocol = httpsEnabled.value ? 'https:' : 'http:'
     const targetUrl = `${targetProtocol}//${window.location.host}${window.location.pathname}${window.location.search}${window.location.hash}`
     // https → http 降级：跨协议 fetch 会被混合内容策略拦截，改用顶层导航（不受限制）
@@ -1033,6 +1006,7 @@ const restartWebService = async () => {
     }
   } catch (e) {
     restartingWeb.value = false
+    loadingToast?.clear()
     console.error('restartWebService failed:', e)
   }
 }
@@ -1190,58 +1164,44 @@ const getEtReleaseInfo = async (refresh = false, showTip = true) => {
 }
 
 const installEtCore = () => {
-  return new Promise(async (resolve, reject) => {
-    // 安装进行中忽略重复点击（按钮虽已 loading，仍可能被快速连点）
-    if (etInstallProgress.value.active) { resolve(); return }
-    vibrate()
-    etInstallProgress.value = { current_progress: 0, description: t('settings.toast.preparingUpdate'), status: 0, active: true }
-    const loadingToast = toast.loading(t('settings.toast.updating'))
-    let pollErrorCount = 0
+  // 安装进行中忽略重复点击（按钮虽已 loading，仍可能被快速连点）
+  if (etInstallActive.value) return
 
-    try {
-      const { data: installResp } = await api.etCore.install({ version: etVersion.value.selected_version })
-      const installId = installResp.install_id
-
-      const pollTimer = startPoll(async () => {
-        try {
-          const { data: progress } = await api.etCore.getInstallProgress({ install_id: installId })
-          pollErrorCount = 0
-          etInstallProgress.value = { ...progress, active: true }
-          loadingToast.content = `${progress.description} (${progress.current_progress}%)`
-
-          if (progress.status === 1) {
-            stopPoll(pollTimer)
-            etInstallProgress.value = { ...progress, active: false }
-            loadingToast.clear()
-            toast.success(progress.description || t('settings.toast.kernelInstalled', { version: etVersion.value.selected_version }))
-            getSysInfo()
-            if (platform.value === 'android') {
-              toast.success(t('settings.toast.restartToApply'))
-            }
-            resolve()
-          } else if (progress.status === 2) {
-            stopPoll(pollTimer)
-            etInstallProgress.value = { ...progress, active: false }
-            loadingToast.clear()
-            toast.error(progress.description || t('settings.toast.updateFailed'))
-            reject(new Error(progress.description))
-          }
-        } catch (e) {
-          pollErrorCount++
-          if (pollErrorCount >= 3) {
-            stopPoll(pollTimer)
-            etInstallProgress.value = { ...etInstallProgress.value, active: false }
-            loadingToast.clear()
-            reject(e)
-          }
-        }
-      }, 1000)
-    } catch (e) {
-      etInstallProgress.value = { current_progress: 0, description: '', status: -1, active: false }
-      toast.error(e.message || t('settings.toast.updateFailed'))
-      loadingToast.clear()
-      reject(e)
-    }
+  vibrate()
+  const version = etVersion.value.selected_version
+  startTask({
+    id: TASK_IDS.KERNEL_INSTALL,
+    kind: 'install',
+    titleKey: 'task.installingKernel',
+    description: t('settings.toast.preparingUpdate'),
+    progress: 0,
+    interval: 1000,
+    start: async () => {
+      const { data: installResp } = await api.etCore.install({ version })
+      return installResp.install_id
+    },
+    poll: async (installId) => {
+      const { data: progress } = await api.etCore.getInstallProgress({ install_id: installId })
+      const status = progress.status === 1 ? 'success' : (progress.status === 2 ? 'failed' : 'running')
+      return {
+        status,
+        progress: Number(progress.current_progress) || 0,
+        description: progress.description || '',
+        raw: progress,
+      }
+    },
+    onSuccess: (progress) => {
+      toast.success(progress.description || t('settings.toast.kernelInstalled', { version }))
+      getSysInfo()
+      if (platform.value === 'android') {
+        toast.success(t('settings.toast.restartToApply'))
+      }
+    },
+    onFail: (progress) => {
+      toast.error(progress?.description || t('settings.toast.updateFailed'))
+    },
+  }).catch((e) => {
+    toast.error(e?.message || t('settings.toast.updateFailed'))
   })
 }
 
@@ -1329,100 +1289,128 @@ const getSysInfo = async () => {
 }
 
 const installEuiVersion = (versionType) => {
-  return new Promise(async (resolve, reject) => {
-    if (forUser.value) {
-      toast.error(t('settings.toast.liteNotSupported'))
-      resolve()
-      return
-    }
-    // 更新进行中忽略重复点击
-    if (updateProgress.value.active) { resolve(); return }
-    vibrate()
-    let targetVersion = null
-    updateProgress.value = { current_progress: 0, description: t('settings.toast.preparingUpdate'), status: 0, active: true }
-    const loadingToast = toast.loading(t('settings.toast.updating'))
-    let pollErrorCount = 0
+  if (forUser.value) {
+    toast.error(t('settings.toast.liteNotSupported'))
+    return
+  }
+  // 更新进行中忽略重复点击
+  if (updateActive.value) return
 
-    try {
+  vibrate()
+  let targetVersion = null
+  let pollErrorCount = 0
+  startTask({
+    id: TASK_IDS.APP_UPDATE,
+    kind: 'update',
+    titleKey: 'task.updatingApp',
+    description: t('settings.toast.preparingUpdate'),
+    progress: 0,
+    interval: 1500,
+    start: async () => {
       const { data: updateResp } = await api.etEui.update({ ver_tag: versionType })
-      const updateId = updateResp.update_id
-
-      const pollTimer = startPoll(async () => {
-        try {
-          const { data: progress } = await api.etEui.getUpdateProgress({ update_id: updateId })
-          pollErrorCount = 0
-          if (progress.update_version) {
-            targetVersion = progress.update_version
-          }
-          updateProgress.value = { ...progress, active: true }
-          loadingToast.content = `${progress.description} (${progress.current_progress}%)`
-
-          if (progress.status === 1) {
-            stopPoll(pollTimer)
-            updateProgress.value = { ...progress, active: false }
-            loadingToast.clear()
-            toast.success(progress.description || t('settings.toast.updateReady'))
-            if (progress.file_path && window.AndroidBridge && window.AndroidBridge.installApk) {
-              window.AndroidBridge.installApk(progress.file_path)
-            }
-            resolve()
-            if (platform.value !== 'android') {
-              waitForRestart(targetVersion)
-            }
-          } else if (progress.status === 2) {
-            stopPoll(pollTimer)
-            updateProgress.value = { ...progress, active: false }
-            loadingToast.clear()
-            toast.error(progress.description || t('settings.toast.updateFailed'))
-            reject(new Error(progress.description))
-          }
-        } catch (e) {
-          pollErrorCount++
-          if (pollErrorCount >= 3 && targetVersion) {
-            stopPoll(pollTimer)
-            updateProgress.value = { ...updateProgress.value, active: false }
-            loadingToast.clear()
-            resolve()
-            if (platform.value !== 'android') {
-              waitForRestart(targetVersion)
-            }
+      return updateResp.update_id
+    },
+    poll: async (updateId) => {
+      let progress
+      try {
+        const resp = await api.etEui.getUpdateProgress({ update_id: updateId })
+        progress = resp.data
+        pollErrorCount = 0
+      } catch (e) {
+        // 原逻辑：已拿到目标版本后进度接口连续失败 3 次，说明后端已进入重启阶段，
+        // 视为更新包就绪，直接转去等待服务重启（不弹成功 toast、不重复安装 apk）
+        pollErrorCount++
+        if (pollErrorCount >= 3 && targetVersion) {
+          return {
+            status: 'success',
+            progress: 100,
+            description: t('settings.toast.updateReady'),
+            raw: { restartOnly: true },
           }
         }
-      }, 1500)
-    } catch (e) {
-      updateProgress.value = { current_progress: 0, description: '', status: -1, active: false }
-      toast.error(e.message || t('settings.toast.updateRequestFailed'))
-      loadingToast.clear()
-      reject(e)
-    }
+        throw e
+      }
+      if (progress.update_version) {
+        targetVersion = progress.update_version
+      }
+      const status = progress.status === 1 ? 'success' : (progress.status === 2 ? 'failed' : 'running')
+      return {
+        status,
+        progress: Number(progress.current_progress) || 0,
+        description: progress.description || '',
+        raw: progress,
+      }
+    },
+    onSuccess: (progress) => {
+      if (!progress?.restartOnly) {
+        toast.success(progress.description || t('settings.toast.updateReady'))
+        if (progress.file_path && window.AndroidBridge && window.AndroidBridge.installApk) {
+          window.AndroidBridge.installApk(progress.file_path)
+        }
+      }
+      if (platform.value !== 'android') {
+        waitForRestart(targetVersion)
+      }
+    },
+    onFail: (progress) => {
+      toast.error(progress?.description || t('settings.toast.updateFailed'))
+    },
+  }).catch((e) => {
+    toast.error(e?.message || t('settings.toast.updateRequestFailed'))
   })
 }
 
 const waitForRestart = (targetVersion) => {
-  const waitingToast = toast.loading(t('settings.toast.restarting'))
   let retryCount = 0
-
-  const checkRestart = startPoll(async () => {
-    retryCount++
-    try {
-      const { data: sysInfo } = await api.settings.getSysInfo()
-      if (sysInfo.build_version === targetVersion) {
-        stopPoll(checkRestart)
-        waitingToast.clear()
-        buildVersion.value = sysInfo.build_version
-        toast.success(t('settings.toast.updateCompleted'))
-        window.location.reload()
+  startTask({
+    id: TASK_IDS.APP_RESTART,
+    kind: 'restart',
+    titleKey: 'task.waitingRestart',
+    description: t('settings.toast.restarting'),
+    // 不确定进度：进度条走 indeterminate
+    progress: null,
+    interval: 2000,
+    poll: async () => {
+      retryCount++
+      try {
+        const { data: sysInfo } = await api.settings.getSysInfo()
+        if (sysInfo.build_version === targetVersion) {
+          return {
+            status: 'success',
+            progress: null,
+            description: t('settings.toast.updateCompleted'),
+            raw: sysInfo,
+          }
+        }
+      } catch (e) {
+        // 服务重启中，连接失败属于正常现象，忽略
       }
-    } catch (e) {
-      // 服务重启中，连接失败属于正常现象，忽略
-    }
-
-    if (retryCount >= 60) {
-      stopPoll(checkRestart)
-      waitingToast.clear()
+      if (retryCount >= 60) {
+        return {
+          status: 'failed',
+          progress: null,
+          description: t('settings.updateTimeout'),
+          raw: null,
+        }
+      }
+      return {
+        status: 'running',
+        progress: null,
+        description: t('settings.toast.restarting'),
+        raw: null,
+      }
+    },
+    onSuccess: (sysInfo) => {
+      buildVersion.value = sysInfo?.build_version || targetVersion
+      toast.success(t('settings.toast.updateCompleted'))
+      window.location.reload()
+    },
+    onFail: () => {
       toast.error(t('settings.updateTimeout'))
-    }
-  }, 2000)
+    },
+  }).catch((e) => {
+    console.error('等待服务重启失败:', e)
+  })
 }
 
 const shutdown = async () => {
@@ -1468,18 +1456,7 @@ const deleteLog = async () => {
 const downloadLog = async () => {
   const downloadUrl = api.settings.getDownloadLogUrl()
   const finalUrl = await appendDownloadToken(downloadUrl)
-  if (typeof window.pywebview !== 'undefined') {
-    window.pywebview.api.window_open(finalUrl)
-  } else if (window.AndroidBridge && window.AndroidBridge.downloadFile) {
-    window.AndroidBridge.downloadFile(finalUrl, '')
-  } else {
-    const a = document.createElement('a')
-    a.href = finalUrl
-    a.download = ''
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-  }
+  deliverDownloadUrl(finalUrl)
 }
 
 const getEuiReleaseInfo = async (refresh = false, showTip = true) => {
@@ -1616,7 +1593,7 @@ onUnmounted(() => {
     window.removeEventListener('resize', resizeHandler)
     resizeHandler = null
   }
-  stopAllPolls()
+  // 安装/更新任务由全局任务中心持有并继续轮询，这里不再清理其定时器
   clearTimeout(devClickResetTimer)
 })
 </script>
@@ -2139,18 +2116,36 @@ onUnmounted(() => {
     padding-bottom: calc(64px + var(--safe-area-inset-bottom, 0px) + 16px);
   }
 
-  /* 小屏收窄卡片内边距，把宽度留给内容 */
+  /* 移动端卡片减负：统一圆角、弱化阴影，内部间距走密度 token */
+  .settings-section-panel {
+    border-radius: var(--mobile-card-radius, 16px);
+    box-shadow: none;
+  }
+
+  /* 暗色模式去掉阴影后补一层很淡的边框，保持卡片与画布的层次 */
+  html.dark .settings-section-panel {
+    border: 1px solid rgba(var(--color-outline-variant-rgb), 0.55);
+  }
+
   :deep(.settings-collapse-inner .var-collapse-item__header) {
-    padding: 12px 16px;
+    padding: 12px var(--mobile-card-pad, 16px);
   }
 
   :deep(.settings-collapse-inner .var-collapse-item__content) {
-    padding: 0 16px 10px;
+    padding: 0 var(--mobile-card-pad, 16px) 12px;
+  }
+
+  /* 小屏降低分割线存在感，避免层层横线把页面切碎；行高略收紧 */
+  .setting-row {
+    min-height: 54px;
+    padding: 12px 0;
+    border-bottom-color: rgba(var(--color-outline-variant-rgb), 0.35);
   }
 
   .theme-options {
     padding-bottom: 12px;
     margin-bottom: 12px;
+    border-bottom-color: rgba(var(--color-outline-variant-rgb), 0.35);
   }
 
   /* 小屏收缩右侧控件宽度，避免左侧文案被挤到换行 */

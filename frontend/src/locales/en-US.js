@@ -730,8 +730,18 @@ export default {
   download: {
     initializing: 'Initializing...',
     failed: 'Download failed',
-    start: 'Start download',
-    background: '{key} will continue downloading in background'
+    start: 'Start download'
+  },
+  task: {
+    downloading: 'Downloading {key}',
+    installingKernel: 'Installing kernel',
+    updatingApp: 'Updating application',
+    waitingRestart: 'Waiting for service restart',
+    elapsed: 'Elapsed {time}',
+    networkRetry: 'Network unstable, retrying automatically…',
+    retry: 'Retry now',
+    more: '{count} more task(s)',
+    centerLabel: 'Background tasks'
   },
   software: {
     easyTierEui: 'EasyTier-EUI',

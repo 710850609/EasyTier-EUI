@@ -32,10 +32,7 @@
             </template>
           </var-button>
         </var-space>
-        <div v-if="progress" class="download-progress">
-          <var-progress :value="progress.current_progress" :track="true" />
-          <p class="progress-desc">{{ progress.description }}</p>
-        </div>
+        <task-progress v-if="euiTask" :task="euiTask" />
       </div>
     </var-paper>
 
@@ -71,10 +68,7 @@
             </template>
           </var-button>
         </var-space>
-        <div v-if="mgrProgress" class="download-progress">
-          <var-progress :value="mgrProgress.current_progress" :track="true" />
-          <p class="progress-desc">{{ mgrProgress.description }}</p>
-        </div>
+        <task-progress v-if="mgrTask" :task="mgrTask" />
       </div>
     </var-paper>
 
@@ -184,8 +178,9 @@
 import { ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import toast from '../../components/toast.js'
+import TaskProgress from '../../components/TaskProgress.vue'
 import { api } from '../../utils/api.js'
-import { useAsyncDownload } from '../../utils/downloadProgress.js'
+import { useDownload } from '../../composables/useDownload.js'
 import { getAcceleratedDownloadUrl } from '../../utils/github.js'
 import { openDownloadUrl } from '../../utils/download.js'
 
@@ -212,17 +207,9 @@ onMounted(() => {
   })
 })
 
-const { startDownload, progress, downloadingKey } = useAsyncDownload(
-  api.etEui.startDownload,
-  api.etEui.getDownloadProgress,
-  api.etEui.getDownloadResultUrl,
-)
+const { startDownload, task: euiTask, downloadingKey } = useDownload('eui')
 
-const { startDownload: startMgrDownload, progress: mgrProgress, downloadingKey: mgrDownloadingKey } = useAsyncDownload(
-  api.windows.startMgrDownload,
-  api.windows.getMgrDownloadProgress,
-  api.windows.getMgrDownloadResultUrl,
-)
+const { startDownload: startMgrDownload, task: mgrTask, downloadingKey: mgrDownloadingKey } = useDownload('mgr')
 
 const showConfigSelectDialog = ref(false)
 const configFiles = ref([])
@@ -358,17 +345,6 @@ const download = async (type, arch, prerelease) => {
   flex-wrap: nowrap !important;
 }
 
-.download-progress {
-  margin-top: 16px;
-  text-align: center;
-}
-
-.progress-desc {
-  margin-top: 8px;
-  font-size: 13px;
-  color: var(--color-on-surface-variant);
-}
-
 .shield-badge {
   display: inline-flex;
   align-items: center;
@@ -398,6 +374,73 @@ const download = async (type, arch, prerelease) => {
 @media (max-width: 767px) {
   .platform-page {
     padding-bottom: calc(64px + var(--safe-area-inset-bottom, 0px));
+  }
+
+  /* 移动端卡片减负：统一 16px 内边距/圆角，弱化阴影 */
+  .download-card {
+    padding: var(--mobile-card-pad, 16px);
+    border-radius: var(--mobile-card-radius, 16px);
+    box-shadow: none;
+  }
+
+  .platform-header {
+    margin-bottom: 16px;
+  }
+
+  /* 说明文字保持原样完整展示，仅优化移动端阅读排版：左对齐、收紧字号与行距 */
+  .version-info {
+    margin-top: 14px;
+    padding-top: 14px;
+    font-size: 13px;
+    line-height: 1.5;
+    text-align: left;
+  }
+
+  .version-info :deep(.var-cell) {
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .version-info :deep(.var-divider) {
+    margin: 12px 0;
+  }
+
+  html.dark .download-card {
+    border: 1px solid rgba(var(--color-outline-variant-rgb), 0.55);
+  }
+
+
+  /* 嵌套的下载项压平成列表行，去掉「卡片套卡片」的一层 */
+  .download-grid {
+    grid-template-columns: 1fr;
+    gap: 0;
+    margin-top: 12px;
+  }
+
+  .download-item {
+    padding: 12px 0;
+    border: none;
+    border-radius: 0;
+    background: transparent !important;
+    box-shadow: none;
+  }
+
+  .download-item + .download-item {
+    border-top: 1px solid rgba(var(--color-outline-variant-rgb), 0.45);
+  }
+
+  .item-header {
+    margin-bottom: 12px;
+  }
+
+  .step-item {
+    padding: 14px;
+    border-radius: 12px;
+  }
+
+  .docker-steps {
+    gap: var(--mobile-row-gap, 12px);
+    margin: 12px 0;
   }
 }
 </style>

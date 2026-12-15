@@ -1291,32 +1291,40 @@ html.dark .submenu-popup-item.active {
   bottom: var(--footer-menu-bottom);
   z-index: 102;
   margin-left: 0;
-  padding: 8px;
-  min-width: 176px;
+  /* 与 .submenu-popup-content 保持同一内边距和最小宽度，两个浮层视觉一致 */
+  padding: 12px;
+  min-width: 180px;
   /* 高度不超过按钮上方的可用空间，超出时内部滚动，保证永远不越出可视区域 */
   max-height: calc(100% - var(--footer-menu-bottom) - 12px);
   overflow-y: auto;
 }
 
+/* 标题样式与 .submenu-popup-title（应用二级菜单）保持一致，
+   避免「更多」浮层标题比另一个浮层显得小一号 */
 .footer-menu-title {
-  padding: 4px 8px 7px;
-  margin-bottom: 3px;
-  border-bottom: 1px solid var(--color-outline-variant);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-on-surface-variant);
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--color-outline);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-on-surface);
 }
 
 .footer-menu-item {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 2px;
   border-radius: 8px;
   cursor: pointer;
   font-size: 13px;
   color: var(--color-on-surface);
   transition: background 0.15s ease;
+}
+
+.footer-menu-item:last-child {
+  margin-bottom: 0;
 }
 
 .footer-menu-item:hover {

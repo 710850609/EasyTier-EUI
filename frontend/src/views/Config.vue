@@ -278,15 +278,31 @@
                        完整 URI 见下拉列表与 title。 -->
                   <template #selected>
                     <div v-if="config.peer.length" class="peer-selected">
-                      <var-chip
-                        v-for="uri in config.peer"
-                        :key="uri"
-                        size="small"
-                        closeable
-                        class="peer-selected-chip"
-                        :title="uri"
-                        :on-close="() => removePeer(uri)"
-                      >{{ ellipsisPeerUri(uri) }}</var-chip>
+                      <template v-if="!isMobile">
+                        <var-chip
+                          v-for="uri in config.peer"
+                          :key="uri"
+                          size="small"
+                          closeable
+                          class="peer-selected-chip"
+                          :title="uri"
+                          :on-close="() => removePeer(uri)"
+                        >{{ ellipsisPeerUri(uri) }}</var-chip>
+                      </template>
+                      <template v-else>
+                        <var-chip
+                          size="small"
+                          closeable
+                          class="peer-selected-chip"
+                          :title="config.peer[0]"
+                          :on-close="() => removePeer(config.peer[0])"
+                        >{{ ellipsisPeerUri(config.peer[0]) }}</var-chip>
+                        <span
+                          v-if="config.peer.length > 1"
+                          class="peer-more-count"
+                          :title="config.peer.slice(1).join('\n')"
+                        >+{{ config.peer.length - 1 }}</span>
+                      </template>
                     </div>
                   </template>
                   <template #default>
@@ -1311,7 +1327,7 @@ const segmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'func
  */
 const truncateText = (str) => {
   if (!str) return ''
-  const maxWidth = isMobile.value ? 8 : 18
+  const maxWidth = isMobile.value ? 6 : 18
   let width = 0
   let result = ''
   const graphemes = segmenter
@@ -1348,7 +1364,8 @@ const publicPeerOptions = ref([])
 const customPeer = ref('')
 const customListener = ref('')
 const advancedOpen = ref([])
-const forwardOpen = ref(['forward'])
+// 移动端默认折叠「代理与转发」，把首屏留给基础配置
+const forwardOpen = ref(isMobile.value ? [] : ['forward'])
 const forwardRenderKey = ref(0)
 const dnsOpen = ref([])
 const dnsRenderKey = ref(0)
@@ -1565,7 +1582,7 @@ const removePeer = (uri) => {
 const ellipsisPeerUri = (uri) => {
   if (!uri) return ''
   // 移动端更窄，PC 可放宽
-  const maxLen = isMobile.value ? 26 : 42
+  const maxLen = isMobile.value ? 24 : 42
   return uri.length > maxLen ? `${uri.slice(0, maxLen)}…` : uri
 }
 
@@ -3466,7 +3483,7 @@ html.dark .sk-breathe {
   /* 左右外边距对齐 .content-area 的 16px 内边距，让工具栏与下方卡片左右边缘一致；
      内缩成条带后需要圆角；内边距与卡片 20px 对齐，工具栏内控件与卡片内容对齐 */
   --pt-margin: 0 16px 12px;
-  --pt-margin-mobile: 12px 12px 8px;
+  --pt-margin-mobile: 12px 16px 8px;
   --pt-radius: 12px;
   --pt-pad-x: 20px;
   --pt-pad-x-mobile: 16px;
@@ -3643,6 +3660,23 @@ html.dark .sk-breathe {
 
 .peer-selected-chip {
   max-width: 100%;
+}
+
+/* 移动端已选节点只展示 1 个 chip，其余折叠为 +N 计数 */
+.peer-more-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  height: 24px;
+  padding: 0 8px;
+  margin: 2px 0 2px 2px;
+  border-radius: 12px;
+  background: var(--color-surface-container);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
 }
 
 .peer-select :deep(.var-chip) {
@@ -4306,32 +4340,35 @@ html.dark .sk-breathe {
      不用 flex:1（会吃掉全部剩余空间，配置名短时留大片空白），
      也不用 fit-content（宽度随配置名变化，右侧按钮组位置会抖动）。 */
   .config-switcher {
-    min-width: 160px;
-    max-width: 160px;
+    min-width: 140px;
+    max-width: 140px;
     flex: 0 0 auto;
   }
 
   /* 骨架屏与真实布局对齐：工具栏内边距/间距、内容区内边距、卡片内边距 */
   .sk-toolbar {
-    margin: 12px 12px 8px;
+    margin: 12px 16px 8px;
     padding: 10px 16px;
     /* 移动端 PageToolbar 不再固定条带高度，骨架同步取消 */
     min-height: 0;
   }
 
   .sk-content {
-    /* 对齐移动端 .content-area：无上边距，内边距 8px 12px + 底部导航留白 */
+    /* 对齐移动端 .content-area：无上边距，内边距 8px 16px + 底部导航留白 */
     margin-top: 0;
-    padding: 8px 12px calc(64px + var(--safe-area-inset-bottom, 0px) + 16px);
-    gap: 12px;
+    padding: 8px 16px calc(64px + var(--safe-area-inset-bottom, 0px) + 16px);
+    gap: var(--section-gap);
   }
 
   .sk-section {
-    padding: 16px;
+    padding: var(--mobile-card-pad, 16px);
+    border-radius: var(--mobile-card-radius, 16px);
+    box-shadow: none;
   }
 
   .save-btn {
-    min-width: 64px;
+    min-width: 56px;
+    padding: 0 12px;
   }
 
   .exit-add-label {
@@ -4349,14 +4386,23 @@ html.dark .sk-breathe {
   }
 
   .content-area {
-    padding: 8px 12px;
+    padding: 8px var(--mobile-card-pad, 16px);
     margin-top: 0;
     padding-bottom: calc(64px + var(--safe-area-inset-bottom, 0px) + 16px);
   }
 
+  /* 移动端卡片减负：统一 16px 内边距/圆角，弱化阴影 */
   .config-section {
     margin: 0 0 var(--section-gap);
-    padding: 16px;
+    padding: var(--mobile-card-pad, 16px);
+    border-radius: var(--mobile-card-radius, 16px);
+    box-shadow: none;
+  }
+
+  /* 暗色模式去掉阴影后补一层很淡的边框，保持卡片与画布的层次 */
+  html.dark .config-section,
+  html.dark .config-section-panel {
+    border: 1px solid rgba(var(--color-outline-variant-rgb), 0.55);
   }
 
   .section-header {
@@ -4402,6 +4448,8 @@ html.dark .sk-breathe {
 
   .config-section-panel {
     margin-top: var(--section-gap);
+    border-radius: var(--mobile-card-radius, 16px);
+    box-shadow: none;
   }
 
   .port-forward-row {

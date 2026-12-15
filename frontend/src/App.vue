@@ -208,9 +208,13 @@ html.is-scrolling *,
    触屏无 hover，8px 宽度也无法用手指精确拖拽，常驻细条只是视觉噪音；
    惯性滚动已足够提示位置，这与项目里设置页的既有做法一致 */
 @media (max-width: 767px) {
-  /* 小屏信息密度更高，区块间距收回到 16px */
   :root {
+    /* 小屏信息密度更高，区块间距收回到 16px */
     --section-gap: 16px;
+    /* 移动端密度 token：各页面卡片统一引用，避免桌面规格（大内边距/大圆角）直接压到小屏 */
+    --mobile-card-pad: 16px;
+    --mobile-card-radius: 16px;
+    --mobile-row-gap: 12px;
   }
 
   * {

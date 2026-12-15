@@ -22,6 +22,9 @@
         @update:active="handleMenuChange"
       />
 
+      <!-- 全局任务中心：下载/安装/更新进度跨页可见，不受当前页面卸载影响 -->
+      <task-center />
+
       <!--
         更新提醒已改为菜单「设置」右侧的红点微标（见 SideMenu / BottomNav），
         这里不再渲染底部横条。UpdateNotifyBar 组件保留，供后续其它通知复用。
@@ -32,6 +35,7 @@
 <script setup>
 import SideMenu from './SideMenu.vue'
 import BottomNav from './BottomNav.vue'
+import TaskCenter from './TaskCenter.vue'
 import { checkUpdates, startUpdateNotifyPolling, stopUpdateNotifyPolling } from '../composables/useUpdateNotify.js'
 import { componentMap, filteredMenuTree, setCurrentPlatform } from '../config/menu.js'
 import { isDark } from '../config/theme.js'
@@ -271,6 +275,9 @@ onUnmounted(() => {
   --layout-sidebar-offset: 0px;
 }
 
+/* 顶部状态栏渐变遮罩：只盖住页面内容（含 sticky 标题），
+   z-index 必须低于弹窗遮罩（Varlet popup/overlay）和全屏扫码层，
+   否则弹窗弹出时状态栏条带不会被一起压暗/模糊，亮色模式下会出现一条生硬的亮带 */
 .layout::before {
   content: '';
   position: fixed;
@@ -280,7 +287,7 @@ onUnmounted(() => {
   height: var(--safe-area-inset-top, 0px);
   background: linear-gradient(to bottom, var(--color-body) 60%, transparent 100%);
   pointer-events: none;
-  z-index: 9999999;
+  z-index: 50;
 }
 
 .layout.has-submenu-title::before {

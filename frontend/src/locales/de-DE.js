@@ -709,7 +709,18 @@ export default {
     address: 'Adresse',
     correct_format: 'Korrektes Format: IP:Port'
   },
-  download: { initializing: 'Wird initialisiert...', failed: 'Download fehlgeschlagen', start: 'Download starten', background: '{key} wird im Hintergrund heruntergeladen' },
+  download: { initializing: 'Wird initialisiert...', failed: 'Download fehlgeschlagen', start: 'Download starten' },
+  task: {
+    downloading: '{key} wird heruntergeladen',
+    installingKernel: 'Kernel wird installiert',
+    updatingApp: 'Anwendung wird aktualisiert',
+    waitingRestart: 'Warten auf Dienstneustart',
+    elapsed: 'Verstrichen {time}',
+    networkRetry: 'Netzwerk instabil, automatischer Wiederholungsversuch…',
+    retry: 'Jetzt erneut versuchen',
+    more: '{count} weitere Aufgabe(n)',
+    centerLabel: 'Hintergrundaufgaben'
+  },
   software: {
     easyTierEui: 'EasyTier-EUI',
     newbieRecommended: 'Empfohlen',

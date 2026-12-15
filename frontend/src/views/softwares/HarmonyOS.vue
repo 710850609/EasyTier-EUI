@@ -137,5 +137,72 @@ const copyAndOpenLink = () => {
   .platform-page {
     padding-bottom: calc(64px + var(--safe-area-inset-bottom, 0px));
   }
+
+  /* 移动端卡片减负：统一 16px 内边距/圆角，弱化阴影 */
+  .download-card {
+    padding: var(--mobile-card-pad, 16px);
+    border-radius: var(--mobile-card-radius, 16px);
+    box-shadow: none;
+  }
+
+  .platform-header {
+    margin-bottom: 16px;
+  }
+
+  /* 说明文字保持原样完整展示，仅优化移动端阅读排版：左对齐、收紧字号与行距 */
+  .version-info {
+    margin-top: 14px;
+    padding-top: 14px;
+    font-size: 13px;
+    line-height: 1.5;
+    text-align: left;
+  }
+
+  .version-info :deep(.var-cell) {
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .version-info :deep(.var-divider) {
+    margin: 12px 0;
+  }
+
+  html.dark .download-card {
+    border: 1px solid rgba(var(--color-outline-variant-rgb), 0.55);
+  }
+
+
+  /* 嵌套的下载项压平成列表行，去掉「卡片套卡片」的一层 */
+  .download-grid {
+    grid-template-columns: 1fr;
+    gap: 0;
+    margin-top: 12px;
+  }
+
+  .download-item {
+    padding: 12px 0;
+    border: none;
+    border-radius: 0;
+    background: transparent !important;
+    box-shadow: none;
+  }
+
+  .download-item + .download-item {
+    border-top: 1px solid rgba(var(--color-outline-variant-rgb), 0.45);
+  }
+
+  .item-header {
+    margin-bottom: 12px;
+  }
+
+  .step-item {
+    padding: 14px;
+    border-radius: 12px;
+  }
+
+  .docker-steps {
+    gap: var(--mobile-row-gap, 12px);
+    margin: 12px 0;
+  }
 }
 </style>

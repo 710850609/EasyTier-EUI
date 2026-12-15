@@ -594,7 +594,7 @@ export default {
     clipboardReadFailed: '讀取剪貼簿失敗',
     editAdd: '新增-自定義',
     scanHint: '僅支援toml格式資料的QR碼',
-    scanZoomHint: '支援雙指縮放相機取景',
+    scanZoomHint: '雙指縮放畫面',
     scanFailed: 'QR碼掃描失敗',
     parseTomlFailed: 'TOML設定解析失敗',
     cameraPermissionDenied: '攝影機權限被拒絕',
@@ -797,8 +797,18 @@ export default {
   download: {
     initializing: '正在初始化...',
     failed: '下載失敗',
-    start: '開始下載',
-    background: '{key} 將會繼續背景下載'
+    start: '開始下載'
+  },
+  task: {
+    downloading: '正在下載 {key}',
+    installingKernel: '正在安裝核心',
+    updatingApp: '正在更新應用',
+    waitingRestart: '正在等待服務重啟',
+    elapsed: '已用時 {time}',
+    networkRetry: '網路不穩定，正在自動重試…',
+    retry: '立即重試',
+    more: '還有 {count} 個任務',
+    centerLabel: '背景任務'
   },
   software: {
     easyTierEui: '易組網',

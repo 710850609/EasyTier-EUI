@@ -710,7 +710,18 @@ export default {
     address: 'Adresse',
     correct_format: 'Format correct: IP:Port'
   },
-  download: { initializing: 'Initialisation...', failed: 'Échec téléchargement', start: 'Démarrer téléchargement', background: '{key} sera téléchargé en arrière-plan' },
+  download: { initializing: 'Initialisation...', failed: 'Échec téléchargement', start: 'Démarrer téléchargement' },
+  task: {
+    downloading: 'Téléchargement de {key}',
+    installingKernel: 'Installation du noyau',
+    updatingApp: 'Mise à jour de l\'application',
+    waitingRestart: 'En attente du redémarrage du service',
+    elapsed: 'Écoulé {time}',
+    networkRetry: 'Réseau instable, nouvelle tentative automatique…',
+    retry: 'Réessayer',
+    more: '{count} autre(s) tâche(s)',
+    centerLabel: 'Tâches en arrière-plan'
+  },
   software: {
     easyTierEui: 'EasyTier-EUI',
     newbieRecommended: 'Recommandé',

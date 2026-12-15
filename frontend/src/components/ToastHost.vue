@@ -168,12 +168,13 @@ onUnmounted(() => {
 
 <style scoped>
 /* ---------- 容器定位 ----------
-   PC：右下角，避开侧栏；移动端：底部居中，避开底部导航 */
+   PC：右下角，避开侧栏；移动端：底部居中，避开底部导航。
+   --task-center-offset：任务中心胶囊可见时由 TaskCenter 写入，让 toast 自动上移避让 */
 .toast-root {
   position: fixed;
   z-index: 3000;
   right: 24px;
-  bottom: calc(24px + var(--safe-area-inset-bottom, 0px));
+  bottom: calc(24px + var(--safe-area-inset-bottom, 0px) + var(--task-center-offset, 0px));
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -184,7 +185,7 @@ onUnmounted(() => {
 .toast-root.is-mobile {
   right: 0;
   left: 0;
-  bottom: calc(64px + 12px + var(--safe-area-inset-bottom, 0px));
+  bottom: calc(64px + 12px + var(--safe-area-inset-bottom, 0px) + var(--task-center-offset, 0px));
   align-items: center;
 }
 

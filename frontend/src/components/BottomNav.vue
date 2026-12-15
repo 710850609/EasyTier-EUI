@@ -135,25 +135,26 @@ const handleSubMenuClick = (key) => {
   z-index: 100;
 }
 
-/* 毛玻璃渐变层 - 从下到上逐渐透明，不影响图标文字 */
+/* 毛玻璃渐变层 - 移动端提高不透明度，减少内容从导航栏透出造成的杂乱 */
 .bottom-nav::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: rgba(var(--color-surface-rgb, 255, 255, 255), 0.12);
+  background: rgba(var(--color-surface-rgb, 255, 255, 255), 0.82);
   backdrop-filter: blur(28px);
   -webkit-backdrop-filter: blur(28px);
   -webkit-mask-image: linear-gradient(
     to top,
     rgba(0, 0, 0, 1) 0%,
-    rgba(0, 0, 0, 1) 66%,
+    rgba(0, 0, 0, 1) 82%,
     rgba(0, 0, 0, 0) 100%
   );
   mask-image: linear-gradient(
     to top,
     rgba(0, 0, 0, 1) 0%,
-    rgba(0, 0, 0, 1) 66%,
+    rgba(0, 0, 0, 1) 55%,
+    rgba(0, 0, 0, 0.9) 66%,
     rgba(0, 0, 0, 0) 100%
   );
 }
@@ -163,7 +164,7 @@ const handleSubMenuClick = (key) => {
   background: transparent;
 }
 .bottom-nav.dark::before {
-  background: rgba(var(--color-surface-rgb, 30, 30, 30), 0.25);
+  background: rgba(var(--color-surface-rgb, 30, 30, 30), 0.86);
 }
 
 .nav-item {
