@@ -35,6 +35,8 @@
         <var-button
           text
           class="toolbar-text-btn"
+          :title="$t('nodes.log')"
+          :aria-label="$t('nodes.log')"
           @click="showLogViewer = true; vibrate()"
         >
           <svg-icon type="mdi" :path="mdiTextBoxSearchOutline" size="18"></svg-icon>
@@ -315,7 +317,7 @@
               <span v-if="visibleColumnsMap.loss_rate && node.loss_rate !== undefined && node.loss_rate !== '-'" class="info-chip metric-chip" :class="{ 'loss-medium': parseFloat(node.loss_rate) > 0 && parseFloat(node.loss_rate) <= 1, 'loss-high': parseFloat(node.loss_rate) > 1 }">
                 {{ $t('nodes.packetLoss') }} {{ parseNode(node, 'loss_rate') }}
               </span>
-              <span v-if="visibleColumnsMap.tunnel_proto && node.tunnel_proto && node.tunnel_proto !== '-'" class="info-chip">
+              <span v-if="visibleColumnsMap.tunnel_proto && node.tunnel_proto && node.tunnel_proto !== '-'" class="info-chip proto-chip">
                 {{ node.tunnel_proto }}
               </span>
               <div v-if="node.relay_path && node.relay_path.length && expandedRelayNodes.has(node.id)" class="relay-path-mobile">
@@ -368,11 +370,11 @@
                 {{ parseNode(node, 'nat_type') }}
               </span>
               <span v-if="visibleColumnsMap.rx_bytes && node.rx_bytes !== undefined && node.rx_bytes !== '-'" class="traffic-item download">
-                <svg-icon size="14" type="mdi" :path="mdilArrowDown" color="var(--color-primary)"></svg-icon>
+                <svg-icon size="14" type="mdi" :path="mdilArrowDown" color="var(--color-text-secondary)"></svg-icon>
                 {{ parseNode(node, 'rx_bytes') }}
               </span>
               <span v-if="visibleColumnsMap.tx_bytes && node.tx_bytes !== undefined && node.tx_bytes !== '-'" class="traffic-item upload">
-                <svg-icon size="14" type="mdi" :path="mdilArrowUp" color="var(--color-success)"></svg-icon>
+                <svg-icon size="14" type="mdi" :path="mdilArrowUp" color="var(--color-text-secondary)"></svg-icon>
                 {{ parseNode(node, 'tx_bytes') }}
               </span>
               <!-- 服务节点无 ipv4 时：主机名在前（跟随正常流），peer_uri 在后并靠右对齐。
@@ -389,9 +391,38 @@
             </div>
           </div>
           <div v-if="filteredNodes.length === 0" class="empty-state">
-            <var-icon name="inbox" size="48" color="var(--color-text-disabled)" />
-            <p>{{ $t('nodes.no_nodes') }}</p>
+            <var-icon name="file-document-outline" size="48" color="var(--color-text-disabled)" />
+            <p class="empty-title">{{ $t('nodes.no_nodes') }}</p>
+            <p class="empty-hint">{{ emptyHint }}</p>
+            <var-button
+              v-if="canStartFromEmpty"
+              type="primary"
+              size="small"
+              auto-loading
+              @click="startService"
+            >
+              {{ $t('nodes.start') }}
+            </var-button>
           </div>
+        </div>
+
+        <!-- 桌面表格空状态 -->
+        <div
+          v-if="(!isMobile || !useMobileList) && !loadingSkeleton && filteredNodes.length === 0"
+          class="empty-state empty-state--table"
+        >
+          <var-icon name="file-document-outline" size="56" color="var(--color-text-disabled)" />
+          <p class="empty-title">{{ $t('nodes.no_nodes') }}</p>
+          <p class="empty-hint">{{ emptyHint }}</p>
+          <var-button
+            v-if="canStartFromEmpty"
+            type="primary"
+            size="small"
+            auto-loading
+            @click="startService"
+          >
+            {{ $t('nodes.start') }}
+          </var-button>
         </div>
       </div>
     </var-paper>
@@ -832,6 +863,18 @@ const isSingleNodeType = computed(() => selectedNodeTypes.value.length === 1)
 const filteredNodes = computed(() => {
   return allNodes.value.filter(node => selectedNodeTypes.value.includes(node.type))
 })
+
+// 空状态提示：区分未选配置 / 服务未启动 / 已启动等待节点 / 筛选后为空
+const emptyHint = computed(() => {
+  if (!selectedConfig.value) return t('nodes.emptyNoConfig')
+  if (allNodes.value.length > 0 && filteredNodes.value.length === 0) return t('nodes.emptyFiltered')
+  if (!serviceRunning.value) return t('nodes.emptyServiceStopped')
+  return t('nodes.emptyServiceRunning')
+})
+
+const canStartFromEmpty = computed(() => (
+  !!selectedConfig.value && !serviceRunning.value && !serviceOperating.value
+))
 
 // 切换移动端列表模式
 const toggleMobileList = (val) => {
@@ -2771,14 +2814,161 @@ html.dark .traffic-item {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 48px 20px;
+  padding: 56px 20px;
   color: var(--color-text-disabled);
-  gap: 12px;
+  gap: 10px;
 }
 
 .empty-state p {
   margin: 0;
   font-size: 14px;
+}
+
+.empty-title {
+  color: var(--color-text-secondary);
+}
+
+.empty-hint {
+  max-width: 280px;
+  text-align: center;
+  font-size: 12px !important;
+  line-height: 1.5;
+  color: var(--color-text-disabled);
+}
+
+.empty-state--table {
+  padding: 72px 20px;
+}
+
+.empty-state .var-button {
+  margin-top: 4px;
+}
+
+/* ===== 移动端节点卡片减负（放在文件末尾，覆盖基础样式） ===== */
+@media (max-width: 767px) {
+  .mobile-node-list {
+    gap: var(--mobile-row-gap, 12px);
+  }
+
+  .node-card {
+    padding: 12px var(--mobile-card-pad, 16px);
+    border-radius: var(--mobile-card-radius, 16px);
+    box-shadow: inset 3px 0 0 0 var(--color-primary);
+  }
+
+  .node-card.node-server {
+    box-shadow: inset 3px 0 0 0 var(--color-success);
+  }
+
+  .nodes-page.card-mode.single-node-type .node-card {
+    box-shadow: none;
+  }
+
+  html.dark .node-card {
+    border: 1px solid rgba(var(--color-outline-variant-rgb), 0.55);
+  }
+
+  /* 次要标签统一中性色，不再用多种彩色 pill；异常指标仍保留告警色 */
+  .node-card .info-chip,
+  .node-card .info-chip.host-chip,
+  .node-card .info-chip.nat-chip,
+  .node-card .info-chip.cidr-chip {
+    background: var(--color-surface-container);
+    color: var(--color-text-secondary);
+  }
+
+  html.dark .node-card .info-chip,
+  html.dark .node-card .info-chip.host-chip,
+  html.dark .node-card .info-chip.nat-chip,
+  html.dark .node-card .info-chip.cidr-chip {
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.72);
+  }
+
+  /* 延迟 / 丢包 / 协议改为轻量文本，不再每项一个彩色 pill */
+  .node-card .info-chip.metric-chip,
+  .node-card .info-chip.proto-chip {
+    background: transparent;
+    color: var(--color-text-secondary);
+    padding: 2px 0;
+    border-radius: 0;
+    font-size: 12px;
+  }
+
+  html.dark .node-card .info-chip.metric-chip,
+  html.dark .node-card .info-chip.proto-chip {
+    background: transparent;
+    color: rgba(255, 255, 255, 0.72);
+  }
+
+  .node-card-info > .metric-chip:not(:first-child)::before,
+  .node-card-info > .proto-chip:not(:first-child)::before {
+    content: '·';
+    margin-right: 6px;
+    color: var(--color-text-disabled);
+    font-weight: 400;
+  }
+
+  .node-card .info-chip.lat-medium,
+  html.dark .node-card .info-chip.lat-medium {
+    background: rgba(var(--color-warning-rgb, 234, 88, 12), 0.12);
+    color: var(--color-warning);
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 5px;
+  }
+
+  .node-card .info-chip.lat-high,
+  html.dark .node-card .info-chip.lat-high {
+    background: rgba(var(--color-danger-rgb, 239, 68, 68), 0.12);
+    color: var(--color-danger);
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 5px;
+  }
+
+  .node-card .info-chip.loss-medium,
+  html.dark .node-card .info-chip.loss-medium {
+    background: rgba(var(--color-warning-rgb, 234, 88, 12), 0.12);
+    color: var(--color-warning);
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 5px;
+  }
+
+  .node-card .info-chip.loss-high,
+  html.dark .node-card .info-chip.loss-high {
+    background: rgba(var(--color-danger-rgb, 239, 68, 68), 0.12);
+    color: var(--color-danger);
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 5px;
+  }
+
+  .node-card-meta {
+    border-top-color: rgba(var(--color-outline-variant-rgb), 0.45);
+  }
+
+  .node-card-meta .traffic-item {
+    color: var(--color-text-secondary);
+  }
+}
+
+/* 超窄屏：工具栏日志收成图标，配置选择器收窄，避免挤压主按钮 */
+@media (max-width: 360px) {
+  .toolbar-btn-label {
+    display: none;
+  }
+
+  .toolbar-text-btn {
+    width: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .service-btn {
+    min-width: 56px;
+  }
 }
 
 </style>
