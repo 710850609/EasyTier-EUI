@@ -308,12 +308,26 @@ onUnmounted(() => {
 
 <style scoped>
 .log-viewer {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
   background: transparent;
   border-radius: 16px 16px 0 0;
   overflow: hidden;
+}
+
+/* 顶部高光条：只保留中间渐隐的一条亮线，不恢复全局弹窗的边框/内发光，避免亮色模式白边 */
+.log-viewer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 20%;
+  right: 20%;
+  height: 1px;
+  background: var(--glass-highlight);
+  pointer-events: none;
+  z-index: 3;
 }
 
 .log-viewer-toolbar {

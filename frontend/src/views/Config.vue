@@ -4589,7 +4589,7 @@ html.dark .port-forward-row {
   left: 0;
   right: 0;
   z-index: 3;
-  padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px;
+  padding: calc(12px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px))) 16px 12px;
   display: flex;
   align-items: center;
 }
@@ -4676,9 +4676,9 @@ html.dark .var-popup .var-popup__content.code-editor-popup {
 
 @media (max-width: 767px) {
   .var-popup .var-popup__content.code-editor-popup {
-    /* 根容器高度已由 App.vue 锚定为 --app-height，这里减去顶部留白，
-       让弹窗顶部与屏幕之间保留呼吸空间，底部仍贴边 */
-    height: calc(100% - 24px);
+    /* 根容器高度已由 App.vue 锚定为 --app-height；减去顶部留白与状态栏安全区，
+       让弹窗顶部落在状态栏下方并保留呼吸空间，底部仍贴边 */
+    height: calc(100% - 24px - var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
   }
 }
 
