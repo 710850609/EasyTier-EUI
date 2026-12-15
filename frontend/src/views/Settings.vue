@@ -1881,16 +1881,16 @@ onUnmounted(() => {
   display: inline-flex;
   flex: 0 0 auto;
   gap: 2px;
-  padding: 2px;
+  padding: 3px;
   border-radius: 10px;
-  background: var(--color-surface-container);
-  border: 1px solid var(--color-outline-variant);
+  background: var(--color-surface-container-high);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
 .notify-level__item {
   border: none;
   background: transparent;
-  color: var(--color-text-secondary);
+  color: var(--color-on-surface-variant);
   font-family: inherit;
   font-size: 12px;
   font-weight: 500;
@@ -1898,17 +1898,18 @@ onUnmounted(() => {
   padding: 7px 10px;
   border-radius: 8px;
   cursor: pointer;
-  transition: background-color 0.2s ease, color 0.2s ease;
+  white-space: nowrap;
+  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .notify-level__item:hover {
-  background: var(--color-surface-container-high);
-  color: var(--color-text);
+  color: var(--color-on-surface);
 }
 
 .notify-level__item.active {
   background: var(--color-primary);
   color: var(--color-on-primary);
+  box-shadow: none;
 }
 
 .notify-level__item:focus-visible {
