@@ -40,8 +40,13 @@ defineProps({
   min-height: var(--toolbar-height, 68px);
   display: flex;
   align-items: center;
-  border-radius: 0;
-  background: var(--color-body);
+  border-radius: var(--pt-radius, 0);
+  /* 工具栏用 --color-toolbar 而非 --color-body：与内容区拉开 ΔL*≈2-2.6，
+     形成「工具条浮在内容之上」的层次。原先两者同色（ΔL*=0），
+     视觉上完全连成一片，只靠底部 1px 渐变线区分。
+     注意：默认全宽铺满（margin 为负值抵消内容区 padding），此时圆角为 0；
+     若某页工具栏内缩显示（如 Config），需同时设置 --pt-radius 避免变成硬边方块。 */
+  background: var(--color-toolbar);
   min-width: 0;
   z-index: 10;
   transition: box-shadow 0.2s ease;

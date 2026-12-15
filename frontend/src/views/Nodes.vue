@@ -1,5 +1,5 @@
 ﻿<template>
-  <div class="nodes-page" :class="{ 'card-mode': isMobile && useMobileList }">
+  <div class="nodes-page" :class="{ 'card-mode': isMobile && useMobileList, 'single-node-type': isSingleNodeType }">
     <!-- 页面工具栏 -->
     <PageToolbar :scrolled="toolbarScrolled">
       <template #leading>
@@ -375,10 +375,13 @@
                 <svg-icon size="14" type="mdi" :path="mdilArrowUp" color="var(--color-success)"></svg-icon>
                 {{ parseNode(node, 'tx_bytes') }}
               </span>
-              <span v-if="visibleColumnsMap.hostname && node.hostname && !node.ipv4" class="info-chip host-chip" style="margin-left: auto;">
+              <!-- 服务节点无 ipv4 时：主机名在前（跟随正常流），peer_uri 在后并靠右对齐。
+                   peer_uri 形如 tcp://1.2.3.4:11010，长度远大于主机名，
+                   让它靠右独占行尾，主机名在左侧更稳。 -->
+              <span v-if="visibleColumnsMap.hostname && node.hostname && !node.ipv4" class="info-chip host-chip">
                 {{ node.hostname }}
               </span>
-              <span v-if="visibleColumnsMap.hostname && node.peer_uri" class="info-chip host-chip">{{ node.peer_uri }}</span>
+              <span v-if="visibleColumnsMap.hostname && node.peer_uri" class="info-chip host-chip peer-uri-chip" style="margin-left: auto;">{{ node.peer_uri }}</span>
             </div>
             <div class="node-card-footer">
               <span v-if="visibleColumnsMap.version && node.version" class="version-text">v{{ node.version }}</span>
@@ -406,6 +409,19 @@
           <!-- 显示列 -->
           <div class="settings-section">
             <div class="section-title">{{ $t('nodes.dataSelect') }}</div>
+            <!-- 快捷预设：一键切换常用组合，避免逐项勾选 -->
+            <div class="preset-group" role="radiogroup" :aria-label="$t('nodes.dataSelect')">
+              <button
+                v-for="option in presetOptions"
+                :key="option.value"
+                type="button"
+                role="radio"
+                class="preset-item"
+                :class="{ active: activePreset === option.value }"
+                :aria-checked="activePreset === option.value"
+                @click="applyPreset(option.value)"
+              >{{ $t(option.label) }}</button>
+            </div>
             <div class="checkbox-grid">
               <var-checkbox
                 v-for="col in allColumns"
@@ -531,6 +547,7 @@ const segmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'func
 
 const truncateText = (str) => {
   if (!str) return ''
+  // 移动端取 8（= 4 个中文字），与配置页一致；PC 端容器 200px，取 12（= 6 个中文字）
   const maxWidth = isMobile.value ? 8 : 12
   let width = 0
   let result = ''
@@ -569,9 +586,52 @@ const isUnmounted = ref(false)
 const loadingSkeleton = ref(true)
 
 // PC 模式默认选中的列
-const PC_DEFAULT_COLUMNS = ['ipv4', 'hostname', 'cost', 'tunnel_proto', 'lat_ms', 'loss_rate', 'rx_bytes', 'tx_bytes', 'nat_type']
+const PC_DEFAULT_COLUMNS = ['ipv4', 'hostname', 'cost', 'lat_ms', 'loss_rate', 'tunnel_proto', 'rx_bytes', 'tx_bytes', 'nat_type']
 // 移动端模式默认选中的列
-const MOBILE_DEFAULT_COLUMNS = ['ipv4', 'hostname', 'cost', 'tunnel_proto', 'lat_ms', 'loss_rate', 'rx_bytes', 'tx_bytes', 'nat_type']
+const MOBILE_DEFAULT_COLUMNS = ['ipv4', 'hostname', 'cost', 'lat_ms', 'loss_rate', 'tunnel_proto', 'rx_bytes', 'tx_bytes', 'nat_type']
+
+// 全部可用列的 key（与下方 allColumns 保持同步），供「详细」预设使用
+const ALL_COLUMN_KEYS = [
+  'ipv4', 'hostname', 'cost', 'lat_ms', 'loss_rate', 'tunnel_proto',
+  'rx_bytes', 'tx_bytes', 'nat_type', 'cidr', 'version',
+]
+
+/**
+ * 数据项快捷预设
+ * - 简洁：只保留判断节点连通性最关键的字段，适合小屏或节点较多时快速扫视
+ * - 适中：当前默认（全部常用列），信息完整但不过载
+ * - 详细：勾选全部列，用于排查问题或需要完整信息时
+ *
+ * 注意：ipv4 是首列且不可取消（表格/卡片都依赖它定位节点），
+ * 所以所有预设都隐式包含 ipv4，不在列表里重复声明。
+ * showRelayPath / showProxyInfo 是独立开关，也纳入预设以便一键切换。
+ */
+const COLUMN_PRESETS = {
+  simple: {
+    // 主机名、穿透方式、延迟、丢包率
+    columns: ['ipv4', 'hostname', 'cost', 'lat_ms', 'loss_rate'],
+    // 子网代理、中继节点
+    relayPath: true,
+    proxyInfo: true,
+  },
+  standard: {
+    columns: [...PC_DEFAULT_COLUMNS],
+    relayPath: true,
+    proxyInfo: true,
+  },
+  detailed: {
+    columns: [...ALL_COLUMN_KEYS],
+    relayPath: true,
+    proxyInfo: true,
+  },
+}
+
+// 数据项预设选项（用于快捷分组按钮）
+const presetOptions = [
+  { value: 'simple', label: 'nodes.presetSimple' },
+  { value: 'standard', label: 'nodes.presetStandard' },
+  { value: 'detailed', label: 'nodes.presetDetailed' },
+]
 
 // 根据当前屏幕宽度判断是否为移动端
 const isMobile = ref(window.innerWidth < 768)
@@ -737,9 +797,9 @@ const allColumns = computed(() => [
   { key: "ipv4", label: "IPv4" },
   { key: "hostname", label: t('nodes.columns.hostname') },
   { key: "cost", label: t('nodes.columns.cost') },
-  { key: "tunnel_proto", label: t('nodes.columns.tunnel_proto') },
   { key: "lat_ms", label: t('nodes.columns.lat_ms') },
   { key: "loss_rate", label: t('nodes.columns.loss_rate') },
+  { key: "tunnel_proto", label: t('nodes.columns.tunnel_proto') },
   { key: "rx_bytes", label: t('nodes.columns.rx_bytes') },
   { key: "tx_bytes", label: t('nodes.columns.tx_bytes') },
   { key: "nat_type", label: t('nodes.columns.nat_type') },
@@ -765,6 +825,9 @@ const visibleColumnsMap = computed(() => {
 const normalNodes = computed(() => allNodes.value.filter(n => n.type === 'normal'))
 const serverNodes = computed(() => allNodes.value.filter(n => n.type === 'server'))
 
+// 当前只选中了一种节点类型：此时所有卡片色条一致，失去区分意义
+const isSingleNodeType = computed(() => selectedNodeTypes.value.length === 1)
+
 // 根据选择的节点类型筛选数据
 const filteredNodes = computed(() => {
   return allNodes.value.filter(node => selectedNodeTypes.value.includes(node.type))
@@ -775,12 +838,10 @@ const toggleMobileList = (val) => {
   useMobileList.value = val
 }
 
-// 重置为默认设置
+// 重置为默认设置（「适中」预设）
 const resetSettings = () => {
-  selectedColumns.value = getDefaultColumns()
+  applyPreset('standard')
   selectedNodeTypes.value = ['normal']
-  showRelayPath.value = true
-  showProxyInfo.value = true
   refreshStep.value = 3
   if (isMobile.value) {
     useMobileList.value = isMobile.value
@@ -797,6 +858,36 @@ const toggleColumn = (key, val) => {
   }
   selectedColumns.value = arr
 }
+
+/** 应用数据项预设 */
+const applyPreset = (presetKey) => {
+  const preset = COLUMN_PRESETS[presetKey]
+  if (!preset) return
+  selectedColumns.value = [...preset.columns]
+  showRelayPath.value = preset.relayPath
+  showProxyInfo.value = preset.proxyInfo
+}
+
+/**
+ * 当前选中的预设（用于高亮）。
+ * 返回 'simple' / 'standard' / 'detailed'，若用户手动改过列则返回 ''（自定义）。
+ * 比较时忽略顺序，且把 ipv4 视为隐式包含。
+ */
+const activePreset = computed(() => {
+  const normalize = (cols) => {
+    const set = new Set(cols)
+    set.add('ipv4')
+    return [...set].sort().join(',')
+  }
+  const currentCols = normalize(selectedColumns.value)
+  for (const [key, preset] of Object.entries(COLUMN_PRESETS)) {
+    const sameCols = currentCols === normalize(preset.columns)
+    const sameToggles = showRelayPath.value === preset.relayPath
+      && showProxyInfo.value === preset.proxyInfo
+    if (sameCols && sameToggles) return key
+  }
+  return ''
+})
 
 // 防止重复点击
 let isCopying = false
@@ -1203,6 +1294,13 @@ onUnmounted(() => {
   flex-direction: column;
 }
 
+/* 工具栏与下方表格卡片左右对齐：左右不抵消 .nodes-page 的 16px 内边距，内缩后加圆角；
+   顶部保留 -16px 抵消页面内边距，让底部分割线仍与侧边栏 logo 区底线对齐 */
+.page-toolbar {
+  --pt-margin: -16px 0 12px;
+  --pt-radius: 12px;
+}
+
 .nodes-page.card-mode {
   padding-bottom: 16px;
 }
@@ -1384,6 +1482,55 @@ onUnmounted(() => {
   margin-bottom: 12px;
 }
 
+/* ---------- 数据项快捷预设 ----------
+   视觉沿用原稿的柔和蓝灰分段控件：
+     · 槽底 surface-container-high（浅蓝灰），选中 primary-container（浅蓝）
+     · 尺寸回到原稿 3px / 6px 18px / 13px
+   在「不糊」上只做两处轻量强化，避免上一版实心蓝 + 硬描边带来的生硬感：
+     · 槽底用 1px 内阴影代替外露描边 —— 既有"凹槽"的边界，又不割裂整体
+     · 选中项加一圈低透明 primary 内描边 + 极浅投影 —— 让浅蓝选块从槽底浮起，
+       补足 #dbeafe 与 #e3e4ee 在毛玻璃上 ΔL* 仅 1.4 的对比（亮暗两种主题通用） */
+.preset-group {
+  display: inline-flex;
+  padding: 3px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: var(--color-surface-container-high);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06);
+  gap: 2px;
+}
+
+.preset-item {
+  padding: 6px 18px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-on-surface-variant);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+  white-space: nowrap;
+}
+
+.preset-item:hover {
+  color: var(--color-on-surface);
+}
+
+.preset-item.active {
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+  font-weight: 700;
+  box-shadow:
+    inset 0 0 0 1px rgba(var(--color-primary-rgb), 0.28),
+    0 1px 2px rgba(var(--color-primary-rgb), 0.14);
+}
+
+.preset-item:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
 .checkbox-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1523,7 +1670,7 @@ onUnmounted(() => {
   }
 
   .page-toolbar {
-    --pt-margin-mobile: 0 -16px 12px;
+    --pt-margin-mobile: 0 0 12px;
   }
 
   .config-select {
@@ -2225,7 +2372,9 @@ html.dark .sk-pill {
   background: rgba(255, 255, 255, 0.05);
 }
 
-/* 呼吸微光 */
+/* 呼吸微光：用主题主色的 RGB 变量，避免硬编码色相与主题脱节。
+   原实现用 rgba(127,90,240) / rgba(167,139,250)（H=255° 紫），
+   比主题的 213-236° 明显更紫，切换主题后也不跟随。 */
 .sk-breathe {
   position: absolute;
   inset: 0;
@@ -2233,9 +2382,9 @@ html.dark .sk-pill {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(99, 132, 255, 0.12) 20%,
-    rgba(127, 90, 240, 0.18) 40%,
-    rgba(99, 132, 255, 0.12) 60%,
+    rgba(var(--color-primary-rgb, 37, 99, 235), 0.1) 20%,
+    rgba(var(--color-primary-rgb, 37, 99, 235), 0.18) 40%,
+    rgba(var(--color-primary-rgb, 37, 99, 235), 0.1) 60%,
     transparent 80%
   );
   animation: sk-breathe 2.4s ease-in-out infinite;
@@ -2246,9 +2395,9 @@ html.dark .sk-breathe {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(99, 132, 255, 0.2) 20%,
-    rgba(167, 139, 250, 0.28) 40%,
-    rgba(99, 132, 255, 0.2) 60%,
+    rgba(var(--color-primary-rgb, 96, 165, 250), 0.16) 20%,
+    rgba(var(--color-primary-rgb, 96, 165, 250), 0.28) 40%,
+    rgba(var(--color-primary-rgb, 96, 165, 250), 0.16) 60%,
     transparent 80%
   );
 }
@@ -2363,15 +2512,27 @@ html.dark .sk-chip {
   background: var(--color-surface-container-low);
   border-radius: 12px;
   padding: 10px 14px 12px;
-  transition: background 0.2s ease, border-color 0.2s ease;
+  transition: background 0.2s ease, box-shadow 0.2s ease;
   border: none;
-  border-left: 3px solid var(--color-primary);
-  box-shadow: var(--card-shadow);
+  /* 左侧类型色条用 inset 阴影实现：
+     相比 border-left，inset 不占布局宽度，圆角处能自然贴合，
+     且切换 padding 时不会出现内容位移。 */
+  box-shadow:
+    inset 3px 0 0 0 var(--color-primary),
+    var(--card-shadow);
   overflow: hidden;
 }
 
 .node-card.node-server {
-  border-left-color: var(--color-success);
+  box-shadow:
+    inset 3px 0 0 0 var(--color-success),
+    var(--card-shadow);
+}
+
+/* 只选中一种节点类型时，所有卡片色条一致，失去区分意义，
+   反而多出一道视觉噪音 —— 此时隐藏色条，让卡片更干净。 */
+.nodes-page.card-mode.single-node-type .node-card {
+  box-shadow: var(--card-shadow);
 }
 
 .node-card:active {

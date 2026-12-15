@@ -9,7 +9,9 @@
     "preview": "cross-env BASE_URI=/cgi/ThirdParty/EasyTier-EUI/index.cgi vite preview",
     "dev-user": "cross-env BASE_URI=/cgi/ThirdParty/EasyTier-EUI.User/index.cgi vite dev",
     "build-user": "cross-env BASE_URI=/cgi/ThirdParty/EasyTier-EUI.User/index.cgi vite build",
-    "preview-user": "cross-env BASE_URI=/cgi/ThirdParty/EasyTier-EUI.User/index.cgi vite preview"
+    "preview-user": "cross-env BASE_URI=/cgi/ThirdParty/EasyTier-EUI.User/index.cgi vite preview",
+    "build-fnos": "cross-env BASE_URI=/app/EasyTier-EUI vite build",
+    "build-fnos-user": "cross-env BASE_URI=/app/EasyTier-EUI.User vite build"
   },
   "dependencies": {
     "@codemirror/legacy-modes": "^6.5.2",

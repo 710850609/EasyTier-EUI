@@ -1,5 +1,5 @@
 <template>
-  <div class="side-menu" :class="{ collapsed: isCollapsed }" @click="closeAll">
+  <div ref="sideMenuRef" class="side-menu" :class="{ collapsed: isCollapsed }" @click="closeAll">
     <div class="logo">
       <div v-if="!isCollapsed" class="logo-brand">
         <span class="logo-text">{{ $t('settings.about.appName') }}</span>
@@ -95,6 +95,13 @@
           <!-- 图片图标 -->
           <img v-else-if="isImageIcon(menu.icon)" :src="menu.icon" class="menu-icon" />
           <span v-if="!isCollapsed" class="menu-title">{{ $t(menu.label) }}</span>
+          <!-- 红点微标：仅在「设置」项有新版本提醒时显示（折叠态吸附在图标右上角） -->
+          <span
+            v-if="hasUpdateBadge && menu.key === UPDATE_BADGE_MENU_KEY"
+            class="update-badge"
+            :class="{ collapsed: isCollapsed }"
+            :aria-label="$t('settings.updateBadgeTip')"
+          ></span>
         </div>
       </template>
     </div>
@@ -167,6 +174,8 @@
         @click.stop="toggleFooterMenu"
         @keydown.enter.prevent="toggleFooterMenu"
         @keydown.space.prevent="toggleFooterMenu"
+        @mouseenter="openFooterMenuByHover"
+        @mouseleave="scheduleFooterMenuClose"
       >
         <svg-icon type="mdi" :path="mdilDotsHorizontal" class="stat-icon" size="18" />
       </div>
@@ -178,8 +187,16 @@
     <!-- 折叠态「更多」浮层 -->
     <Transition name="submenu">
       <div v-if="footerMenuOpen">
-        <div class="footer-menu-overlay" @click="footerMenuOpen = false"></div>
-        <div class="submenu-popup-content footer-menu-panel">
+        <div
+          class="footer-menu-overlay"
+          :class="{ 'is-passive': !footerMenuPinned }"
+          @click="closeFooterMenu"
+        ></div>
+        <div
+          class="submenu-popup-content footer-menu-panel"
+          @mouseenter="cancelFooterMenuClose"
+          @mouseleave="scheduleFooterMenuClose"
+        >
           <div class="footer-menu-title">{{ $t('menu.repoStats.more') }}</div>
           <div class="footer-menu-item" @click="onFooterAction(openFeedback)">
             <var-icon name="message-text-outline" class="fm-icon" size="16" />
@@ -214,6 +231,7 @@
           :style="submenuPopupWrapperStyle"
         >
           <div
+            ref="submenuContentRef"
             class="submenu-popup-content"
             :style="submenuPopupContentStyle"
             @click.stop
@@ -248,7 +266,8 @@
 </template>
 
 <script setup>
-import { filteredMenuTree } from '../config/menu.js'
+import { filteredMenuTree, UPDATE_BADGE_MENU_KEY } from '../config/menu.js'
+import { hasUpdateBadge } from '../composables/useUpdateNotify.js'
 import SvgIcon from '@jamescoyle/vue-icon'
 import { mdilDownload, mdilDotsHorizontal } from '@mdi/light-js'
 import RewardDialog from './RewardDialog.vue'
@@ -322,38 +341,107 @@ const isCollapsed = ref(props.collapsed || false)
 
 // 折叠态「更多」浮层
 const footerMenuOpen = ref(false)
+// 两种打开方式要区分对待：
+//   · 点击 / 键盘打开 = 常驻，只有点遮罩、选项、Esc 才关
+//   · hover 打开 = 临时，指针移开就收回（否则鼠标划过底部就弹出一堆面板）
+const footerMenuPinned = ref(false)
+// 关闭延时：按钮与面板之间有 8px 间隙，指针斜着穿过去时会短暂离开按钮，
+// 留出一点缓冲再关，避免「刚移到面板上就消失」
+const FOOTER_MENU_CLOSE_DELAY = 160
+let footerMenuCloseTimer = null
+
+const clearFooterMenuCloseTimer = () => {
+  if (footerMenuCloseTimer) {
+    clearTimeout(footerMenuCloseTimer)
+    footerMenuCloseTimer = null
+  }
+}
+
+const closeFooterMenu = () => {
+  clearFooterMenuCloseTimer()
+  footerMenuPinned.value = false
+  footerMenuOpen.value = false
+}
+
+// 入口 hover 打开：与子菜单浮层互斥，避免两层浮层叠在一起。
+// 只在真正的指针设备上启用——触屏上 mouseenter 会紧跟 click 一起发，
+// 面板刚出现就会被落到遮罩上的那次点击收回去，变成一闪而过。
+const canOpenByHover = () =>
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(hover: hover) and (pointer: fine)').matches
+
+const openFooterMenuByHover = () => {
+  if (!canOpenByHover()) return
+  clearFooterMenuCloseTimer()
+  if (footerMenuOpen.value) return
+  closeSubmenu()
+  footerMenuPinned.value = false
+  footerMenuOpen.value = true
+}
+
+// 指针离开按钮或面板：延时收回（常驻状态不自动关）
+const scheduleFooterMenuClose = () => {
+  if (!footerMenuOpen.value || footerMenuPinned.value) return
+  clearFooterMenuCloseTimer()
+  footerMenuCloseTimer = setTimeout(() => {
+    footerMenuOpen.value = false
+    footerMenuCloseTimer = null
+  }, FOOTER_MENU_CLOSE_DELAY)
+}
+
+const cancelFooterMenuClose = () => clearFooterMenuCloseTimer()
 
 const showRewardDialog = () => {
   showReward.value = true
 }
 
 const onFooterAction = (action) => {
-  footerMenuOpen.value = false
+  closeFooterMenu()
   action()
 }
 
-// 折叠态「更多」入口：与子菜单浮层互斥，避免两层浮层叠在一起
+// 折叠态「更多」入口：与子菜单浮层互斥，避免两层浮层叠在一起。
+// hover 已经把它打开时，这一次点击按「确认」处理（转成常驻）而不是关闭——
+// 否则会出现「鼠标一停上去、再点一下反而没了」的怪异手感。
 const toggleFooterMenu = () => {
+  clearFooterMenuCloseTimer()
+  if (footerMenuOpen.value) {
+    if (!footerMenuPinned.value) {
+      footerMenuPinned.value = true
+      return
+    }
+    closeFooterMenu()
+    return
+  }
   closeSubmenu()
-  footerMenuOpen.value = !footerMenuOpen.value
+  footerMenuPinned.value = true
+  footerMenuOpen.value = true
 }
 
 // 子菜单弹出框状态
 const SUBMENU_MARGIN = 12
-const SUBMENU_MIN_HEIGHT = 160
 const submenuPopup = ref({
   show: false,
   menu: null,
   top: 0,
-  maxHeight: 0
+  maxHeight: 0,
+  // 内容完整放进视口时为 false，直接隐藏滚动条（避免亚像素舍入产生多余滚动条）
+  scrollable: false
 })
+
+const submenuContentRef = ref(null)
+
+// 侧栏根元素：弹层以它为定位参照（侧栏高度按 --app-height 计算，始终等于可视高度），
+// 避免用 position: fixed + bottom 相对「布局视口」定位而在手机「电脑模式」下溢出屏幕
+const sideMenuRef = ref(null)
 
 const submenuPopupWrapperStyle = computed(() => ({
   top: `${submenuPopup.value.top}px`
 }))
 
 const submenuPopupContentStyle = computed(() => ({
-  maxHeight: `${submenuPopup.value.maxHeight}px`
+  maxHeight: `${submenuPopup.value.maxHeight}px`,
+  overflowY: submenuPopup.value.scrollable ? 'auto' : 'hidden'
 }))
 
 const closeSubmenu = () => {
@@ -362,31 +450,71 @@ const closeSubmenu = () => {
 
 const closeAll = () => {
   closeSubmenu()
-  footerMenuOpen.value = false
+  closeFooterMenu()
 }
 
 const onGlobalKeydown = (event) => {
   if (event.key === 'Escape') closeAll()
 }
 
-// 显示子菜单弹出框：再次点击同一入口收起；空间不足时钳制到视口内并允许内部滚动
-const showSubmenuPopup = (menu, event) => {
+// 显示子菜单弹出框：再次点击同一入口收起。
+// 定位策略：让第一个子选项与入口图标垂直居中对齐——鼠标从入口向右平移即可直接落入第一个选项；
+// 同时整体钳制在可视区域内，内容放不下时用满可用高度并允许内部滚动。
+//
+// 坐标基准用侧栏根元素 .side-menu 的矩形：它的高度按 --app-height（可视视口）计算，
+// 始终等于真实可见区域。手机浏览器「电脑模式」下布局视口比可视视口高，
+// 若用 position: fixed + 视口坐标，弹窗会算到屏幕外。
+const showSubmenuPopup = async (menu, event) => {
   if (submenuPopup.value.show && submenuPopup.value.menu?.key === menu.key) {
     closeSubmenu()
     return
   }
-  const rect = event.currentTarget.getBoundingClientRect()
-  const viewportH = window.innerHeight
-  footerMenuOpen.value = false
-  const top = Math.max(
-    SUBMENU_MARGIN,
-    Math.min(rect.top, viewportH - SUBMENU_MARGIN - SUBMENU_MIN_HEIGHT)
-  )
+  const triggerRect = event.currentTarget.getBoundingClientRect()
+  const menuRect = sideMenuRef.value?.getBoundingClientRect()
+  const originTop = menuRect?.top ?? 0
+  const originHeight = menuRect?.height ?? window.innerHeight
+  closeFooterMenu()
+
+  // 入口相对侧栏的纵向偏移
+  const triggerTop = triggerRect.top - originTop
+  const triggerCenter = triggerTop + triggerRect.height / 2
+  const maxAvailable = Math.max(0, originHeight - SUBMENU_MARGIN * 2)
+
+  // 首帧：先按入口位置渲染，最大高度用可用高度兜底，避免首帧抖动
+  submenuPopup.value = {
+    show: true,
+    menu,
+    top: Math.max(SUBMENU_MARGIN, Math.min(triggerTop, originHeight - SUBMENU_MARGIN)),
+    maxHeight: maxAvailable
+  }
+
+  await nextTick()
+
+  // scrollHeight 是内容完整高度（不受 max-height 裁剪），用它判断是否真的放不下
+  const contentH = submenuContentRef.value?.scrollHeight || 0
+  if (!contentH) return
+
+  const naturalH = Math.min(contentH, maxAvailable)
+
+  // 量出第一个子选项中心相对弹窗顶部的偏移，再反推弹窗顶部位置
+  const contentRect = submenuContentRef.value?.getBoundingClientRect()
+  const firstItemRect = submenuContentRef.value?.querySelector('.submenu-popup-item')?.getBoundingClientRect()
+  const firstItemCenter = contentRect && firstItemRect
+    ? firstItemRect.top + firstItemRect.height / 2 - contentRect.top
+    : naturalH / 2
+  const desiredTop = triggerCenter - firstItemCenter
+
+  // 钳制在可视区域内；内容放不下时贴顶并允许内部滚动
+  const maxTop = Math.max(SUBMENU_MARGIN, originHeight - SUBMENU_MARGIN - naturalH)
+  const top = Math.min(maxTop, Math.max(SUBMENU_MARGIN, desiredTop))
+
   submenuPopup.value = {
     show: true,
     menu,
     top,
-    maxHeight: Math.max(SUBMENU_MIN_HEIGHT, viewportH - top - SUBMENU_MARGIN)
+    maxHeight: naturalH,
+    // 内容被裁剪时才允许滚动
+    scrollable: contentH > naturalH
   }
 }
 
@@ -410,6 +538,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onGlobalKeydown)
+  clearFooterMenuCloseTimer()
 })
 
 const toggleCollapse = () => {
@@ -451,6 +580,13 @@ const handleClick = (key) => {
   z-index: 100;
   height: calc(
     var(--app-height, 100vh) - var(--safe-area-inset-top, 0px) - var(--safe-area-inset-bottom, 0px)
+  );
+  /* 双保险：--app-height 由 JS 维护，进出全屏的瞬间可能滞后而偏大。
+     这里再用 100dvh（随可视视口实时变化，不依赖 JS）封顶，
+     保证侧栏永远不越过屏幕底部，底部“更多”入口不会被挤出可视区。
+     不支持 dvh 的旧内核会忽略该行，退回上面的 --app-height 行为。 */
+  max-height: calc(
+    100dvh - var(--safe-area-inset-top, 0px) - var(--safe-area-inset-bottom, 0px)
   );
   width: var(--sidebar-width, 200px);
   flex-shrink: 0;
@@ -578,25 +714,7 @@ html.dark .collapse-btn {
   overflow-y: auto;
   overflow-x: hidden;
   padding: 8px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-outline-variant) transparent;
-}
-
-.menu-list:hover {
-  scrollbar-color: var(--color-outline) transparent;
-}
-
-.menu-list::-webkit-scrollbar {
-  width: 4px;
-}
-
-.menu-list::-webkit-scrollbar-thumb {
-  background: var(--color-outline-variant);
-  border-radius: 4px;
-}
-
-.menu-list:hover::-webkit-scrollbar-thumb {
-  background: var(--color-outline);
+  /* 滚动条样式由 App.vue 全局统一（8px + 延迟隐藏） */
 }
 
 .repo-stats {
@@ -766,20 +884,21 @@ html.dark .collapse-btn {
   margin-right: 0;
 }
 
-/* 折叠态纯图标栏：有子菜单的项加角标，提示点击会弹出二级菜单 */
+/* 折叠态纯图标栏：有子菜单的项在右侧垂直居中放一个小右箭头，表示点击会弹出二级菜单；
+   与图标中心线对齐，和「设置」右上角的更新提醒红点区分开 */
 .side-menu.collapsed .menu-item.has-children::after {
   content: '';
   position: absolute;
-  right: 9px;
-  bottom: 9px;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.5;
+  right: 8px;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-50%) rotate(-45deg);
+  opacity: 0.55;
   pointer-events: none;
 }
-
 .menu-item:hover {
   background: var(--color-surface-container-highest);
 }
@@ -833,6 +952,43 @@ html.dark .collapse-btn {
   transform: rotate(180deg);
 }
 
+/* ---------- 更新提醒红点微标 ---------- */
+/* 展开态：贴在菜单文字右侧；折叠态：吸附在图标右上角 */
+.update-badge {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--color-danger);
+  box-shadow: 0 0 0 2px var(--color-surface);
+  animation: update-badge-pulse 2s ease-in-out infinite;
+}
+
+.update-badge.collapsed {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  margin-left: 0;
+}
+
+@keyframes update-badge-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.88);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .update-badge {
+    animation: none;
+  }
+}
+
 .menu-group {
   margin-bottom: 4px;
 }
@@ -863,33 +1019,34 @@ html.dark .collapse-btn {
 }
 
 /* 子菜单弹出框样式 */
+/* 遮罩只负责「点击关闭」，不做背景模糊：
+   全屏 backdrop-filter 会把整页糊掉、丢失上下文，且是移动端/WebView 的主要卡顿来源。
+   弹窗本体仍保留玻璃质感（见 .submenu-popup-content）。 */
 .submenu-overlay {
   position: fixed;
-  top: 0;
-  left: calc(var(--safe-area-inset-left, 0px) + var(--sidebar-width-collapsed, 72px));
-  right: 0;
-  bottom: 0;
+  inset: 0;
   z-index: 99;
   background: radial-gradient(
     ellipse 60% 50% at 0% 50%,
     rgba(0, 0, 0, 0.06) 0%,
     transparent 70%
   );
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
 }
 
 html.dark .submenu-overlay {
   background: radial-gradient(
     ellipse 60% 50% at 0% 50%,
-    rgba(0, 0, 0, 0.35) 0%,
+    rgba(0, 0, 0, 0.18) 0%,
     transparent 70%
   );
 }
 
+/* 弹窗以侧栏为定位参照（见 showSubmenuPopup）：
+   侧栏高度按 --app-height 计算，始终等于真实可视高度，
+   因此不受手机「电脑模式」下布局视口高于可视视口的影响。 */
 .submenu-popup-wrapper {
-  position: fixed;
-  left: calc(var(--safe-area-inset-left, 0px) + var(--sidebar-width-collapsed, 72px));
+  position: absolute;
+  left: 100%;
   z-index: 100;
 }
 
@@ -898,30 +1055,62 @@ html.dark .submenu-overlay {
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-outline) transparent;
-  background: rgba(var(--color-surface-container-rgb, 226, 236, 250), 0.08);
-  backdrop-filter: blur(20px) saturate(140%);
-  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  /* 滚动条样式由 App.vue 全局统一（8px + 延迟隐藏） */
+  /* 玻璃质感（亮色）：
+     与全局弹出层（App.vue 的 .var-popup__content，覆盖上/下/左/右/中五个方向）保持一致：
+       · 底色 alpha 0.76、底色变量同为 --color-surface-container-rgb
+       · 模糊直接取 --glass-blur（= blur(8px) saturate(125%)），不再单独用 6px
+       · 阴影与全局基础环境阴影同参（0 4px 24px），避免同一层级的浮层阴影深浅不一
+     只是面板尺寸小，圆角仍收在 12px（全局弹窗为 20px），见下方说明。 */
+  background: rgba(var(--color-surface-container-rgb, 244, 247, 252), 0.76);
+  backdrop-filter: var(--glass-blur, blur(8px) saturate(125%));
+  -webkit-backdrop-filter: var(--glass-blur, blur(8px) saturate(125%));
   will-change: backdrop-filter;
+  /* 圆角按尺寸递减，而不是全站一个值：
+       全局弹窗（320–600px 宽）20px → 工具栏下拉菜单（约 200–260px）16px → 本面板（180–220px）12px。
+     同一个 20px 放到这里会占到宽度的 10%，四角像被切掉一块；而内部菜单项是 8px，
+     容器 12px 正好维持「外框比内件圆角大一级」的层级感。
+     所以这里的 12px 是有意为之，不要为了"和弹窗一致"改回 20px。 */
   border-radius: 12px;
   padding: 12px;
   margin-left: 8px;
   min-width: 180px;
-  border: none;
+  /* 亮色面板与白卡对比仅 1.07:1，需要细边框勾出边界（与面板 1.31:1） */
+  border: 1px solid var(--color-outline-variant);
+  /* 只保留顶边 1px 白高光（inset 0 1px）。
+     原先还有一条 inset 0 -1px 的底边白反光：面板左下角紧贴侧栏投影，
+     底下是暗的、底边却压着一条亮线，圆角处看起来像「角上有一块高光」，
+     与「光自上而下」的方向也矛盾，这里直接去掉。 */
   box-shadow:
-    0 8px 32px rgba(0, 0, 0, 0.10),
-    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    0 4px 24px rgba(15, 23, 42, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
 }
 
 html.dark .submenu-popup-content {
-  background: rgba(var(--color-surface-container-rgb, 51, 65, 85), 0.18);
+  /* 暗色：画布 #090c12 与容器 #1b2331 差值大（18,23,31），0.68 即可压住亮色内容（文字 6.34:1）；
+     模糊/阴影与全局弹出层的暗色参数对齐（blur 10px、0 8px 40px）。
+     暗色面板与画布已有亮度差，靠阴影即可，不加边框。 */
+  background: rgba(var(--color-surface-container-rgb, 27, 35, 49), 0.68);
+  backdrop-filter: blur(10px) saturate(130%);
+  -webkit-backdrop-filter: blur(10px) saturate(130%);
+  border: none;
   box-shadow:
-    0 8px 32px rgba(0, 0, 0, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    0 8px 40px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
-/* 顶部高光条 */
+/* 关闭毛玻璃后改用实色（全局 no-glass 已移除 blur，这里补上底色回退） */
+html.no-glass .submenu-popup-content {
+  background: var(--color-surface-container);
+}
+
+html.no-glass .submenu-popup-content::after,
+html.no-glass .submenu-popup-content::before {
+  display: none;
+}
+
+/* 顶部高光条：直接复用全局 --glass-highlight（亮 0.45 / 暗 0.2），
+   与 .var-popup__content::after 用同一支渐变，不再单独写一套更弱的 0.3/0.15 */
 .submenu-popup-content::after {
   content: '';
   position: absolute;
@@ -929,52 +1118,25 @@ html.dark .submenu-popup-content {
   left: 20%;
   right: 20%;
   height: 1px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(255, 255, 255, 0.3),
-    transparent
-  );
+  background: var(--glass-highlight);
   pointer-events: none;
   z-index: 1;
 }
 
-html.dark .submenu-popup-content::after {
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(255, 255, 255, 0.15),
-    transparent
-  );
-}
-
-/* 内发光边框 */
+/* 内发光边框：与全局 .var-popup__content::before 同参（1.5px 环、上亮下暗），
+   渐变取自全局 --glass-panel-ring，亮/暗自适应，不再各写一份 */
 .submenu-popup-content::before {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.25) 0%,
-    transparent 50%,
-    rgba(255, 255, 255, 0.06) 100%
-  );
+  padding: 1.5px;
+  background: var(--glass-panel-ring);
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   pointer-events: none;
   z-index: 0;
-}
-
-html.dark .submenu-popup-content::before {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.15) 0%,
-    transparent 50%,
-    rgba(255, 255, 255, 0.04) 100%
-  );
 }
 
 /* 子菜单弹出过渡动画 */
@@ -984,7 +1146,7 @@ html.dark .submenu-popup-content::before {
 }
 .submenu-enter-active .submenu-overlay,
 .submenu-leave-active .submenu-overlay {
-  transition: opacity 0.2s ease, backdrop-filter 0.2s ease, -webkit-backdrop-filter 0.2s ease;
+  transition: opacity 0.2s ease;
 }
 .submenu-enter-active .submenu-popup-content,
 .submenu-leave-active .submenu-popup-content {
@@ -997,8 +1159,6 @@ html.dark .submenu-popup-content::before {
 .submenu-enter-from .submenu-overlay,
 .submenu-leave-to .submenu-overlay {
   opacity: 0;
-  backdrop-filter: blur(0px);
-  -webkit-backdrop-filter: blur(0px);
 }
 .submenu-enter-from .submenu-popup-content,
 .submenu-leave-to .submenu-popup-content {
@@ -1109,16 +1269,33 @@ html.dark .submenu-popup-item.active {
   background: transparent;
 }
 
-/* 复用子菜单弹层的玻璃质感，仅覆盖定位与内边距 */
+/* Hover 临时展开时遮罩不拦截指针：
+   否则遮罩（z-index 101）盖住侧栏（100）后，指针一移动就落到遮罩上，
+   按钮立刻收到 mouseleave → 面板刚弹出就被自己关掉。
+   常驻态（点击打开）才启用遮罩接管"点外面关闭"。 */
+.footer-menu-overlay.is-passive {
+  pointer-events: none;
+}
+
+/* 复用子菜单弹层的玻璃质感。
+   定位相对 .side-menu（position: fixed，高度自适应且始终可见），而不是相对视口：
+   手机浏览器「电脑模式」下布局视口远高于可视视口，用 bottom 相对视口定位会溢出屏幕。
+   .side-menu 已设 position: fixed，这里用 absolute 即可稳定跟随。 */
 .footer-menu-panel {
-  position: fixed;
-  left: calc(var(--safe-area-inset-left, 0px) + var(--sidebar-width-collapsed, 72px) + 8px);
-  bottom: calc(var(--safe-area-inset-bottom, 0px) + var(--sidebar-footer-h) + 8px);
+  position: absolute;
+  /* 底边距：按钮在底栏内垂直居中（半高 32px）、图标半高 13px，再加 8px 间距，
+     得到按钮上沿基准 53px；最后整体压到 1/2（≈26px），
+     面板底边落在「更多」按钮中心线略偏下，视觉上贴住按钮而不是悬在半空。 */
+  --footer-menu-bottom: calc((var(--sidebar-footer-h, 64px) / 2 + 13px + 8px) * 0.5);
+  left: calc(100% + 8px);
+  bottom: var(--footer-menu-bottom);
   z-index: 102;
   margin-left: 0;
   padding: 8px;
   min-width: 176px;
-  max-height: min(60vh, 320px);
+  /* 高度不超过按钮上方的可用空间，超出时内部滚动，保证永远不越出可视区域 */
+  max-height: calc(100% - var(--footer-menu-bottom) - 12px);
+  overflow-y: auto;
 }
 
 .footer-menu-title {

@@ -24,3 +24,6 @@ export const ET_VERSION_LIST_KEY = 'eui-version-list'
 
 // 性能设置
 export const PERFORMANCE_GLASS_EFFECT = 'eui-performance-glass-effect'
+
+// 触觉反馈（震动）开关
+export const HAPTIC_ENABLED_KEY = 'eui-haptic-enabled'

@@ -22,15 +22,17 @@
         @update:active="handleMenuChange"
       />
 
-      <update-notify-bar />
+      <!--
+        更新提醒已改为菜单「设置」右侧的红点微标（见 SideMenu / BottomNav），
+        这里不再渲染底部横条。UpdateNotifyBar 组件保留，供后续其它通知复用。
+      -->
     </div>
 </template>
 
 <script setup>
 import SideMenu from './SideMenu.vue'
 import BottomNav from './BottomNav.vue'
-import UpdateNotifyBar from './UpdateNotifyBar.vue'
-import { checkUpdates } from '../composables/useUpdateNotify.js'
+import { checkUpdates, startUpdateNotifyPolling, stopUpdateNotifyPolling } from '../composables/useUpdateNotify.js'
 import { componentMap, filteredMenuTree, setCurrentPlatform } from '../config/menu.js'
 import { isDark } from '../config/theme.js'
 import { VCONSOLE_ENABLED_KEY, SIDEBAR_COLLAPSED_KEY } from '../config/storage-keys.js'
@@ -69,6 +71,22 @@ watch(isMenuCollapsed, (val) => {
     // 隐私模式等场景写缓存失败，忽略即可
   }
 })
+
+/**
+ * 把布局状态同步到 <body> 上的类。
+ * toast 等浮层被 teleport 到 body，不在 .layout 子树内，
+ * 拿不到 .layout 上定义的 --layout-sidebar-offset，
+ * 因此通过 body 类把侧栏宽度暴露成 --global-sidebar-offset 供全局浮层使用。
+ */
+const syncBodyLayoutClass = () => {
+  const body = document.body
+  if (!body) return
+  body.classList.toggle('is-mobile-layout', isMobile.value)
+  body.classList.toggle('sidebar-expanded', !isMobile.value && !isMenuCollapsed.value)
+  body.classList.toggle('sidebar-collapsed', !isMobile.value && isMenuCollapsed.value)
+}
+
+watch([isMobile, isMenuCollapsed], syncBodyLayoutClass)
 
 const handleMenuChange = (key) => {
   activeMenu.value = key
@@ -215,12 +233,19 @@ onMounted(() => {
   loadVConsole()
   // 仓库统计信息 + 平台信息 + 更新提醒：统一走一次 sys_info，异步加载不阻塞首屏
   loadRepoStats()
+  // 启动定时拉取更新提醒（默认 30 分钟一次 + 切回前台补检），红点据此亮起
+  startUpdateNotifyPolling()
+  // 同步布局状态到 body，供 teleport 到 body 的浮层（toast 等）避让侧栏
+  syncBodyLayoutClass()
 })
 
 onUnmounted(() => {
   window.removeEventListener('resize', handleResizeDebounced)
   clearTimeout(resizeTimer)
   clearTimeout(repoStatsRetryTimer)
+  stopUpdateNotifyPolling()
+  // 清理 body 上的布局标记，避免残留影响其它页面
+  document.body?.classList.remove('is-mobile-layout', 'sidebar-expanded', 'sidebar-collapsed')
 })
 </script>
 
@@ -228,6 +253,8 @@ onUnmounted(() => {
 .layout {
   display: flex;
   height: var(--app-height, 100vh);
+  /* 与 SideMenu 同理：--app-height 滞后时用 100dvh 封顶，避免主内容区越过屏幕底部 */
+  max-height: 100dvh;
   background: var(--color-body);
   min-width: 0;
   overflow: hidden;

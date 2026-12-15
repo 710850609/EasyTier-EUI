@@ -126,8 +126,12 @@ export default {
   },
   settings: {
     appearance: {
-      title: '外观',
+      title: '外观与触感',
       glassEffect: '毛玻璃效果',
+      hapticFeedback: '震动反馈',
+      hapticAppTip: '部分按钮点击、切换页面、滚动到列表顶部/底部时给出轻微震动。\n震动由系统原生触感接口产生，清脆短促。强度跟随系统「触摸振动」设置，若系统关闭了触摸反馈，此处开关将无效。',
+      hapticBrowserTip: '部分按钮点击、切换页面、滚动到列表顶部/底部时给出轻微震动。\n注意：浏览器中的震动依赖 Vibration API，需要系统开启「触摸振动」，且部分浏览器（如 Via、部分国产内核）未实现该接口，此时拨动开关不会有任何反馈，建议使用本应用的 Android 客户端获得完整效果。',
+      hapticUnsupportedTip: '当前环境不支持震动。\n浏览器震动依赖 Vibration API，需要系统开启「触摸振动」，且浏览器内核需支持该接口。Via 等部分第三方浏览器未实现此接口，因此不会有震动。\n建议使用本应用的 Android 客户端，它通过系统原生接口震动，效果稳定。',
     },
     theme: {
       light: '浅色',
@@ -168,9 +172,10 @@ export default {
     prereleaseVersion: '预发版本',
     easytierDoc: 'EasyTier文档',
     checkUpdate: '检查更新',
-    updateNotify: '更新提醒',
-    appUpdateNotify: '更新提醒',
+    updateNotify: '红点提醒更新',
+    appUpdateNotify: '红点提醒更新',
     appUpdateNotifyTip: '预发版提醒同时包含稳定版更新',
+    updateBadgeTip: '有新版本可用，点击进入设置查看',
     notifyLevel: {
       off: '关闭',
       stable: '稳定版',
@@ -369,6 +374,9 @@ export default {
     loadConfigListFailed: '加载配置列表失败，请检查网络连接或服务状态',
     tableSettings: '显示设置',
     resetDefault: '重置为默认',
+    presetSimple: '简洁',
+    presetStandard: '适中',
+    presetDetailed: '详细',
     columns: {
       sid: '节点ID',
       cidr: '网段',
@@ -476,6 +484,7 @@ export default {
     networkSecret: '网络密码',
     networkSecretRequired: '网络密码不能为空',
     initialPeers: '初始节点',
+    docLink: '文档',
     getLatestNodes: '获取最新节点',
     checkNodes: '检测节点',
     nodeCountHint: '{count} 个节点，用于发现组网设备',
@@ -795,7 +804,7 @@ export default {
     iosInstallDesc: '中国大陆以外的 App Store，支持平台：iOS 16+。定价 US$0.99（用于补贴开发者账号开销），核心功能买断制。',
     iosInstallDesc2: '安装应用，从当前易组网分享配置后，到手机的Easytier应用上黏贴配置',
     goToAppStore: '前往 App Store',
-    dockerIntro: '易组网 Docker 版，适用于 EasyTier 非 Web 模式运行，需要界面了解、管理单节点的场景。除 EasyTier 核心服务外，需要额外 40MB 左右内存用于运行易组网（仅供参考，以实际运行为准）。请按需选择合适版本使用。',
+    dockerIntro: '易组网 Docker 版，适用于 EasyTier 非 Web 模式运行，需要界面了解、管理单节点的场景。除 EasyTier 核心服务外，需要额外 35MB 左右内存用于运行易组网（仅供参考，以实际运行为准）。请按需选择合适版本使用。',
     dockerStepTitle: '两步启动',
     dockerStep1Title: '一键启动',
     dockerStep1Desc: '下载配置并启动容器',

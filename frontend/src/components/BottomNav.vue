@@ -20,6 +20,12 @@
       <!-- 图片图标 -->
       <img v-else-if="isImageIcon(item.icon)" :src="item.icon" class="nav-icon" />
       <span class="nav-label">{{ $t(item.label) }}</span>
+      <!-- 红点微标：仅在「设置」项有新版本提醒时显示 -->
+      <span
+        v-if="hasUpdateBadge && item.key === UPDATE_BADGE_MENU_KEY"
+        class="update-badge"
+        :aria-label="$t('settings.updateBadgeTip')"
+      ></span>
     </div>
   </div>
   
@@ -58,7 +64,8 @@
 </template>
 
 <script setup>
-import { filteredMenuTree } from '../config/menu.js'
+import { filteredMenuTree, UPDATE_BADGE_MENU_KEY } from '../config/menu.js'
+import { hasUpdateBadge } from '../composables/useUpdateNotify.js'
 import SvgIcon from '@jamescoyle/vue-icon'
 import { isVarletIcon, isImageIcon, isSvgIcon, getIconPath } from '../utils/iconHelper.js'
 import { vibrate } from '../utils/haptic.js'
@@ -160,6 +167,7 @@ const handleSubMenuClick = (key) => {
 }
 
 .nav-item {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -169,6 +177,36 @@ const handleSubMenuClick = (key) => {
   cursor: pointer;
   color: var(--color-on-surface-variant);
   transition: all 0.2s;
+}
+
+/* ---------- 更新提醒红点微标 ---------- */
+.update-badge {
+  position: absolute;
+  top: 6px;
+  right: 12px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-danger);
+  box-shadow: 0 0 0 2px var(--color-surface);
+  animation: update-badge-pulse 2s ease-in-out infinite;
+}
+
+@keyframes update-badge-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.88);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .update-badge {
+    animation: none;
+  }
 }
 
 .nav-item.active {

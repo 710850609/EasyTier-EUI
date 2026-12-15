@@ -1,28 +1,36 @@
 /* var-select 下拉框毛玻璃效果 - 全局样式 */
+/* 与 App.vue 中弹出层保持同一套参数：
+   亮色 alpha 0.76 / blur 8px / saturate 125% + 细边框 + 顶底双高光；
+   暗色 alpha 0.68 / blur 10px / saturate 130%。 */
 html body .var-select__scroller,
 html body .var-select__scroller.var-elevation--3 {
-  --select-scroller-background: rgba(var(--color-surface-container-rgb, 234, 240, 248), 0.18) !important;
-  background: rgba(var(--color-surface-container-rgb, 234, 240, 248), 0.18) !important;
-  background-color: rgba(var(--color-surface-container-rgb, 234, 240, 248), 0.18) !important;
-  backdrop-filter: blur(28px) saturate(140%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(140%) !important;
-  border: none !important;
+  --select-scroller-background: rgba(var(--color-surface-container-rgb, 244, 247, 252), 0.76) !important;
+  background: rgba(var(--color-surface-container-rgb, 244, 247, 252), 0.76) !important;
+  background-color: rgba(var(--color-surface-container-rgb, 244, 247, 252), 0.76) !important;
+  backdrop-filter: blur(8px) saturate(125%) !important;
+  -webkit-backdrop-filter: blur(8px) saturate(125%) !important;
+  border: 1px solid var(--color-outline-variant) !important;
   border-radius: 16px !important;
   box-shadow:
-    0 12px 48px rgba(0, 0, 0, 0.18),
-    0 0 0 1px rgba(0, 0, 0, 0.04),
-    inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+    0 12px 48px rgba(15, 23, 42, 0.12),
+    0 0 0 1px rgba(0, 0, 0, 0.02),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.15) !important;
 }
 
 html.dark body .var-select__scroller,
 html.dark body .var-select__scroller.var-elevation--3 {
-  --select-scroller-background: rgba(var(--color-surface-container-rgb, 30, 36, 53), 0.38) !important;
-  background: rgba(var(--color-surface-container-rgb, 30, 36, 53), 0.38) !important;
-  background-color: rgba(var(--color-surface-container-rgb, 30, 36, 53), 0.38) !important;
+  --select-scroller-background: rgba(var(--color-surface-container-rgb, 27, 35, 49), 0.68) !important;
+  background: rgba(var(--color-surface-container-rgb, 27, 35, 49), 0.68) !important;
+  background-color: rgba(var(--color-surface-container-rgb, 27, 35, 49), 0.68) !important;
+  backdrop-filter: blur(10px) saturate(130%) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(130%) !important;
+  border: none !important;
   box-shadow:
     0 12px 48px rgba(0, 0, 0, 0.5),
     0 0 0 1px rgba(255, 255, 255, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04) !important;
 }
 
 /* 下拉框顶部高光条 */

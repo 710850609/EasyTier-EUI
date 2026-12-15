@@ -86,3 +86,29 @@ tools
 easytier
 EasyTier-main
 EasyTier-2.6.4
+# 敏感凭证（不要提交）
+peers/src/DYNV6_TOKEN.txt
+*.token
+*token*.txt
+
+# 上游源码副本 / 打包产物（体积大，不入库）
+EasyTier-2.7.0/
+EasyTier-2.7.1/
+EasyTier-2.*/
+*.mpk/
+*.mpkpack
+
+# 构建缓存与工具探测目录
+android/.gradle/
+.trae-probe/
+
+# 打包工具二进制
+fnpack
+fnpack-*
+mpkpack.exe
+
+# 应用图标资源（本地生成，不入库）
+assets/icon.icns
+assets/icon.ico
+assets/icon.png
+assets/logo/

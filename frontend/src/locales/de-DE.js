@@ -102,8 +102,12 @@ export default {
   },
   settings: {
     appearance: {
-      title: 'Erscheinungsbild',
+      title: 'Aussehen & Haptik',
       glassEffect: 'Glaseffekt',
+      hapticFeedback: 'Haptisches Feedback',
+      hapticAppTip: 'Kurze Vibration bei einigen Schaltflächen, Seitenwechsel und beim Scrollen an den Anfang oder das Ende einer Liste.\nDie Vibration nutzt die native System-Haptik und ist dadurch kurz und knackig. Die Stärke richtet sich nach der Systemeinstellung „Touch-Vibration“; ist die Systemrückmeldung deaktiviert, hat dieser Schalter keine Wirkung.',
+      hapticBrowserTip: 'Kurze Vibration bei einigen Schaltflächen, Seitenwechsel und beim Scrollen an den Anfang oder das Ende einer Liste.\nHinweis: Vibration im Browser basiert auf der Vibration API. Sie erfordert aktivierte Systemvibration, und manche Browser (z. B. Via, einige Hersteller-WebViews) implementieren die API nicht — dort bewirkt dieser Schalter nichts. Für das volle Erlebnis den Android-Client verwenden.',
+      hapticUnsupportedTip: 'In dieser Umgebung wird Vibration nicht unterstützt.\nBrowser-Vibration basiert auf der Vibration API: Systemvibration muss aktiviert sein und die Browser-Engine muss sie implementieren. Einige Drittanbieter-Browser wie Via tun das nicht, daher vibriert nichts.\nBitte den Android-Client verwenden — er vibriert über die native System-API und funktioniert zuverlässig.',
     },
     theme: { light: 'Hell', dark: 'Dunkel', auto: 'Auto' },
     optionalInitialNodes: 'Optionale Startknoten',
@@ -123,9 +127,10 @@ export default {
     prereleaseVersion: 'Prerelease',
     easytierDoc: 'EasyTier Doku',
     checkUpdate: 'Update prüfen',
-    updateNotify: 'Update-Erinnerung',
-    appUpdateNotify: 'Update-Erinnerung',
+    updateNotify: 'Update per roten Punkt',
+    appUpdateNotify: 'Update per roten Punkt',
     appUpdateNotifyTip: 'Prerelease-Erinnerungen enthalten stabile Releases',
+    updateBadgeTip: 'Neue Version verfügbar. Klicken für Einstellungen',
     notifyLevel: {
       off: 'Aus',
       stable: 'Stabil',
@@ -293,6 +298,9 @@ export default {
     loadConfigListFailed: 'Konfigurationsliste konnte nicht geladen werden.',
     tableSettings: 'Anzeigeeinstellungen',
     resetDefault: 'Zurücksetzen',
+    presetSimple: 'Kompakt',
+    presetStandard: 'Standard',
+    presetDetailed: 'Detailliert',
     columns: { sid: 'Knoten-ID', cidr: 'Subnetz', hostname: 'Hostname', cost: 'Verbindung', tunnel_proto: 'Protokoll', lat_ms: 'Latenz', loss_rate: 'Verlustrate', rx_bytes: 'Download', tx_bytes: 'Upload', nat_type: 'NAT-Typ', version: 'Kernel-Version' }
   },
   config: {
@@ -388,6 +396,7 @@ export default {
     networkSecret: 'Netzwerkpasswort',
     networkSecretRequired: 'Netzwerkpasswort ist erforderlich',
     initialPeers: 'Initiale Peers',
+    docLink: 'Doku',
     getLatestNodes: 'Neueste Knoten abrufen',
     checkNodes: 'Knoten prüfen',
     nodeCountHint: '{count} Knoten zur Erkennung von Netzwerkgeräten',
@@ -780,7 +789,7 @@ export default {
     iosInstallDesc: 'App Store außerhalb des chinesischen Festlandes, unterstützt iOS 16+. Preis: 0,99 US$ (zur Deckung der Entwicklerkontokosten), Kernfunktionen als Einmalkauf.',
     iosInstallDesc2: 'App installieren, Konfiguration teilen und in EasyTier-App einfügen',
     goToAppStore: 'Zum App Store',
-    dockerIntro: 'EasyTier-EUI Docker-Edition, geeignet für Szenarien, in denen EasyTier im Nicht-Web-Modus läuft und Sie eine Benutzeroberfläche zum Anzeigen und Verwalten eines einzelnen Knotens benötigen. Benötigt ca. 40 MB zusätzlichen Arbeitsspeicher über den EasyTier-Kerndienst hinaus (nur als Referenz, tatsächliche Nutzung kann abweichen). Bitte wählen Sie die passende Version nach Bedarf.',
+    dockerIntro: 'EasyTier-EUI Docker-Edition, geeignet für Szenarien, in denen EasyTier im Nicht-Web-Modus läuft und Sie eine Benutzeroberfläche zum Anzeigen und Verwalten eines einzelnen Knotens benötigen. Benötigt ca. 35 MB zusätzlichen Arbeitsspeicher über den EasyTier-Kerndienst hinaus (nur als Referenz, tatsächliche Nutzung kann abweichen). Bitte wählen Sie die passende Version nach Bedarf.',
     dockerStepTitle: 'Zwei Schritte zum Start',
     dockerStep1Title: 'Ein-Klick-Start',
     dockerStep1Desc: 'Konfiguration herunterladen und Container starten',

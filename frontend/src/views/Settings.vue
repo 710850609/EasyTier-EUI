@@ -1,6 +1,6 @@
 <template>
   <div class="settings-page">
-    <!-- 外观 -->
+    <!-- 外观与触感 -->
     <var-paper class="settings-section-panel" :elevation="0">
       <var-collapse v-model="expandedBlocks" class="settings-collapse-inner">
         <var-collapse-item name="appearance">
@@ -46,6 +46,15 @@
             <div class="setting-row">
               <span class="setting-label">{{ $t('settings.appearance.glassEffect') }}</span>
               <var-switch variant :size="switchSize" v-model="glassEffectEnabled" @change="toggleGlassEffect" />
+            </div>
+            <div class="setting-row">
+              <span class="setting-label">
+                {{ $t('settings.appearance.hapticFeedback') }}
+                <help-tip trigger="hover" :content="hapticTipContent">
+                  <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                </help-tip>
+              </span>
+              <var-switch variant :size="switchSize" v-model="hapticFeedbackEnabled" @change="toggleHapticFeedback" />
             </div>
             <div class="setting-row" v-if="platform === 'win32' || platform === 'darwin'">
               <span class="setting-label">{{ $t('settings.systemTray') }}</span>
@@ -675,6 +684,7 @@ import {
   kernelNotifyEnabled, appNotifyLevel, setKernelNotify, setAppNotifyLevel, applyUpdateNotifySettings,
 } from '../composables/useUpdateNotify.js'
 import { VCONSOLE_ENABLED_KEY } from '../config/storage-keys.js'
+import { isHapticEnabled, setHapticEnabled, isHapticSupported, vibrate } from '../utils/haptic.js'
 import toast from '../components/toast.js'
 import api, { cancelRequest } from '../utils/api.js'
 import { getAcceleratedDownloadUrl } from '../utils/github.js'
@@ -804,6 +814,32 @@ const changeLanguage = (val) => {
 const toggleGlassEffect = (val) => {
   setGlassEffect(val)
 }
+
+// 震动反馈开关：值来自 haptic.js 模块级状态，改动即时生效（无需刷新）
+const hapticFeedbackEnabled = ref(isHapticEnabled())
+const toggleHapticFeedback = (val) => {
+  setHapticEnabled(val)
+  // 开启时震一下作为预览，让用户立即感知效果；关闭时无需反馈
+  if (val) vibrate()
+}
+
+/**
+ * 震动反馈的说明文案
+ * 分两种环境给出针对性提示——浏览器里没有震动时，用户最需要知道「为什么」，
+ * 而不是反复拨开关。
+ */
+const hapticTipContent = computed(() => {
+  const supported = isHapticSupported()
+  if (!supported) {
+    return t('settings.appearance.hapticUnsupportedTip')
+  }
+  // 已打包 App：原生震动，必然可用，只需说明受控范围
+  if (window.AndroidBridge) {
+    return t('settings.appearance.hapticAppTip')
+  }
+  // 普通浏览器：能检测到 API，但仍可能被系统/浏览器设置拦截
+  return t('settings.appearance.hapticBrowserTip')
+})
 
 // const toggleEnabledStartRecovery = (val) => {
 //   api.settings.setEnabledStartRecovery({ enabled: val })
@@ -981,6 +1017,7 @@ const changeTokenTtl = async (val) => {
 
 const restartWebService = async () => {
   if (restartingWeb.value) return
+  vibrate()
   restartingWeb.value = true
   try {
     await api.settings.restartWeb()
@@ -1154,6 +1191,9 @@ const getEtReleaseInfo = async (refresh = false, showTip = true) => {
 
 const installEtCore = () => {
   return new Promise(async (resolve, reject) => {
+    // 安装进行中忽略重复点击（按钮虽已 loading，仍可能被快速连点）
+    if (etInstallProgress.value.active) { resolve(); return }
+    vibrate()
     etInstallProgress.value = { current_progress: 0, description: t('settings.toast.preparingUpdate'), status: 0, active: true }
     const loadingToast = toast.loading(t('settings.toast.updating'))
     let pollErrorCount = 0
@@ -1295,6 +1335,9 @@ const installEuiVersion = (versionType) => {
       resolve()
       return
     }
+    // 更新进行中忽略重复点击
+    if (updateProgress.value.active) { resolve(); return }
+    vibrate()
     let targetVersion = null
     updateProgress.value = { current_progress: 0, description: t('settings.toast.preparingUpdate'), status: 0, active: true }
     const loadingToast = toast.loading(t('settings.toast.updating'))

@@ -45,6 +45,9 @@ export function setCurrentPlatform(platform) {
   }
 }
 
+// 更新提醒红点挂载的菜单项（当前为「设置」）
+export const UPDATE_BADGE_MENU_KEY = 'settings'
+
 // 菜单树结构（每个节点单行）
 export const menuTree = [
   { key: 'nodes', label: 'menu.nodes.label', icon: 'format-list-checkbox', title: 'menu.nodes.title', component: 'Nodes', scrollMode: 'inner' },

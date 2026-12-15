@@ -1,4 +1,16 @@
 <template>
+  <!--
+    全局通知横条（当前版本默认不渲染）
+
+    用途说明：
+    - 版本更新提醒已改为菜单「设置」右侧的红点微标（见 config/menu.js 的 UPDATE_BADGE_MENU_KEY
+      与 composables/useUpdateNotify.js 的 hasUpdateBadge），不再用底部横条打扰用户。
+    - 本组件保留下来作为通用的「底部通知横条」容器，供后续其它通知（维护公告、安全提示、
+      下载完成等）复用。需要展示时只需在 Layout.vue 中重新挂载 <update-notify-bar />，
+      并按需把 v-for 的数据源换成对应的通知列表即可。
+    - 数据源 notifications / dismissNotifications 仍由 useUpdateNotify.js 导出并持续维护，
+      因此重新启用后可直接展示内核/稳定版/预发版三类更新提示。
+  -->
   <transition name="update-bar">
     <div v-if="notifications.length" class="update-notify-bar" :class="{ 'is-mobile': isMobile }">
       <var-icon name="information-outline" class="bar-icon" size="20" />
@@ -17,6 +29,7 @@ import { useI18n } from 'vue-i18n'
 const { t } = useI18n()
 const isMobile = ref(window.innerWidth < 768)
 
+// 通知类型 → 展示文案。新增通知类型时在这里补一条映射即可
 const message = (n) => ({
   kernel: t('settings.notify.kernelUpdate', { version: n.version }),
   stable: t('settings.notify.stableUpdate', { version: n.version }),

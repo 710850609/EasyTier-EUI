@@ -93,7 +93,7 @@
           >
             <template #selected>
               <div class="config-option">
-                <svg-icon type="mdi" :path="mdiRotateRight" :size="16" :color="currentConfigData.autostart ? 'var(--color-primary)' : 'var(--color-text-disabled)'"></svg-icon>
+                <svg-icon type="mdi" :path="mdiAutorenew" :size="16" :color="currentConfigData.autostart ? 'var(--color-primary)' : 'var(--color-text-disabled)'"></svg-icon>
                 <span>{{ truncateText(currentConfigData.name) }}</span>
               </div>
             </template>
@@ -104,16 +104,11 @@
               :value="cfg.profile"
             >
               <div class="config-option">
-                <svg-icon type="mdi" :path="mdiRotateRight" :size="16" :color="cfg.autostart ? 'var(--color-primary)' : 'var(--color-text-disabled)'"></svg-icon>
+                <svg-icon type="mdi" :path="mdiAutorenew" :size="16" :color="cfg.autostart ? 'var(--color-primary)' : 'var(--color-text-disabled)'"></svg-icon>
                 <span>{{ truncateText(cfg.name) }}</span>
               </div>
             </var-option>
           </var-select>
-
-          <div class="config-actions-group" v-if="selectedConfig && showMode === 0">
-            <var-switch variant :size="switchSize" :loading="changingAutostart" v-model="currentConfigAutostart" @change="(val) => handleSwitchChange(currentConfigData, 'autostart', val)"></var-switch>
-            <span class="toggle-label" @click="toggleAutostart">{{ platform === 'android' ? $t('config.androidAutostart') : $t('config.autostart') }}</span>
-          </div>
         </template>
 
         <template #actions v-if="selectedConfig">
@@ -145,9 +140,28 @@
             </var-button>
             <template #menu>
               <div class="more-menu" :class="{ 'more-menu-mobile': isMobile }">
-                <div v-for="(group, gi) in moreMenuGroups" :key="gi" class="more-menu-group">
+                <div v-for="group in moreMenuGroups" :key="group.id" class="more-menu-group">
+                  <!-- 开关行：左图标 + 标签 + 右侧 switch。
+                       用真正的 switch 而非按钮，与下方「执行动作」的菜单项区分开；
+                       切换后菜单不关闭，便于看到 loading 与状态变化。 -->
+                  <div v-if="group.switchRow" class="menu-switch-row">
+                    <svg-icon
+                      type="mdi"
+                      :path="group.switchRow.icon"
+                      class="menu-icon"
+                      :color="group.switchRow.active ? 'var(--color-primary)' : 'var(--color-text-disabled)'"
+                    ></svg-icon>
+                    <span class="menu-switch-label">{{ $t(group.switchRow.label) }}</span>
+                    <var-switch
+                      variant
+                      :size="switchSize"
+                      :model-value="group.switchRow.active"
+                      :loading="group.switchRow.loading"
+                      @change="group.switchRow.onChange"
+                    />
+                  </div>
                   <var-button
-                    v-for="item in group"
+                    v-for="item in group.items"
                     :key="item.key"
                     text
                     block
@@ -166,7 +180,7 @@
         </template>
       </PageToolbar>
 
-      <div class="content-area" :class="{ 'is-scrolling': isContentScrolling }" @scroll="handleContentScroll" v-if="selectedConfig || fastSettingMode">
+      <div class="content-area" @scroll="handleContentScroll" v-if="selectedConfig || fastSettingMode">
         <var-form ref="form">
           <!-- 骨架屏遮罩层：覆盖在内容上方 -->
           <div v-if="isLoadingConfig" class="sk-overlay"></div>
@@ -183,7 +197,7 @@
               </div>
               <div v-if="!fastSettingMode" class="section-header-doc">
                 <a href="https://easytier.cn/guide/network/configurations.html" target="_blank">
-                  <span>文档</span>
+                  <span>{{ $t('config.docLink') }}</span>
                   <var-icon name="share" color="var(--color-primary)" />
                 </a>
                 <a href="https://deepwiki.com/EasyTier/EasyTier" target="_blank">
@@ -254,6 +268,27 @@
                   class="peer-select"
                   @focus="onSelectFocus('peer')"
                 >
+                  <!-- 已选节点：用自定义插槽 + JS 截断，而不是依赖 CSS ellipsis。
+                       原因：Varlet 的 chip 嵌套 (select > label > chips > chip > text)
+                       每层都是 flex 子项且默认 min-width:auto，逐层撑破后只能被
+                       外层 overflow:hidden 硬切——文本溢出边框、删除按钮被挤出。
+                       试过给每层补 min-width:0，在移动端仍不生效（chip 固定 height
+                       且内部非 flex 布局，text-overflow 无法作用）。
+                       JS 截断最直接：字符串变短，宽度自然受控，100% 可预期。
+                       完整 URI 见下拉列表与 title。 -->
+                  <template #selected>
+                    <div v-if="config.peer.length" class="peer-selected">
+                      <var-chip
+                        v-for="uri in config.peer"
+                        :key="uri"
+                        size="small"
+                        closeable
+                        class="peer-selected-chip"
+                        :title="uri"
+                        :on-close="() => removePeer(uri)"
+                      >{{ ellipsisPeerUri(uri) }}</var-chip>
+                    </div>
+                  </template>
                   <template #default>
                     <div class="peer-custom-input" :key="selectInputRenderKey.peer">
                       <svg-icon type="mdi" :path="mdiDraw" color="var(--color-primary)" size="20" />
@@ -509,37 +544,34 @@
                       </var-select>
                     </div>
                     <div class="input-section">
+                      <div class="section-subtitle">{{ $t('config.listeners') }}
+                        <help-tip trigger="hover" :content="$t('config.listenersHint')">
+                            <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                        </help-tip>
+                      </div>
+                      <var-select
+                        v-model="config.listeners"
+                        multiple
+                        :placeholder="$t('config.listenersCount', { n: config.listeners.length })"
+                        variant="outlined"
+                        :chip="true"
+                        size="small"
+                        @focus="onSelectFocus('listener')"
+                      >
+                        <var-cell :key="selectInputRenderKey.listener">
+                          <template #icon>
+                            <svg-icon type="mdi" :path="mdiDraw" color="var(--color-primary)" />
+                          </template>
+                          <template #description>
+                            <var-input :placeholder="$t('config.customListenerPlaceholder')" size="small" v-model="customListener" blur-color="var(--color-primary)" />
+                          </template>
+                          <template #extra>
+                            <var-button type="primary" size="small" @click="addListener">{{ $t('config.addListener') }}</var-button>
+                          </template>
+                        </var-cell>
+                        <var-option v-for="(e, index) in listenerOptions" :key="index" :label="e" :value="e" />
+                      </var-select>
                     </div>
-                  </div>
-
-                  <div class="input-section">
-                    <div class="section-subtitle">{{ $t('config.listeners') }}
-                      <help-tip trigger="hover" :content="$t('config.listenersHint')">
-                          <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                      </help-tip>
-                    </div>
-                    <var-select
-                      v-model="config.listeners"
-                      multiple
-                      :placeholder="$t('config.listenersCount', { n: config.listeners.length })"
-                      variant="outlined"
-                      :chip="true"
-                      size="small"
-                      @focus="onSelectFocus('listener')"
-                    >
-                      <var-cell :key="selectInputRenderKey.listener">
-                        <template #icon>
-                          <svg-icon type="mdi" :path="mdiDraw" color="var(--color-primary)" />
-                        </template>
-                        <template #description>
-                          <var-input :placeholder="$t('config.customListenerPlaceholder')" size="small" v-model="customListener" blur-color="var(--color-primary)" />
-                        </template>
-                        <template #extra>
-                          <var-button type="primary" size="small" @click="addListener">{{ $t('config.addListener') }}</var-button>
-                        </template>
-                      </var-cell>
-                      <var-option v-for="(e, index) in listenerOptions" :key="index" :label="e" :value="e" />
-                    </var-select>
                   </div>
               </div>
             </var-collapse-item>
@@ -1086,16 +1118,16 @@
     </var-dialog>
 
     <!-- 编辑配置弹窗 -->
-    <var-popup v-model:show="showCodePage" class="code-editor-popup" :close-on-click-overlay="false" :style="{ width: '100%', height: 'var(--app-height, 100vh)', position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, margin: 0, padding: 'var(--safe-area-inset-top, 0px) 0 0 0', maxWidth: 'none', maxHeight: 'none' }">
+    <var-popup v-model:show="showCodePage" position="bottom" class="code-editor-popup" :close-on-click-overlay="false">
       <div class="code-editor-wrapper">
         <div class="code-editor-header">
-          <span class="editor-title">{{ $t('config.editConfigTitle', { name: currentConfigData.name }) }}</span>
+          <span class="editor-title">{{ $t('config.editConfigTitle', { name: truncateName(currentConfigData.name) }) }}</span>
           <var-space :size="[10, 20]">
-            <var-button type="primary" size="mini" round @click="saveToml" auto-loading>
-              <var-icon name="check"/>
-            </var-button>
-            <var-button type="info" size="mini" round @click="showCodePage = false">
+            <var-button size="small" text @click="showCodePage = false">
               <var-icon name="window-close"/>
+            </var-button>
+            <var-button type="primary" size="small" @click="saveToml" auto-loading>
+              <var-icon name="check"/>
             </var-button>
           </var-space>
         </div>
@@ -1200,7 +1232,7 @@
       :style="{ transform: qrHardwareZoom ? 'scale(1)' : `scale(${qrZoomScale})` }"
     ></video>
     <div v-if="!cameraReady" class="qr-loading">
-      <var-loading type="circle" color="#4fc08d" size="large" />
+      <var-loading type="circle" color="var(--color-primary)" size="large" />
       <p class="qr-loading-text">{{ $t('config.cameraLoading') }}</p>
     </div>
     <div class="qr-mask-cutout"></div>
@@ -1253,7 +1285,7 @@ import HelpTip from '../components/HelpTip.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import { vibrate } from '../utils/haptic.js'
 import SvgIcon from '@jamescoyle/vue-icon'
-import { mdiEye, mdiEyeOff, mdiHomeEdit, mdiRouterNetwork, mdiMonitor, mdiLanConnect, mdiTuneVariant, mdiPlus, mdiDrawPen, mdiShareOutline, mdiSquareEditOutline, mdiTrashCanOutline, mdiDraw, mdiShapeSquareRoundedPlus, mdiClipboardTextMultipleOutline, mdiLineScan, mdiRotateRight, mdiFlashlight, mdiFlashlightOff, mdiHeadDotsHorizontalOutline, mdiArrowLeft, mdiDotsHorizontal, mdiDns, mdiCameraSwitchOutline } from '@mdi/js'
+import { mdiEye, mdiEyeOff, mdiHomeEdit, mdiRouterNetwork, mdiMonitor, mdiLanConnect, mdiTuneVariant, mdiPlus, mdiDrawPen, mdiShareOutline, mdiSquareEditOutline, mdiTrashCanOutline, mdiDraw, mdiShapeSquareRoundedPlus, mdiClipboardTextMultipleOutline, mdiLineScan, mdiAutorenew, mdiFlashlight, mdiFlashlightOff, mdiHeadDotsHorizontalOutline, mdiArrowLeft, mdiDotsHorizontal, mdiDns, mdiCameraSwitchOutline } from '@mdi/js'
 import { mdilAccount, mdilLock } from '@mdi/light-js'
 import QrScanner from 'qr-scanner'
 import QRCode from 'qrcode'
@@ -1270,9 +1302,16 @@ const segmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'func
   ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
   : null
 
+/**
+ * 按显示宽度截断文本（用于配置下拉的选中项与列表项）。
+ *
+ * maxWidth 单位：全角字符（中文等）= 2，ASCII = 1。
+ * 移动端取 8（= 4 个中文字），与节点页一致；
+ * PC 端选择框更宽（180-260px，可用约 194px），取 22（= 11 个中文字）。
+ */
 const truncateText = (str) => {
   if (!str) return ''
-  const maxWidth = isMobile.value ? 5 : 14
+  const maxWidth = isMobile.value ? 8 : 18
   let width = 0
   let result = ''
   const graphemes = segmenter
@@ -1293,6 +1332,14 @@ const truncateText = (str) => {
     width += gWidth
   }
   return result
+}
+
+const truncateName = (str) => {
+  if (!str) return ''
+  const graphemes = segmenter
+    ? [...segmenter.segment(str)].map(s => s.segment)
+    : Array.from(str)
+  return graphemes.length > 8 ? `${graphemes.slice(0, 8).join('')}...` : str
 }
 
 const showMode = ref(0)
@@ -1494,6 +1541,32 @@ const addPeer = () => {
   publicPeerOptions.value.unshift({ uri: peer, src_uri: peer, latency: -1, status: -1 })
   config.value.peer.unshift(peer)
   customPeer.value = ''
+}
+
+/** 移除已选节点（自定义 chip 的关闭按钮调用） */
+const removePeer = (uri) => {
+  const idx = config.value.peer.indexOf(uri)
+  if (idx > -1) config.value.peer.splice(idx, 1)
+}
+
+/**
+ * 截断过长的 peer URI 用于 chip 显示：从左侧起计数，超出加省略号。
+ *
+ * 为什么在 JS 层截断而不是 CSS text-overflow：
+ *   Varlet 的 chip 嵌套 select > label > chips > chip > text 中，每层都是
+ *   flex 子项且默认 min-width:auto，会逐层按内容撑破；最终只能被最外层
+ *   overflow:hidden 硬切——表现为文本溢出边框、删除按钮被挤出可视区，
+ *   而 ellipsis 完全不出现。逐层补 min-width:0 在移动端仍无效
+ *   （chip 固定 height，内部非 flex 布局）。JS 截断最可控。
+ *
+ * 例：wss://a3b80773907ce1336.app.workbuddy.host/et-ws?share=xxx
+ *  →  wss://a3b80773907ce1336.app…
+ */
+const ellipsisPeerUri = (uri) => {
+  if (!uri) return ''
+  // 移动端更窄，PC 可放宽
+  const maxLen = isMobile.value ? 26 : 42
+  return uri.length > maxLen ? `${uri.slice(0, maxLen)}…` : uri
 }
 
 const addProxyNetwork = () => {
@@ -2100,49 +2173,83 @@ const isConfigDirty = computed(() => {
   return configSnapshot.value !== JSON.stringify(config.value)
 })
 
+/**
+ * 更多菜单分组。
+ *
+ * 结构：{ id, items, switchRow? }
+ *  - items: 执行动作的菜单项
+ *  - switchRow: 可选的状态开关行（当前只有「开机自启」）
+ *
+ * 为什么把开机自启从工具栏移到这里：
+ *   移动端工具栏原本被「开关 + 标签」占掉约 108px，
+ *   360px 屏上配置下拉只剩 104px，配置名被压到无法辨认。
+ *   移入菜单后下拉恢复到 192px。
+ *   状态仍可见——配置下拉里的循环箭头图标用颜色表示自启状态（见 #selected 模板）。
+ */
 const moreMenuGroups = computed(() => [
-  [
-    { key: 'scan', label: 'config.scanAdd', icon: mdiPlus, action: onMenuScanAdd },
-    { key: 'clipboard', label: 'config.clipboardAdd', icon: mdiPlus, action: onMenuClipboardAdd },
-    {
-      key: 'custom',
-      label: 'config.editAdd',
-      icon: mdiPlus,
-      action: () => { showCreateDialog.value = true; showMode.value = 1; showMoreMenu.value = false; vibrate() }
-    }
-  ],
-  [
-    {
-      key: 'rename',
-      label: 'config.rename',
-      icon: mdiSquareEditOutline,
-      loading: isRenaming.value,
-      action: () => { startEditName(); showMoreMenu.value = false; vibrate() }
+  {
+    id: 'add',
+    items: [
+      { key: 'scan', label: 'config.scanAdd', icon: mdiPlus, action: onMenuScanAdd },
+      { key: 'clipboard', label: 'config.clipboardAdd', icon: mdiPlus, action: onMenuClipboardAdd },
+      {
+        key: 'custom',
+        label: 'config.editAdd',
+        icon: mdiPlus,
+        action: () => { showCreateDialog.value = true; showMode.value = 1; showMoreMenu.value = false; vibrate() }
+      }
+    ]
+  },
+  {
+    id: 'props',
+    switchRow: {
+      // Android 无「开机自启」概念，此处语义是「启动时重连」
+      label: platform.value === 'android' ? 'config.androidAutostart' : 'config.autostart',
+      // 与配置下拉使用同一图标，帮助用户建立「此图标 = 自启状态」的关联
+      icon: mdiAutorenew,
+      active: currentConfigAutostart.value,
+      loading: changingAutostart.value,
+      onChange: (val) => {
+        vibrate()
+        handleSwitchChange(currentConfigData.value, 'autostart', val)
+      }
     },
-    {
-      key: 'share',
-      label: 'config.shareNetwork',
-      icon: mdiShareOutline,
-      action: () => { showShareConfigType.value = true; showMoreMenu.value = false; vibrate() }
-    },
-    {
-      key: 'editFile',
-      label: 'config.editFile',
-      icon: mdiDrawPen,
-      loading: false,
-      action: () => { openCodePage(); showMoreMenu.value = false; vibrate() }
-    }
-  ],
-  [
-    {
-      key: 'delete',
-      label: 'config.delete',
-      icon: mdiTrashCanOutline,
-      danger: true,
-      loading: isDeletingConfig.value,
-      action: () => { showDeleteDialog.value = true; showMoreMenu.value = false; vibrate() }
-    }
-  ]
+    items: [
+      {
+        key: 'rename',
+        label: 'config.rename',
+        icon: mdiSquareEditOutline,
+        loading: isRenaming.value,
+        action: () => { startEditName(); showMoreMenu.value = false; vibrate() }
+      },
+      {
+        key: 'share',
+        label: 'config.shareNetwork',
+        icon: mdiShareOutline,
+        action: () => { showShareConfigType.value = true; showMoreMenu.value = false; vibrate() }
+      },
+      {
+        key: 'editFile',
+        label: 'config.editFile',
+        icon: mdiDrawPen,
+        loading: false,
+        action: () => { openCodePage(); showMoreMenu.value = false; vibrate() }
+      }
+    ]
+  },
+  {
+    id: 'danger',
+    items: [
+      {
+        key: 'delete',
+        label: 'config.delete',
+        icon: mdiTrashCanOutline,
+        danger: true,
+        loading: isDeletingConfig.value,
+        action: () => { showDeleteDialog.value = true; showMoreMenu.value = false; vibrate() }
+      }
+    ]
+  }
 ])
 
 const onMenuScanAdd = () => {
@@ -2647,12 +2754,6 @@ const confirmEditName = async (action, done) => {
   }
 }
 
-const toggleAutostart = () => {
-  if (changingAutostart.value) return
-  vibrate()
-  handleSwitchChange(currentConfigData.value, 'autostart', !currentConfigAutostart.value)
-}
-
 const handleSwitchChange = async (cfg, field, val) => {
   cfg[field] = val
   if (field === 'autostart') {
@@ -2990,17 +3091,10 @@ const addDnsExample = () => {
 }
 
 const toolbarScrolled = ref(false)
-const isContentScrolling = ref(false)
-let scrollEndTimer = null
 
+// 滚动条显隐已由 main.js 的全局监听统一处理，这里只保留工具栏状态
 const handleContentScroll = (e) => {
   toolbarScrolled.value = e.target.scrollTop > 4
-  isContentScrolling.value = true
-  if (scrollEndTimer) clearTimeout(scrollEndTimer)
-  scrollEndTimer = setTimeout(() => {
-    isContentScrolling.value = false
-    scrollEndTimer = null
-  }, 700)
 }
 
 onMounted(async () => {
@@ -3009,7 +3103,7 @@ onMounted(async () => {
   }
   window.addEventListener('resize', resizeHandler)
   // 如果是用户版（非管理员权限），则开启no_tun
-  if (window.location.href.includes('/cgi/ThirdParty/EasyTier-EUI.User/index.cgi')) {
+  if (window.location.href.includes('/EasyTier-EUI.User')) {
     config.value.flags.no_tun = true
   }
   api.settings.getSysInfo().then(data => {
@@ -3029,10 +3123,6 @@ onMounted(async () => {
 
 onUnmounted(() => {
   fastSettingMode.value = false
-  if (scrollEndTimer) {
-    clearTimeout(scrollEndTimer)
-    scrollEndTimer = null
-  }
   if (resizeHandler) {
     window.removeEventListener('resize', resizeHandler)
     resizeHandler = null
@@ -3073,13 +3163,12 @@ onUnmounted(() => {
 .sk-toolbar {
   flex-shrink: 0;
   position: relative;
-  /* 与 PageToolbar 默认 margin 完全一致：负向水平/顶部外边距抵消
-     content-wrapper 的 16px 内边距，使骨架条带与真实条带同样铺满全宽 */
-  margin: -16px -16px 12px;
-  padding: 14px 16px;
+  /* 与 .config-page-toolbar 对齐：左右 16px 外边距对齐内容区卡片，圆角条带 */
+  margin: 0 16px 12px;
+  padding: 14px 20px;
   /* 与 PageToolbar 的 min-height 对齐，保证骨架与真实工具栏等高 */
   min-height: var(--toolbar-height, 68px);
-  border-radius: 0;
+  border-radius: 12px;
   background: var(--color-body);
   display: flex;
   align-items: center;
@@ -3145,7 +3234,9 @@ html.dark .sk-pill {
   flex-shrink: 0;
 }
 
-/* 呼吸微光 */
+/* 呼吸微光：用主题主色的 RGB 变量，避免硬编码色相与主题脱节。
+   原实现用 rgba(127,90,240) / rgba(167,139,250)（H=255° 紫），
+   比主题的 213-236° 明显更紫，切换主题后也不跟随。 */
 .sk-breathe {
   position: absolute;
   inset: 0;
@@ -3153,9 +3244,9 @@ html.dark .sk-pill {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(99, 132, 255, 0.12) 20%,
-    rgba(127, 90, 240, 0.18) 40%,
-    rgba(99, 132, 255, 0.12) 60%,
+    rgba(var(--color-primary-rgb, 37, 99, 235), 0.10) 20%,
+    rgba(var(--color-primary-rgb, 37, 99, 235), 0.18) 40%,
+    rgba(var(--color-primary-rgb, 37, 99, 235), 0.10) 60%,
     transparent 80%
   );
   animation: sk-breathe 2.4s ease-in-out infinite;
@@ -3166,9 +3257,9 @@ html.dark .sk-breathe {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(99, 132, 255, 0.2) 20%,
-    rgba(167, 139, 250, 0.28) 40%,
-    rgba(99, 132, 255, 0.2) 60%,
+    rgba(var(--color-primary-rgb, 96, 165, 250), 0.16) 20%,
+    rgba(var(--color-primary-rgb, 96, 165, 250), 0.28) 40%,
+    rgba(var(--color-primary-rgb, 96, 165, 250), 0.16) 60%,
     transparent 80%
   );
 }
@@ -3372,21 +3463,13 @@ html.dark .sk-breathe {
 }
 
 .config-page-toolbar {
-  --pt-margin: 0 0 12px;
-  --pt-margin-mobile: 0 0 12px;
-}
-
-.config-actions-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.config-actions-group .toggle-label {
-  cursor: pointer;
-  user-select: none;
-  padding: 4px 0;
+  /* 左右外边距对齐 .content-area 的 16px 内边距，让工具栏与下方卡片左右边缘一致；
+     内缩成条带后需要圆角；内边距与卡片 20px 对齐，工具栏内控件与卡片内容对齐 */
+  --pt-margin: 0 16px 12px;
+  --pt-margin-mobile: 12px 12px 8px;
+  --pt-radius: 12px;
+  --pt-pad-x: 20px;
+  --pt-pad-x-mobile: 16px;
 }
 
 .exit-add-btn {
@@ -3419,8 +3502,8 @@ html.dark .sk-breathe {
 }
 
 .config-switcher {
-  min-width: 200px;
-  max-width: 300px;
+  min-width: 180px;
+  max-width: 260px;
 }
 
 /*.config-switcher :deep(.var-select__menu) {*/
@@ -3441,15 +3524,6 @@ html.dark .sk-breathe {
   background: var(--color-success);
 }
 
-.toggle-label {
-  display: inline-block;
-  font-size: 12px;
-  color: var(--color-on-surface-variant);
-  max-width: 120px;
-  word-break: break-word;
-  line-height: 1.3;
-}
-
 .content-area {
   flex: 1;
   overflow-y: auto;
@@ -3457,33 +3531,7 @@ html.dark .sk-breathe {
   margin-top: 4px;
   position: relative;
   padding-bottom: calc(64px + var(--safe-area-inset-bottom, 0px) + 16px);
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-}
-
-.content-area.is-scrolling {
-  scrollbar-color: var(--color-outline) transparent;
-}
-
-.content-area::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.content-area::-webkit-scrollbar-thumb {
-  background: transparent;
-  transition: background-color 0.2s ease;
-}
-
-.content-area::-webkit-scrollbar-thumb:hover {
-  background: transparent;
-}
-
-.content-area.is-scrolling::-webkit-scrollbar-thumb {
-  background: var(--color-outline);
-}
-
-.content-area.is-scrolling::-webkit-scrollbar-thumb:hover {
-  background: var(--color-on-surface-variant);
+  /* 滚动条已由 App.vue 全局统一（延迟隐藏），此处不再单独定义 */
 }
 
 .config-section {
@@ -3565,32 +3613,38 @@ html.dark .sk-breathe {
 }
 
 
-/* ===== 已选中 chip 区域限制高度：最多显示 2.5 个，超出滚动 ===== */
+/* ===== 已选中节点 chip =====
+   URI 长度已在 JS 层（ellipsisPeerUri）截断，这里负责布局与高度控制。
+   不再依赖 CSS text-overflow——Varlet 的 chip 嵌套每层都是 flex 子项
+   且默认 min-width:auto，逐层撑破后只会被外层 overflow:hidden 硬切，
+   ellipsis 不生效（详见 ellipsisPeerUri 的注释）。
+
+   ⚠ 高度限制必须加在 .peer-selected 上：
+   用了自定义 #selected 插槽后，Varlet 不再渲染 .var-select__chips，
+   规则加在那一层完全无效（这是之前"限高失效、全部铺开"的原因）。 */
 .peer-select {
   max-width: 100%;
 }
 
-/* 限制 chip 容器高度 */
-.peer-select :deep(.var-select__chips) {
-  max-height: 72px;
+.peer-selected {
+  display: flex;
+  flex-wrap: wrap;
+  /* 换行后各行从顶部开始排列，滚动时不会因居中而错位 */
+  align-content: flex-start;
+  align-items: center;
+  gap: 0;
+  min-width: 0;
+  /* 只显示 1.5 个 chip（每行 24px 高 + 上下 margin 4px = 28px，1.5 行 ≈ 42px），
+     露出的半行提示「还有更多」，超出部分滚动查看。
+     滚动条样式由 App.vue 全局统一（延迟隐藏）。 */
+  max-height: 42px;
   overflow-y: auto;
 }
 
-/* chip 容器滚动条美化 */
-.peer-select :deep(.var-select__chips)::-webkit-scrollbar {
-  width: 4px;
+.peer-selected-chip {
+  max-width: 100%;
 }
 
-.peer-select :deep(.var-select__chips)::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.peer-select :deep(.var-select__chips)::-webkit-scrollbar-thumb {
-  background: var(--color-text-disabled);
-  border-radius: 2px;
-}
-
-/* 调整 chip 间距，让 2.5 个刚好能被截断 */
 .peer-select :deep(.var-chip) {
   margin: 2px 4px 2px 0;
 }
@@ -3714,7 +3768,7 @@ html.dark .sk-breathe {
 
 .unavailable-tag {
   background: var(--color-danger);
-  color: #fff;
+  color: var(--color-on-danger);
 }
 
 .dynamic-tag {
@@ -3749,19 +3803,7 @@ html.dark .sk-breathe {
   opacity: 0.8;
 }
 
-/* 下拉面板滚动条优化 */
-.peer-options-list::-webkit-scrollbar {
-  width: 6px;
-}
-
-.peer-options-list::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.peer-options-list::-webkit-scrollbar-thumb {
-  background: var(--color-text-disabled);
-  border-radius: 3px;
-}
+/* 下拉面板滚动条已由 App.vue 全局统一（延迟隐藏） */
 
 /* 选中态优化 */
 .peer-option-wrapper :deep(.var-option--selected) .peer-card {
@@ -3824,8 +3866,9 @@ html.dark .sk-breathe {
 }
 
 .udp-fec-title :deep(.var-chip) {
-  background: #FFF8DC !important;
-  color: #8B6914 !important;
+  /* 用语义色而非硬编码：亮暗模式各有一套，避免暗色下白底黄字刺眼 */
+  background: var(--color-warning-container) !important;
+  color: var(--color-on-warning-container) !important;
 }
 
 .feature-section {
@@ -4054,41 +4097,11 @@ html.dark .sk-breathe {
 }
 
 /* ===== 代码编辑器 ===== */
-.code-editor-popup {
-  :deep(.var-popup__content) {
-    width: 98vw !important;
-    height: 96vh !important;
-    max-width: 1600px !important;
-    max-height: 1000px !important;
-    background: #0d1117 !important;
-    border-radius: 16px !important;
-    border: 1px solid rgba(48, 54, 61, 0.4) !important;
-    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6),
-                0 0 0 1px rgba(255, 255, 255, 0.03) inset !important;
-    overflow: hidden !important;
-    display: flex !important;
-    flex-direction: column !important;
-  }
-
-  :deep(.var-popup__content::before),
-  :deep(.var-popup__content::after) {
-    display: none !important;
-  }
-}
-
-.code-editor-container {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  width: 100%;
-  background: #0d1117;
-}
-
 .code-editor-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 14px 24px;
+  padding: 28px 24px 18px;
   background: var(--color-surface-container) !important;
   border-bottom: 1px solid var(--color-outline);
   flex-shrink: 0;
@@ -4135,20 +4148,6 @@ html.dark .sk-breathe {
   opacity: 0.54;
 }
 
-.code-editor-popup-container {
-  width: 100%;
-  height: var(--app-height, 100vh);
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  margin: 0;
-  padding: 0;
-  max-width: none;
-  max-height: none;
-}
-
 .code-editor-wrapper {
   height: 100%;
   width: 100%;
@@ -4160,6 +4159,7 @@ html.dark .sk-breathe {
 
 .code-editor-content-area {
   flex: 1;
+  min-height: 0;
   overflow: auto;
   margin: 0;
   padding: 0;
@@ -4239,6 +4239,13 @@ html.dark .sk-breathe {
 /*  background-color: var(--color-surface-container-low) !important;*/
 /*}*/
 
+/* 代码编辑器滚动条：常显（不参与全局延迟隐藏）
+   编辑代码时需要明确知道当前位置，滚动条是重要导航元素 */
+.code-editor-content {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-outline) transparent;
+}
+
 .code-editor-content::-webkit-scrollbar {
   width: 10px;
   height: 10px;
@@ -4250,14 +4257,17 @@ html.dark .sk-breathe {
 }
 
 .code-editor-content::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, #6366f1 0%, #a855f7 100%);
+  /* 编辑器背景恒为深色 #0d1117（不随主题变化），
+     所以滚动条必须用固定浅色，不能用 --color-outline（暗色主题下是深灰，会看不见） */
+  background: rgba(255, 255, 255, 0.22);
   border-radius: 5px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 
 .code-editor-content::-webkit-scrollbar-thumb:hover {
-  background: #484f58;
+  background: rgba(255, 255, 255, 0.4);
+  background-clip: padding-box;
 }
 
 @keyframes spin {
@@ -4269,7 +4279,7 @@ html.dark .sk-breathe {
   animation: spin 1s linear infinite;
 }
 
-/* ===== 响应式 ===== */
+/* ===== 响应式：移动端主布局（页面容器 / 工具栏 / 骨架屏 / 卡片内边距） ===== */
 @media (max-width: 767px) {
   .config-page {
     display: flex;
@@ -4292,21 +4302,19 @@ html.dark .sk-breathe {
     min-height: 0;
   }
 
+  /* 与节点页保持一致：固定 160px。
+     不用 flex:1（会吃掉全部剩余空间，配置名短时留大片空白），
+     也不用 fit-content（宽度随配置名变化，右侧按钮组位置会抖动）。 */
   .config-switcher {
-    min-width: 0;
-    max-width: none;
-    flex: 1 1 auto;
-  }
-
-  .config-page-toolbar {
-    --pt-pad-x-mobile: 12px;
-    --pt-margin-mobile: 12px 0 8px;
+    min-width: 160px;
+    max-width: 160px;
+    flex: 0 0 auto;
   }
 
   /* 骨架屏与真实布局对齐：工具栏内边距/间距、内容区内边距、卡片内边距 */
   .sk-toolbar {
-    margin: 12px 0 8px;
-    padding: 10px 12px;
+    margin: 12px 12px 8px;
+    padding: 10px 16px;
     /* 移动端 PageToolbar 不再固定条带高度，骨架同步取消 */
     min-height: 0;
   }
@@ -4320,20 +4328,6 @@ html.dark .sk-breathe {
 
   .sk-section {
     padding: 16px;
-  }
-
-  .toggle-label {
-    font-size: 11px;
-    max-width: 88px;
-    line-height: 1.2;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    word-break: normal;
-  }
-
-  .config-actions-group {
-    gap: 4px;
   }
 
   .save-btn {
@@ -4369,10 +4363,6 @@ html.dark .sk-breathe {
     margin-bottom: 12px;
   }
 
-  .feature-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
   .input-row {
     grid-template-columns: 1fr;
   }
@@ -4395,23 +4385,8 @@ html.dark .sk-breathe {
     padding: 1px 4px;
   }
 
-  .code-editor-popup {
-    :deep(.var-popup__content) {
-      width: 100% !important;
-      height: var(--app-height, 100vh) !important;
-      max-width: 100% !important;
-      max-height: var(--app-height, 100vh) !important;
-      border-radius: 0 !important;
-    }
-
-    :deep(.var-popup__content::before),
-    :deep(.var-popup__content::after) {
-      display: none !important;
-    }
-  }
-
   .code-editor-header {
-    padding: 12px 16px;
+    padding: 20px 16px 14px;
     flex-wrap: wrap;
     gap: 8px;
   }
@@ -4455,22 +4430,12 @@ html.dark .sk-breathe {
   }
 }
 
-@media (max-width: 400px) {
-  .toggle-label {
-    max-width: 60px;
-    font-size: 11px;
-  }
-
-  .config-actions-group {
-    gap: 2px;
-  }
-}
-
 /* 移动端端口转发暗色模式 */
 html.dark .port-forward-row {
   background: rgba(var(--color-surface-container-rgb, 51, 65, 85), 0.1);
 }
 
+/* ===== 响应式：移动端表单密度（特性网格 / 节点状态 / 端口转发） ===== */
 @media (max-width: 767px) {
   .feature-grid {
     grid-template-columns: 1fr;
@@ -4647,6 +4612,28 @@ html.dark .port-forward-row {
 
 <!-- 全局样式 - 解决 Varlet 下拉菜单样式穿透问题 -->
 <style>
+/* 编辑配置弹窗：底部弹出层必须给定高度，否则内容层会随 TOML 行数
+   从 bottom:0 向上生长，超过视口后上半部分永远无法滚动到（顶部被裁掉）。
+   圆角、定位、玻璃质感由 App.vue 全局规则负责，这里只声明编辑器专属的高度与深色面 */
+.var-popup .var-popup__content.code-editor-popup {
+  height: 88%;
+  display: flex;
+  flex-direction: column;
+  background: #0d1117 !important;
+}
+
+html.dark .var-popup .var-popup__content.code-editor-popup {
+  background: #0d1117 !important;
+}
+
+@media (max-width: 767px) {
+  .var-popup .var-popup__content.code-editor-popup {
+    /* 根容器高度已由 App.vue 锚定为 --app-height，这里减去顶部留白，
+       让弹窗顶部与屏幕之间保留呼吸空间，底部仍贴边 */
+    height: calc(100% - 24px);
+  }
+}
+
 /* 节点选择下拉菜单样式 */
 .var-select-dropdown .peer-option-wrapper {
   padding: 0;
@@ -4849,6 +4836,29 @@ html.dark .port-forward-row {
   color: var(--color-danger) !important;
 }
 
+/* 菜单内的开关行：左图标 + 标签 + 右侧 switch。
+   与下方「执行动作」的按钮区分：这里不触发菜单关闭，只切换状态。
+   尺寸与 .more-menu .var-button 对齐（min-height 44 / padding 10px 14px）。 */
+.menu-switch-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  color: var(--color-on-surface-variant);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.menu-switch-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .more-menu-mobile {
   min-width: 160px;
   max-width: calc(100vw - 24px);
@@ -4857,26 +4867,8 @@ html.dark .port-forward-row {
   padding: 4px 0 4px 4px;
   margin-right: 4px;
   gap: 4px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-outline) transparent;
   overscroll-behavior: contain;
-}
-
-.more-menu-mobile::-webkit-scrollbar {
-  width: 3px;
-}
-
-.more-menu-mobile::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.more-menu-mobile::-webkit-scrollbar-thumb {
-  background: var(--color-outline);
-  border-radius: 3px;
-}
-
-.more-menu-mobile::-webkit-scrollbar-thumb:hover {
-  background: var(--color-on-surface-variant);
+  /* 滚动条样式由 App.vue 全局统一（移动端隐藏） */
 }
 
 .more-menu-mobile .more-menu-group {
@@ -4888,6 +4880,13 @@ html.dark .port-forward-row {
   min-height: 42px;
   padding: 8px 12px;
   font-size: 14px;
+  gap: 10px;
+}
+
+/* 移动端开关行跟随菜单项密度 */
+.more-menu-mobile .menu-switch-row {
+  min-height: 42px;
+  padding: 8px 12px;
   gap: 10px;
 }
 

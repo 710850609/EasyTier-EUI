@@ -29,6 +29,11 @@ import AuthLogin from './components/AuthLogin.vue'
   /* 侧边栏宽度：展开态 / 折叠图标栏。布局偏移与浮层定位统一引用，避免多处硬编码 */
   --sidebar-width: 200px;
   --sidebar-width-collapsed: 72px;
+  /* 全局浮层的左侧避让距离。
+     toast 等组件被 teleport 到 <body>，不是 .layout 的后代，
+     取不到 .layout 上定义的 --layout-sidebar-offset，因此这里在 :root 上提供一份，
+     由 Layout 通过 body 上的类切换（见下方 .layout 规则与 body 规则）。 */
+  --global-sidebar-offset: 0px;
   --app-primary: var(--color-primary);
   /* 字体栈：按「平台原生 UI 字体 → 中文系统字体 → 兜底无衬线」顺序排列，
      Windows / macOS / Linux / Android / iOS / HarmonyOS 各自命中本机原生字体，
@@ -76,8 +81,19 @@ import AuthLogin from './components/AuthLogin.vue'
   /* 玻璃高光条 */
   --glass-highlight: linear-gradient(90deg, transparent, rgba(255,255,255,0.45), transparent);
   --glass-highlight-vertical: linear-gradient(180deg, transparent, rgba(255,255,255,0.45), transparent);
-  /* 玻璃模糊 */
-  --glass-blur: blur(24px) saturate(150%);
+  /* 「非居中浮层」共用的玻璃内发光环（上亮下暗）：
+     侧栏二级弹窗、底部「更多」浮层、配置页工具栏「更多」菜单三处都用这一支。
+     抽出来的是配方（一支渐变），不是一个组件——三者 DOM 归属不同（两处是自绘面板，
+     一处是 Varlet 的 .var-menu__menu），拆成组件反而要包一层 wrapper 去对位，
+     收益只有「少写几行 CSS」；共享 CSS 变量才是真正的单一数据源。 */
+  --glass-panel-ring: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.40) 0%,
+    transparent 45%,
+    rgba(0, 0, 0, 0.08) 100%
+  );
+  /* 玻璃模糊（弹出层统一基准：亮色 8px；暗色在各自规则里用 10px） */
+  --glass-blur: blur(8px) saturate(125%);
 }
 
 html.dark {
@@ -89,6 +105,13 @@ html.dark {
   --divider-gradient: linear-gradient(90deg, transparent, rgba(255,255,255,0.1) 20%, rgba(255,255,255,0.1) 80%, transparent);
   --glass-highlight: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
   --glass-highlight-vertical: linear-gradient(180deg, transparent, rgba(255,255,255,0.2), transparent);
+  /* 暗色下的同一支内发光环：亮度收一半，底部改成极淡的白，避免在深底上出现灰边 */
+  --glass-panel-ring: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.18) 0%,
+    transparent 50%,
+    rgba(255, 255, 255, 0.02) 100%
+  );
 }
 
 * {
@@ -123,61 +146,100 @@ body {
   transition: background-color 0.3s, color 0.3s;
 }
 
-/* 全局滚动条样式 */
+/* ========== 全局滚动条 ==========
+   统一策略（各页面不再单独定义，需要常显的用 .scrollbar-always 覆盖）：
+   - 宽度统一 8px：既便于鼠标拖拽，又不至于在扁平设计里过于抢眼
+   - 静止时 thumb 透明（仍可拖拽），滚动中或 hover 时显示
+   - 滚动标记由 main.js 的全局 capture 监听打在 <html> 上，一个监听覆盖所有滚动容器 */
 ::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--color-surface-container-low);
-  border-radius: 4px;
+  background: transparent;
 }
 
+/* 默认透明：保留拖拽能力，但视觉上不打扰 */
 ::-webkit-scrollbar-thumb {
-  background: var(--color-outline);
+  background: transparent;
+  background-clip: padding-box;
+  border: 2px solid transparent;
   border-radius: 4px;
 }
 
+/* 滚动中 / 悬停时显示 */
+html.is-scrolling ::-webkit-scrollbar-thumb,
+:hover::-webkit-scrollbar-thumb {
+  background: var(--color-outline);
+  background-clip: padding-box;
+}
+
+/* 直接悬停在 thumb 上时加深，提供操作反馈 */
 ::-webkit-scrollbar-thumb:hover {
   background: var(--color-on-surface-variant);
+  background-clip: padding-box;
 }
 
-/* 移动端：设置页隐藏竖向滚动条，保留上下滚动 */
+/* Firefox 等价写法（scrollbar-color 不支持过渡，同样是瞬切） */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+html.is-scrolling *,
+:hover {
+  scrollbar-color: var(--color-outline) transparent;
+}
+
+/* 需要常显滚动条的场景（代码编辑器、日志查看器）：
+   这类内容需要明确的位置指示，不做延迟隐藏。
+   用法：给容器加 class="scrollbar-always" */
+.scrollbar-always::-webkit-scrollbar-thumb {
+  background: var(--color-outline);
+  background-clip: padding-box;
+}
+
+.scrollbar-always {
+  scrollbar-color: var(--color-outline) transparent;
+}
+
+/* 移动端：隐藏滚动条
+   触屏无 hover，8px 宽度也无法用手指精确拖拽，常驻细条只是视觉噪音；
+   惯性滚动已足够提示位置，这与项目里设置页的既有做法一致 */
 @media (max-width: 767px) {
   /* 小屏信息密度更高，区块间距收回到 16px */
   :root {
     --section-gap: 16px;
   }
 
-  .content-wrapper:has(.settings-page) {
+  * {
     scrollbar-width: none;
     -ms-overflow-style: none;
   }
 
-  .content-wrapper:has(.settings-page)::-webkit-scrollbar {
+  *::-webkit-scrollbar {
     display: none;
   }
 }
 
-/* 隐藏 Snackbar 图标 */
-.var-snackbar__icon {
-  display: none !important;
+/* ========== Toast 样式 ==========
+   Toast 已改为自建组件（components/ToastHost.vue），不再使用 Varlet Snackbar。
+   相关样式（定位、玻璃质感、语义色、进出场动画）全部内聚在 ToastHost.vue 的 scoped 样式中，
+   这里不再保留 .var-snackbar 的覆盖规则，避免出现"改了却不生效"的死代码。 */
+
+/* 全局浮层避让侧栏：由 Layout 在 body 上打标记，供 teleport 到 body 的浮层（toast 等）继承。
+   侧栏展开/折叠/移动端三种状态对应不同的左侧偏移。 */
+body.sidebar-expanded {
+  --global-sidebar-offset: var(--sidebar-width, 200px);
 }
 
-/* 顶部 Snackbar 下移，避开状态栏/刘海区域 */
-.var-snackbar {
-  top: calc(72px + env(safe-area-inset-top, 0px)) !important;
+body.sidebar-collapsed {
+  --global-sidebar-offset: var(--sidebar-width-collapsed, 72px);
 }
 
-/* Snackbar success 样式 - 使用 CSS 变量 */
-.var-snackbar--success {
-  background: var(--snackbar-success-background) !important;
-  color: var(--snackbar-success-color) !important;
-}
-
-.var-snackbar--success .var-snackbar__content {
-  color: var(--snackbar-success-color) !important;
+body.is-mobile-layout {
+  --global-sidebar-offset: 0px;
 }
 
 /* ========== Varlet 组件全局样式适配 ========== */
@@ -336,22 +398,36 @@ html body .var-checkbox-group--vertical .var-checkbox__wrap:not(:last-child)::af
 }
 
 /* var-popup 背景适配 - 磨砂玻璃效果（必须在 var-paper 之前定义） */
-/* 亮色模式：较高不透明度 + 强模糊 + 高饱和 + 清晰边界，避免脏玻璃感和边界模糊 */
+/* 通透感主要来自小模糊半径，而非一味降低不透明度：
+   blur 从 24px 降到 8px（24px 在 200px 宽面板上采样占 12%，已糊成纯色），
+   alpha 0.76 保证压在深色内容上文字仍有 9:1 以上对比度。
+   高光加强：顶边 0.7 + 底部微弱反光，比透明度更能体现"玻璃"。 */
 .var-popup__content,
 .var-popup__content[var-popup-cover] {
   overflow: hidden;
-  background: rgba(var(--color-surface-container-rgb, 212, 223, 250), 0.68) !important;
-  backdrop-filter: blur(24px) saturate(150%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(150%) !important;
-  border: none !important;
+  background: rgba(var(--color-surface-container-rgb, 244, 247, 252), 0.76) !important;
+  backdrop-filter: blur(8px) saturate(125%) !important;
+  -webkit-backdrop-filter: blur(8px) saturate(125%) !important;
+  border: 1px solid var(--color-outline-variant) !important;
   /* 基础环境阴影，方向由各 position 覆盖（见下方「弹出层边缘与阴影按方向统一」） */
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.10) !important;
+  box-shadow:
+    0 4px 24px rgba(15, 23, 42, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.15) !important;
 }
 
 html.dark .var-popup__content,
 html.dark .var-popup__content[var-popup-cover] {
-  background: rgba(var(--color-surface-container-rgb, 51, 65, 85), 0.60) !important;
-  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.3) !important;
+  /* 暗色：画布 #090c12 与容器 #1b2331 差值大，0.68 即可压住亮色内容；
+     暗色面板与画布已有亮度差，靠阴影即可，不加边框 */
+  background: rgba(var(--color-surface-container-rgb, 27, 35, 49), 0.68) !important;
+  backdrop-filter: blur(10px) saturate(130%) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(130%) !important;
+  border: none !important;
+  box-shadow:
+    0 8px 40px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04) !important;
 }
 
 /* 毛玻璃入场时序修复
@@ -717,47 +793,33 @@ html:not(.dark) .var-popup__overlay {
   -webkit-backdrop-filter: blur(3px) !important;
 }
 
-/* 左右弹窗：Y轴暗带 */
-.var-popup:has(.var-popup--right) .var-popup__overlay {
-  background: linear-gradient(to right, transparent 50%, rgba(0, 0, 0, 0.12) 70%, rgba(0, 0, 0, 0.12) 70%, transparent 100%) !important;
-  backdrop-filter: blur(2px) !important;
-  -webkit-backdrop-filter: blur(2px) !important;
-}
-
-.var-popup:has(.var-popup--left) .var-popup__overlay {
-  background: linear-gradient(to right, rgba(0, 0, 0, 0.30) 0%, transparent 70%) !important;
-  backdrop-filter: blur(2px) !important;
-  -webkit-backdrop-filter: blur(2px) !important;
-}
-
-/* 上下弹窗：X轴暗带 */
+/* ---- 上下左右弹窗遮罩：四方向统一为平铺暗色 ----
+   历史写法每个方向给了不同的渐变（right/left/top 为「贴屏边 0.20 → 70% 透明」，
+   bottom 为「15% 透明 → 40% 峰值 0.15 → 底部 0.05」，暗色四向又统一为 0.30→70%）。
+   但弹窗尺寸随方向不同（PC 右侧 320px、移动端底部 70vh），同一块毛玻璃
+   （亮色 alpha 0.76 / 暗色 0.68）背后被压暗的程度就不同：
+     亮色 PC 面板内遮罩 14%~20%（呈现 L* 91.3~92.7）
+     亮色移动端底部 遮罩  5%~15%（呈现 L* 92.4~94.5）
+   透出的 24% 底噪不同，导致「同一套玻璃在 PC 与移动端看起来底色不一样」。
+   现四方向统一使用同一层平铺遮罩：alpha 与方向、尺寸无关，玻璃底色恒定，
+   且与「设置 → 外观与触感 → 毛玻璃」开关互不干扰（关闭时走 no-glass 实底色）。
+   边缘高光 / 阴影仍按方向变化（见上），负责表现玻璃厚度，不影响底色。 */
+.var-popup:has(.var-popup--right) .var-popup__overlay,
+.var-popup:has(.var-popup--left) .var-popup__overlay,
+.var-popup:has(.var-popup--top) .var-popup__overlay,
 .var-popup:has(.var-popup--bottom) .var-popup__overlay {
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.30) 0%, transparent 70%) !important;
+  /* 暗色：取原 PC 均值 0.253 与移动端均值 0.15 的中间值 */
+  background: rgba(0, 0, 0, 0.20) !important;
   backdrop-filter: blur(2px) !important;
   -webkit-backdrop-filter: blur(2px) !important;
 }
 
-.var-popup:has(.var-popup--top) .var-popup__overlay {
-  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.30) 0%, transparent 70%) !important;
-  backdrop-filter: blur(2px) !important;
-  -webkit-backdrop-filter: blur(2px) !important;
-}
-
-/* 亮色模式方向适配 */
-html:not(.dark) .var-popup:has(.var-popup--right) .var-popup__overlay {
-  background: linear-gradient(to left, rgba(0, 0, 0, 0.20) 0%, transparent 70%) !important;
-}
-
-html:not(.dark) .var-popup:has(.var-popup--left) .var-popup__overlay {
-  background: linear-gradient(to right, rgba(0, 0, 0, 0.20) 0%, transparent 70%) !important;
-}
-
+html:not(.dark) .var-popup:has(.var-popup--right) .var-popup__overlay,
+html:not(.dark) .var-popup:has(.var-popup--left) .var-popup__overlay,
+html:not(.dark) .var-popup:has(.var-popup--top) .var-popup__overlay,
 html:not(.dark) .var-popup:has(.var-popup--bottom) .var-popup__overlay {
-  background: linear-gradient(to bottom, transparent 15%, rgba(0, 0, 0, 0.15) 40%, rgba(0, 0, 0, 0.1) 60%, rgba(0, 0, 0, 0.05) 100%) !important;
-}
-
-html:not(.dark) .var-popup:has(.var-popup--top) .var-popup__overlay {
-  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.20) 0%, transparent 70%) !important;
+  /* 亮色：取原 PC 均值 0.173 与移动端均值 0.105 的中间值 */
+  background: rgba(0, 0, 0, 0.14) !important;
 }
 
 /* var-cell 样式适配 */
@@ -883,55 +945,58 @@ html:not(.dark) .var-dialog--box::after {
 
 /* 下拉框菜单毛玻璃 */
 .var-menu__menu.var--box.var-select__menu {
-  background: rgba(var(--color-surface-container-rgb, 226, 236, 250), 0.60) !important;
-  backdrop-filter: blur(24px) saturate(165%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(165%) !important;
-  border: 1px solid rgba(0, 0, 0, 0.05) !important;
+  background: rgba(var(--color-surface-container-rgb, 244, 247, 252), 0.76) !important;
+  backdrop-filter: blur(8px) saturate(125%) !important;
+  -webkit-backdrop-filter: blur(8px) saturate(125%) !important;
+  border: 1px solid var(--color-outline-variant) !important;
   border-radius: 12px !important;
   box-shadow:
-    0 2px 8px rgba(0, 0, 0, 0.10),
-    0 8px 24px rgba(0, 0, 0, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+    0 2px 8px rgba(15, 23, 42, 0.08),
+    0 8px 24px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.15) !important;
 }
 
 html.dark .var-menu__menu.var--box.var-select__menu {
-  background: rgba(var(--color-surface-container-rgb, 51, 65, 85), 0.52) !important;
-  backdrop-filter: blur(24px) saturate(165%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(165%) !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
-  border-left-color: rgba(255, 255, 255, 0.12) !important;
-  border-right-color: rgba(255, 255, 255, 0.12) !important;
+  background: rgba(var(--color-surface-container-rgb, 27, 35, 49), 0.68) !important;
+  backdrop-filter: blur(10px) saturate(130%) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(130%) !important;
+  border: none !important;
   box-shadow:
     0 2px 8px rgba(0, 0, 0, 0.18),
     0 8px 24px rgba(0, 0, 0, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04) !important;
 }
 
 /* var-select 下拉菜单毛玻璃底色 */
 .var-menu__menu.var--box:has(.var-select__scroller) {
-  background: rgba(var(--color-surface-container-rgb, 234, 240, 248), 0.60) !important;
-  background-color: rgba(var(--color-surface-container-rgb, 234, 240, 248), 0.60) !important;
-  backdrop-filter: blur(24px) saturate(165%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(165%) !important;
-  border: none !important;
+  background: rgba(var(--color-surface-container-rgb, 244, 247, 252), 0.76) !important;
+  background-color: rgba(var(--color-surface-container-rgb, 244, 247, 252), 0.76) !important;
+  backdrop-filter: blur(8px) saturate(125%) !important;
+  -webkit-backdrop-filter: blur(8px) saturate(125%) !important;
+  border: 1px solid var(--color-outline-variant) !important;
   border-radius: 12px !important;
   box-shadow:
-    0 2px 4px rgba(0, 0, 0, 0.32),
-    0 8px 24px rgba(0, 0, 0, 0.22),
-    0 16px 48px rgba(0, 0, 0, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
+    0 2px 4px rgba(15, 23, 42, 0.08),
+    0 8px 24px rgba(15, 23, 42, 0.08),
+    0 16px 48px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.15) !important;
 }
 
 html.dark .var-menu__menu.var--box:has(.var-select__scroller) {
-  background: rgba(var(--color-surface-container-rgb, 30, 36, 53), 0.52) !important;
-  background-color: rgba(var(--color-surface-container-rgb, 30, 36, 53), 0.52) !important;
-  backdrop-filter: blur(24px) saturate(165%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(165%) !important;
+  background: rgba(var(--color-surface-container-rgb, 27, 35, 49), 0.68) !important;
+  background-color: rgba(var(--color-surface-container-rgb, 27, 35, 49), 0.68) !important;
+  backdrop-filter: blur(10px) saturate(130%) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(130%) !important;
+  border: none !important;
   box-shadow:
     0 2px 4px rgba(0, 0, 0, 0.12),
     0 8px 24px rgba(0, 0, 0, 0.12),
     0 16px 48px rgba(0, 0, 0, 0.20),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04) !important;
 }
 
 html.no-glass .var-menu__menu.var--box:has(.var-select__scroller) {
@@ -1001,96 +1066,82 @@ html.dark .var-menu__menu.var--box:has(.var-select__scroller)::after {
     transparent 100%);
 }
 
-/* 通用 var-menu 毛玻璃（非 select，如更多菜单等） */
+/* 通用 var-menu 毛玻璃（非 select，如配置页「更多」菜单等）
+ * 光效与侧栏二级弹窗（.submenu-popup-content）保持同一套「自上而下」的打光：
+ *   · 顶边 1px 高光条（::after）
+ *   · 1.5px 内发光环，上亮下暗（::before）
+ *   · 底部不放任何高光，避免和顶边抢焦点（原先左右各一条 2px 竖高光已移除）
+ * 圆角 16px 属于「随尺寸递减」的中间档：侧栏菜单 12px → 下拉菜单 16px → 全局弹窗 20px。
+ */
 html body .var-menu__menu.var--box:not(:has(.var-select__scroller)),
 html body .var-menu__menu.var--box.var-menu--menu-background-color:not(:has(.var-select__scroller)) {
   --menu-background-color: transparent !important;
   background-image: none !important;
-  background: rgba(var(--color-surface-container-rgb, 234, 240, 248), 0.60) !important;
-  background-color: rgba(var(--color-surface-container-rgb, 234, 240, 248), 0.60) !important;
-  backdrop-filter: blur(24px) saturate(165%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(165%) !important;
-  border: none !important;
+  background: rgba(var(--color-surface-container-rgb, 244, 247, 252), 0.76) !important;
+  background-color: rgba(var(--color-surface-container-rgb, 244, 247, 252), 0.76) !important;
+  backdrop-filter: var(--glass-blur, blur(8px) saturate(125%)) !important;
+  -webkit-backdrop-filter: var(--glass-blur, blur(8px) saturate(125%)) !important;
+  /* 描边与侧栏二级弹窗取同一变量，保证两块「非居中浮层」边界一致 */
+  border: 1px solid var(--color-outline-variant) !important;
   border-radius: 16px !important;
+  /* 三层环境阴影保留：下拉菜单没有遮罩压暗，需要比弹窗更强的分离感；
+     只保留顶边 inset 高光，底边那 1px 白反光已去掉（光只从上往下打） */
   box-shadow:
-    0 2px 4px rgba(0, 0, 0, 0.32),
-    0 8px 24px rgba(0, 0, 0, 0.22),
-    0 16px 48px rgba(0, 0, 0, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
+    0 2px 4px rgba(15, 23, 42, 0.08),
+    0 8px 24px rgba(15, 23, 42, 0.08),
+    0 16px 48px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7) !important;
 }
 
 html.dark body .var-menu__menu.var--box:not(:has(.var-select__scroller)),
 html.dark body .var-menu__menu.var--box.var-menu--menu-background-color:not(:has(.var-select__scroller)) {
-  background: rgba(var(--color-surface-container-rgb, 30, 36, 53), 0.52) !important;
-  background-color: rgba(var(--color-surface-container-rgb, 30, 36, 53), 0.52) !important;
-  backdrop-filter: blur(24px) saturate(165%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(165%) !important;
+  background: rgba(var(--color-surface-container-rgb, 27, 35, 49), 0.68) !important;
+  background-color: rgba(var(--color-surface-container-rgb, 27, 35, 49), 0.68) !important;
+  backdrop-filter: blur(10px) saturate(130%) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(130%) !important;
+  border: none !important;
   box-shadow:
     0 2px 4px rgba(0, 0, 0, 0.12),
     0 8px 24px rgba(0, 0, 0, 0.12),
     0 16px 48px rgba(0, 0, 0, 0.20),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+    inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
 }
 
-/* 通用 var-menu 左右边缘渐变高光（与 var-select 下拉框同一语法，参数按矮菜单收敛）
- * 用渐变代替硬边 border，让高光在圆角处自然收口，避免「白色胶带」质感。
- * 渐变起点用固定 px（16px = 圆角半径）而不是百分比，保证无论菜单多高，
- * 高光都从上下圆角结束处立即起亮，不会出现「竖边 1/3 才亮」的空档。
+/* 通用 var-menu 的高光：与侧栏二级弹窗（.submenu-popup-content）同参，光自上而下
+ * 原先这里是左右两条 2px 竖向渐变条 + 底边 1px 白线，方向是「从中间往两边亮」，
+ * 和侧栏弹层的「上亮下暗」正好相反；两块浮层并排时（配置页右侧菜单 + 左侧侧栏）
+ * 亮边方向不一致，会被看成两套不同的玻璃。这里统一成：
+ *   · ::after  顶边 1px 高光条，取全局 --glass-highlight（亮 0.45 / 暗 0.20）
+ *   · ::before 1.5px 内发光环，上亮下暗（亮 0.40 → -0.08，暗 0.18 → 0.02）
+ *   · 底部与左右两侧不再单独打光
  */
-html body .var-menu__menu.var--box:not(:has(.var-select__scroller))::before,
-html body .var-menu__menu.var--box.var-menu--menu-background-color:not(:has(.var-select__scroller))::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 2px;
-  background: linear-gradient(
-    180deg,
-    transparent 0px,
-    rgba(255, 255, 255, 0.16) 16px,
-    rgba(255, 255, 255, 0.38) 50%,
-    rgba(255, 255, 255, 0.16) calc(100% - 16px),
-    transparent 100%
-  );
-  border-radius: 16px 0 0 16px;
-  pointer-events: none;
-  z-index: 1;
-}
-
 html body .var-menu__menu.var--box:not(:has(.var-select__scroller))::after,
 html body .var-menu__menu.var--box.var-menu--menu-background-color:not(:has(.var-select__scroller))::after {
   content: '';
   position: absolute;
   top: 0;
-  bottom: 0;
-  right: 0;
-  width: 2px;
-  background: linear-gradient(
-    180deg,
-    transparent 0px,
-    rgba(255, 255, 255, 0.16) 16px,
-    rgba(255, 255, 255, 0.38) 50%,
-    rgba(255, 255, 255, 0.16) calc(100% - 16px),
-    transparent 100%
-  );
-  border-radius: 0 16px 16px 0;
+  left: 20%;
+  right: 20%;
+  height: 1px;
+  background: var(--glass-highlight);
   pointer-events: none;
   z-index: 1;
 }
 
-html.dark body .var-menu__menu.var--box:not(:has(.var-select__scroller))::before,
-html.dark body .var-menu__menu.var--box.var-menu--menu-background-color:not(:has(.var-select__scroller))::before,
-html.dark body .var-menu__menu.var--box:not(:has(.var-select__scroller))::after,
-html.dark body .var-menu__menu.var--box.var-menu--menu-background-color:not(:has(.var-select__scroller))::after {
-  background: linear-gradient(
-    180deg,
-    transparent 0px,
-    rgba(255, 255, 255, 0.08) 16px,
-    rgba(255, 255, 255, 0.20) 50%,
-    rgba(255, 255, 255, 0.08) calc(100% - 16px),
-    transparent 100%
-  );
+html body .var-menu__menu.var--box:not(:has(.var-select__scroller))::before,
+html body .var-menu__menu.var--box.var-menu--menu-background-color:not(:has(.var-select__scroller))::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  /* 与侧栏弹层共用同一支渐变（App.vue :root 的 --glass-panel-ring） */
+  background: var(--glass-panel-ring);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 0;
 }
 
 /* 折叠面板样式 - 移除高光，更柔和 */
@@ -1209,7 +1260,8 @@ html.no-glass .var-menu__menu.var--box.var-menu--menu-background-color:not(:has(
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   border: 1px solid var(--color-outline-variant) !important;
-  border-radius: 12px !important;
+  /* 与毛玻璃态保持同一圆角档位（16px），否则开关「性能模式」时圆角会跳变 */
+  border-radius: 16px !important;
   box-shadow:
     0 2px 4px rgba(0, 0, 0, 0.08),
     0 8px 24px rgba(0, 0, 0, 0.08),

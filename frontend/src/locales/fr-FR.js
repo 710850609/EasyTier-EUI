@@ -102,8 +102,12 @@ export default {
   },
   settings: {
     appearance: {
-      title: 'Apparence',
+      title: 'Apparence et retour haptique',
       glassEffect: 'Effet verre',
+      hapticFeedback: 'Retour haptique',
+      hapticAppTip: 'Légère vibration sur certains boutons, lors des changements de page et du défilement jusqu\'en haut ou en bas d\'une liste.\nLa vibration utilise le moteur haptique natif du système, donc elle est nette et brève. L\'intensité suit le réglage système « Vibration tactile » ; si le retour tactile système est désactivé, ce commutateur est sans effet.',
+      hapticBrowserTip: 'Légère vibration sur certains boutons, lors des changements de page et du défilement jusqu\'en haut ou en bas d\'une liste.\nRemarque : dans un navigateur, la vibration dépend de la Vibration API. Elle exige que la vibration tactile système soit activée et que le moteur du navigateur l\'implémente. Certains navigateurs (comme Via, certains WebView constructeur) ne l\'implémentent pas — ce commutateur n\'aura alors aucun effet. Utilisez le client Android pour l\'expérience complète.',
+      hapticUnsupportedTip: 'La vibration n\'est pas prise en charge dans cet environnement.\nLa vibration dans le navigateur dépend de la Vibration API : la vibration tactile système doit être activée et le moteur du navigateur doit l\'implémenter. Certains navigateurs tiers comme Via ne le font pas, donc rien ne vibrera.\nUtilisez plutôt le client Android : il vibre via l\'API système native et fonctionne de manière fiable.',
     },
     theme: { light: 'Clair', dark: 'Sombre', auto: 'Auto' },
     optionalInitialNodes: 'Nœuds initiaux optionnels',
@@ -123,9 +127,10 @@ export default {
     prereleaseVersion: 'pré-release',
     easytierDoc: 'Documentation EasyTier',
     checkUpdate: 'Vérifier MAJ',
-    updateNotify: 'Rappel de mise à jour',
-    appUpdateNotify: 'Rappel de mise à jour',
+    updateNotify: 'Alerte de MAJ par point rouge',
+    appUpdateNotify: 'Alerte de MAJ par point rouge',
     appUpdateNotifyTip: 'Les rappels de pré-version incluent les versions stables',
+    updateBadgeTip: 'Nouvelle version disponible. Cliquez pour ouvrir les paramètres',
     notifyLevel: {
       off: 'Désactivé',
       stable: 'Stable',
@@ -293,6 +298,9 @@ export default {
     loadConfigListFailed: 'Échec chargement liste config. Vérifiez réseau/service.',
     tableSettings: 'Paramètres d\'affichage',
     resetDefault: 'Réinitialiser',
+    presetSimple: 'Compact',
+    presetStandard: 'Standard',
+    presetDetailed: 'Détaillé',
     columns: { sid: 'ID Nœud', cidr: 'Sous-réseau', hostname: 'Nom d\'hôte', cost: 'Connexion', tunnel_proto: 'Protocole', lat_ms: 'Latence', loss_rate: 'Perte', rx_bytes: 'Download', tx_bytes: 'Upload', nat_type: 'Type NAT', version: 'Version Kernel' }
   },
   config: {
@@ -388,6 +396,7 @@ export default {
     networkSecret: 'Mot de passe réseau',
     networkSecretRequired: 'Mot de passe requis',
     initialPeers: 'Peers initiaux',
+    docLink: 'Docs',
     getLatestNodes: 'Récupérer derniers nœuds',
     checkNodes: 'Vérifier nœuds',
     nodeCountHint: '{count} nœuds pour découverte',
@@ -781,7 +790,7 @@ export default {
     iosInstallDesc: 'App Store hors Chine continentale, prend en charge iOS 16+. Prix : 0,99 $US (pour compenser les frais du compte développeur), fonctionnalités principales en achat unique.',
     iosInstallDesc2: 'Installer l\'app, partager config et coller dans EasyTier mobile',
     goToAppStore: 'Vers l\'App Store',
-    dockerIntro: 'Édition Docker d\'EasyTier-EUI, adaptée aux scénarios où EasyTier fonctionne en mode non-Web et où vous avez besoin d\'une interface pour visualiser et gérer un nœud unique. Nécessite environ 40 Mo de mémoire supplémentaire en plus du service principal EasyTier (à titre indicatif, l\'utilisation réelle peut varier). Veuillez choisir la version appropriée selon vos besoins.',
+    dockerIntro: 'Édition Docker d\'EasyTier-EUI, adaptée aux scénarios où EasyTier fonctionne en mode non-Web et où vous avez besoin d\'une interface pour visualiser et gérer un nœud unique. Nécessite environ 35 Mo de mémoire supplémentaire en plus du service principal EasyTier (à titre indicatif, l\'utilisation réelle peut varier). Veuillez choisir la version appropriée selon vos besoins.',
     dockerStepTitle: 'Démarrage en deux étapes',
     dockerStep1Title: 'Démarrage en un clic',
     dockerStep1Desc: 'Télécharger la configuration et lancer le conteneur',

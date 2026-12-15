@@ -124,18 +124,20 @@ watch(
 .help-tip-content {
   position: relative;
   box-sizing: border-box;
-  background: rgba(var(--color-surface-container-rgb, 234, 240, 248), 0.05);
+  /* 与其它弹出层统一：亮色 alpha 0.76 / blur 8px，保证浮在任意背景上文字都清晰 */
+  background: rgba(var(--color-surface-container-rgb, 244, 247, 252), 0.76);
   color: var(--color-on-surface, #1e293b);
   font-size: 13px;
   line-height: 1.6;
   padding: 10px 14px;
   border-radius: 16px;
-  backdrop-filter: blur(28px) saturate(140%);
-  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  backdrop-filter: blur(8px) saturate(125%);
+  -webkit-backdrop-filter: blur(8px) saturate(125%);
+  border: 1px solid var(--color-outline-variant);
   box-shadow:
-    0 12px 48px rgba(0, 0, 0, 0.18),
-    0 0 0 1px rgba(0, 0, 0, 0.04),
-    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    0 12px 40px rgba(15, 23, 42, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.15);
   white-space: pre-line;
   word-break: break-word;
   overflow-wrap: break-word;
@@ -143,7 +145,10 @@ watch(
 }
 
 html.dark .help-tip-content {
-  background: rgba(var(--color-surface-container-rgb, 30, 36, 53), 0.12);
+  background: rgba(var(--color-surface-container-rgb, 27, 35, 49), 0.68);
+  backdrop-filter: blur(10px) saturate(130%);
+  -webkit-backdrop-filter: blur(10px) saturate(130%);
+  border: none;
   box-shadow:
     0 12px 48px rgba(0, 0, 0, 0.5),
     0 0 0 1px rgba(255, 255, 255, 0.06),

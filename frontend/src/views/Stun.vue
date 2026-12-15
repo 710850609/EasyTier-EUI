@@ -90,12 +90,16 @@
       </div>
       <var-divider />
 
-      <!-- 空状态 -->
+      <!-- 空状态：除提示文案外给出直接入口，避免用户找不到下一步 -->
       <div class="profile-empty" v-if="initialLoading">
         <div class="sk-pill sk-profile-line" v-for="n in 2" :key="n"><div class="sk-breathe"></div></div>
       </div>
       <div class="profile-empty" v-else-if="profiles.length === 0">
         <span class="profile-empty-text">{{ $t('stun.noProfiles') }}</span>
+        <var-button type="primary" size="small" @click="addProfile">
+          <var-icon name="plus" />
+          {{ $t('stun.addProfile') }}
+        </var-button>
       </div>
 
       <div class="profile-list" v-else>
@@ -130,8 +134,9 @@
                 v-if="!p.running"
                 type="primary"
                 size="small"
+                :loading="startingIds.has(p.id)"
+                :disabled="stoppingIds.has(p.id)"
                 @click="startStun(idx)"
-                auto-loading
               >
                 {{ $t('stun.start') }}
               </var-button>
@@ -139,8 +144,9 @@
                 v-if="p.running"
                 type="danger"
                 size="small"
+                :loading="stoppingIds.has(p.id)"
+                :disabled="startingIds.has(p.id)"
                 @click="stopStun(idx)"
-                auto-loading
               >
                 {{ $t('stun.stop') }}
               </var-button>
@@ -360,6 +366,7 @@ import {
   mdiEyeOff
 } from '@mdi/js'
 import { copyToClipboard } from '../utils/clipboard.js'
+import { vibrate } from '../utils/haptic.js'
 import SvgIcon from '@jamescoyle/vue-icon'
 import toast from '../components/toast.js'
 import api from '../utils/api.js'
@@ -530,6 +537,10 @@ function switchProfile(index) {
 
 // 添加配置
 function addProfile() {
+  // 已在新建草稿中：直接返回，避免覆盖用户正在填写的内容。
+  // 注意不能用 isDirty 判断——空白草稿的 baseline 与自身相同，isDirty 为 false，
+  // guardDirty 会直接放行并覆盖草稿。
+  if (isDraft.value) return
   guardDirty(() => {
     const draft = createDefaultProfile({}, profiles.length)
     draftProfile.value = draft
@@ -661,24 +672,36 @@ async function installNatmap() {
   }
 }
 
+// 启动/停止进行中的 profile id，用于防重入（按钮 auto-loading 只覆盖 Promise，
+// 但 running 状态在请求返回后才置位，请求期间仍可重复点击）
+const startingIds = ref(new Set())
+const stoppingIds = ref(new Set())
+
 // 启动 Natmap
 async function startStun(idx) {
   const profile = profiles[idx]
-  if (!profile) return
+  if (!profile || startingIds.value.has(profile.id)) return
+  startingIds.value.add(profile.id)
+  vibrate()
   try {
-    await api.stun.startStun({id: profile.id})
+    await api.stun.startStun({ id: profile.id })
     profile.running = true
     toast.success(t('stun.startSuccess'))
-    fetchStunStatus()
+    // 不再立即 fetchStunStatus：状态轮询每 5s 一次，若此刻手动拉取
+    // 恰好早于后端状态落库，会把刚置位的 running 覆盖回 false，造成闪烁
   } catch (e) {
     toast.error(t('stun.startFailed'))
+  } finally {
+    startingIds.value.delete(profile.id)
   }
 }
 
 // 停止 Natmap
 async function stopStun(idx) {
   const profile = profiles[idx]
-  if (!profile) return
+  if (!profile || stoppingIds.value.has(profile.id)) return
+  stoppingIds.value.add(profile.id)
+  vibrate()
   try {
     await api.stun.stopStun(profile.id)
     profile.running = false
@@ -687,6 +710,8 @@ async function stopStun(idx) {
     toast.success(t('stun.stopSuccess'))
   } catch (e) {
     toast.error(t('stun.stopFailed'))
+  } finally {
+    stoppingIds.value.delete(profile.id)
   }
 }
 
@@ -781,6 +806,7 @@ async function saveCurrentConfig() {
 async function copyText(text) {
   try {
     await copyToClipboard(text)
+    vibrate()
     toast.success(t('nodes.copySuccess'))
   } catch (e) {
     toast.error(t('nodes.copyFailed'))
@@ -826,7 +852,8 @@ function onBeforeUnload(e) {
 .stun-block {
   margin-bottom: var(--section-gap);
   padding: 16px;
-  border-radius: 20px;
+  /* 与 Settings / Config 的卡片圆角统一（原为 20px） */
+  border-radius: 16px;
   background: var(--color-surface-container-low) !important;
   border: none;
   box-shadow: var(--card-shadow);
@@ -876,7 +903,8 @@ function onBeforeUnload(e) {
 
 .tip-notice {
   font-size: 12px;
-  color: #d4a853;
+  /* 原硬编码 #d4a853 在亮色卡片上对比度仅 2.2:1，改用主题警告色 */
+  color: var(--color-warning);
   white-space: pre-line;
 }
 
@@ -1010,6 +1038,9 @@ html.dark .sk-pill {
   background: rgba(255, 255, 255, 0.05);
 }
 
+/* 呼吸微光：用主题主色的 RGB 变量，避免硬编码色相与主题脱节。
+   原实现用 rgba(127,90,240) / rgba(167,139,250)（H=255° 紫），
+   比主题的 213-236° 明显更紫，切换主题后也不跟随。 */
 .sk-breathe {
   position: absolute;
   inset: 0;
@@ -1017,9 +1048,9 @@ html.dark .sk-pill {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(99, 132, 255, 0.12) 20%,
-    rgba(127, 90, 240, 0.18) 40%,
-    rgba(99, 132, 255, 0.12) 60%,
+    rgba(var(--color-primary-rgb, 37, 99, 235), 0.1) 20%,
+    rgba(var(--color-primary-rgb, 37, 99, 235), 0.18) 40%,
+    rgba(var(--color-primary-rgb, 37, 99, 235), 0.1) 60%,
     transparent 80%
   );
   animation: sk-breathe 2.4s ease-in-out infinite;
@@ -1030,9 +1061,9 @@ html.dark .sk-breathe {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(99, 132, 255, 0.2) 20%,
-    rgba(167, 139, 250, 0.28) 40%,
-    rgba(99, 132, 255, 0.2) 60%,
+    rgba(var(--color-primary-rgb, 96, 165, 250), 0.16) 20%,
+    rgba(var(--color-primary-rgb, 96, 165, 250), 0.28) 40%,
+    rgba(var(--color-primary-rgb, 96, 165, 250), 0.16) 60%,
     transparent 80%
   );
 }
@@ -1134,11 +1165,28 @@ html.dark .sk-breathe {
   font-family: var(--font-mono);
 }
 
+/* 可复制元素（映射地址 / DNS 记录）加复制图标，
+   让"可点击复制"这一交互在视觉上可发现——此前只有 cursor:pointer，
+   移动端完全没有提示。
+   不作用于 .profile-row-error：它是 flex 容器且错误信息可能多行，
+   ::after 会作为独立 flex item 错位。 */
+.profile-row-mapping::after,
+.profile-row-dns::after {
+  content: '⧉';
+  margin-left: 5px;
+  font-size: 10px;
+  opacity: 0.55;
+  vertical-align: middle;
+}
+
 .profile-row-mapping {
   font-size: 12px;
   color: var(--color-success);
   font-family: var(--font-mono);
-  background: rgba(76, 175, 80, 0.08);
+  /* 与 Nodes.vue 的 .info-chip 同写法：rgba(var(--color-*-rgb), alpha) + 同色文字。
+     alpha 取 0.24 —— 亮色卡片是纯白，0.12 叠上去 ΔL* 仅 4.4（几乎看不见），
+     0.24 时 ΔL*≈9.0，色块才真正可辨。 */
+  background: rgba(var(--color-success-rgb, 16, 185, 129), 0.24);
   padding: 1px 8px;
   border-radius: 4px;
   word-break: break-all;
@@ -1146,14 +1194,14 @@ html.dark .sk-breathe {
   transition: background 0.15s;
 }
 .profile-row-mapping:hover {
-  background: rgba(76, 175, 80, 0.15);
+  background: rgba(var(--color-success-rgb, 16, 185, 129), 0.34);
 }
 
 .profile-row-dns {
   font-size: 12px;
   color: var(--color-primary);
   font-family: var(--font-mono);
-  background: rgba(33, 150, 243, 0.08);
+  background: rgba(var(--color-primary-rgb, 37, 99, 235), 0.24);
   padding: 1px 8px;
   border-radius: 4px;
   word-break: break-all;
@@ -1161,7 +1209,7 @@ html.dark .sk-breathe {
   transition: background 0.15s;
 }
 .profile-row-dns:hover {
-  background: rgba(33, 150, 243, 0.15);
+  background: rgba(var(--color-primary-rgb, 37, 99, 235), 0.34);
 }
 
 .profile-row-error {
@@ -1171,10 +1219,10 @@ html.dark .sk-breathe {
   font-size: 12px;
   color: var(--color-danger);
   font-family: var(--font-mono);
-  background: rgba(244, 67, 54, 0.06);
+  background: rgba(var(--color-danger-rgb, 239, 68, 68), 0.22);
   padding: 4px 8px;
   border-radius: 4px;
-  border: 1px solid rgba(244, 67, 54, 0.15);
+  border: 1px solid rgba(var(--color-danger-rgb, 239, 68, 68), 0.32);
   white-space: pre-wrap;
   word-break: break-all;
   cursor: pointer;
@@ -1185,7 +1233,30 @@ html.dark .sk-breathe {
   overflow-y: auto;
 }
 .profile-row-error:hover {
-  background: rgba(244, 67, 54, 0.1);
+  background: rgba(var(--color-danger-rgb, 239, 68, 68), 0.3);
+}
+
+/* 暗色下微调透明度（文字色由主题变量自动适配，无需覆盖） */
+html.dark .profile-row-mapping {
+  background: rgba(var(--color-success-rgb, 52, 211, 153), 0.2);
+}
+html.dark .profile-row-mapping:hover {
+  background: rgba(var(--color-success-rgb, 52, 211, 153), 0.3);
+}
+
+html.dark .profile-row-dns {
+  background: rgba(var(--color-primary-rgb, 96, 165, 250), 0.2);
+}
+html.dark .profile-row-dns:hover {
+  background: rgba(var(--color-primary-rgb, 96, 165, 250), 0.3);
+}
+
+html.dark .profile-row-error {
+  background: rgba(var(--color-danger-rgb, 248, 113, 113), 0.18);
+  border-color: rgba(var(--color-danger-rgb, 248, 113, 113), 0.28);
+}
+html.dark .profile-row-error:hover {
+  background: rgba(var(--color-danger-rgb, 248, 113, 113), 0.26);
 }
 
 .profile-row-actions {

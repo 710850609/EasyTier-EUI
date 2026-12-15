@@ -122,8 +122,12 @@ export default {
   },
   settings: {
     appearance: {
-      title: '外觀',
+      title: '外觀與觸感',
       glassEffect: '毛玻璃效果',
+      hapticFeedback: '震動回饋',
+      hapticAppTip: '部分按鈕點擊、切換頁面、捲動到列表頂部/底部時給予輕微震動。\n震動由系統原生觸感介面產生，清脆短促。強度跟隨系統「觸控震動」設定，若系統關閉了觸控回饋，此處開關將無效。',
+      hapticBrowserTip: '部分按鈕點擊、切換頁面、捲動到列表頂部/底部時給予輕微震動。\n注意：瀏覽器中的震動依賴 Vibration API，需要系統開啟「觸控震動」，且部分瀏覽器（如 Via、部分國產內核）未實作該介面，此時切換開關不會有任何回饋，建議使用本應用的 Android 客戶端以獲得完整效果。',
+      hapticUnsupportedTip: '目前環境不支援震動。\n瀏覽器震動依賴 Vibration API，需要系統開啟「觸控震動」，且瀏覽器內核需支援該介面。Via 等部分第三方瀏覽器未實作此介面，因此不會有震動。\n建議使用本應用的 Android 客戶端，它透過系統原生介面震動，效果穩定。',
     },
     theme: {
       light: '淺色',
@@ -164,9 +168,10 @@ export default {
     prereleaseVersion: '預發版本',
     easytierDoc: 'EasyTier文件',
     checkUpdate: '檢查更新',
-    updateNotify: '更新提醒',
-    appUpdateNotify: '更新提醒',
+    updateNotify: '紅點提醒更新',
+    appUpdateNotify: '紅點提醒更新',
     appUpdateNotifyTip: '預發版提醒同時包含穩定版更新',
+    updateBadgeTip: '有新版本可用，點擊進入設定查看',
     notifyLevel: {
       off: '關閉',
       stable: '穩定版',
@@ -365,6 +370,9 @@ export default {
     loadConfigListFailed: '載入設定列表失敗，請檢查網路連線或服務狀態',
     tableSettings: '顯示設定',
     resetDefault: '重設為預設',
+    presetSimple: '簡潔',
+    presetStandard: '適中',
+    presetDetailed: '詳細',
     columns: {
       sid: '節點ID',
       cidr: '網段',
@@ -472,6 +480,7 @@ export default {
     networkSecret: '網路密碼',
     networkSecretRequired: '網路密碼不能為空',
     initialPeers: '初始節點',
+    docLink: '文件',
     getLatestNodes: '取得最新節點',
     checkNodes: '檢測節點',
     nodeCountHint: '{count} 個節點，用於發現組網裝置',
@@ -870,7 +879,7 @@ export default {
     iosInstallDesc: '中國大陸以外的 App Store，支援平台：iOS 16+。定價 US$0.99（用於補貼開發者帳號開銷），核心功能買斷制。',
     iosInstallDesc2: '安裝應用，從當前易組網分享設定後，到手機的Easytier應用上貼上設定',
     goToAppStore: '前往 App Store',
-    dockerIntro: '易組網 Docker 版，適用於 EasyTier 非 Web 模式執行，需要介面了解、管理單節點的場景。除 EasyTier 核心服務外，需要額外 40MB 左右記憶體用於執行易組網（僅供參考，以實際執行為準）。請依需求選擇合適版本使用。',
+    dockerIntro: '易組網 Docker 版，適用於 EasyTier 非 Web 模式執行，需要介面了解、管理單節點的場景。除 EasyTier 核心服務外，需要額外 35MB 左右記憶體用於執行易組網（僅供參考，以實際執行為準）。請依需求選擇合適版本使用。',
     dockerStepTitle: '兩步啟動',
     dockerStep1Title: '一鍵啟動',
     dockerStep1Desc: '下載配置並啟動容器',

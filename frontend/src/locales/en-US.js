@@ -126,8 +126,12 @@ export default {
   },
   settings: {
     appearance: {
-      title: 'Appearance',
+      title: 'Appearance & Haptics',
       glassEffect: 'Glass Effect',
+      hapticFeedback: 'Haptic Feedback',
+      hapticAppTip: 'Brief vibration on some button taps, page switches, and when scrolling to the top or bottom of a list.\nVibration uses the native system haptic engine, so it is crisp and short. Intensity follows the system "Touch vibration" setting; if system touch feedback is off, this switch has no effect.',
+      hapticBrowserTip: 'Brief vibration on some button taps, page switches, and when scrolling to the top or bottom of a list.\nNote: vibration in browsers relies on the Vibration API. It requires system touch vibration to be enabled, and some browsers (e.g. Via, some vendor WebView shells) do not implement the API — toggling this switch will produce no feedback there. Use the Android client for the full experience.',
+      hapticUnsupportedTip: 'Vibration is not supported in this environment.\nBrowser vibration relies on the Vibration API: the system touch vibration must be enabled and the browser engine must implement it. Some third-party browsers such as Via do not, so nothing will vibrate.\nUse the Android client instead — it vibrates through the native system API and works reliably.',
     },
     theme: {
       light: 'Light',
@@ -168,9 +172,10 @@ export default {
     prereleaseVersion: 'Prerelease',
     easytierDoc: 'EasyTier Docs',
     checkUpdate: 'Check Update',
-    updateNotify: 'Update Reminder',
-    appUpdateNotify: 'Update Reminder',
+    updateNotify: 'Red Dot Update Alert',
+    appUpdateNotify: 'Red Dot Update Alert',
     appUpdateNotifyTip: 'Prerelease reminders include stable releases',
+    updateBadgeTip: 'A new version is available. Click to open Settings',
     notifyLevel: {
       off: 'Off',
       stable: 'Stable',
@@ -369,6 +374,9 @@ export default {
     loadConfigListFailed: 'Failed to load config list. Check network or service status.',
     tableSettings: 'Display Settings',
     resetDefault: 'Reset to Default',
+    presetSimple: 'Compact',
+    presetStandard: 'Standard',
+    presetDetailed: 'Detailed',
     columns: {
       sid: 'Node ID',
       cidr: 'Subnet',
@@ -476,6 +484,7 @@ export default {
     networkSecret: 'Network Password',
     networkSecretRequired: 'Network password is required',
     initialPeers: 'Initial Peers',
+    docLink: 'Docs',
     getLatestNodes: 'Get Latest Nodes',
     checkNodes: 'Check Nodes',
     nodeCountHint: '{count} nodes for discovering network devices',
@@ -793,7 +802,7 @@ export default {
     iosInstallDesc: 'App Store outside mainland China, supports iOS 16+. Priced at US$0.99 (to offset developer account costs), core features are one-time purchase.',
     iosInstallDesc2: 'Install the app, share the config from EasyTier-EUI, then paste the config in the EasyTier app on your phone.',
     goToAppStore: 'Go to App Store',
-    dockerIntro: 'EasyTier-EUI Docker edition, suitable for scenarios where EasyTier runs in non-Web mode and you need a UI to view and manage a single node. Requires approximately 40MB of additional memory beyond the EasyTier core service (for reference only, actual usage may vary). Please choose the appropriate version as needed.',
+    dockerIntro: 'EasyTier-EUI Docker edition, suitable for scenarios where EasyTier runs in non-Web mode and you need a UI to view and manage a single node. Requires approximately 35MB of additional memory beyond the EasyTier core service (for reference only, actual usage may vary). Please choose the appropriate version as needed.',
     dockerStepTitle: 'Two Steps to Start',
     dockerStep1Title: 'One-Click Start',
     dockerStep1Desc: 'Download config and start the container',

@@ -767,6 +767,30 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        /**
+         * 轻微刻度触感（用于滚动到顶部/底部边界）
+         *
+         * 与 hapticClick 的区别：
+         *  - EFFECT_TICK 是系统为「轻微刻度感」设计的效果，比 EFFECT_CLICK 弱一档。
+         *  - 边界震动是高频事件（用户每次滚到尽头都会触发），用更轻的效果可以
+         *    避免打扰，同时保留「到边了」的确认感。
+         *  - 两者都走系统预定义触感，因此都清脆短促、无尾音，只是强度不同。
+         */
+        @JavascriptInterface
+        fun hapticTick() {
+            AppLogger.debug(TAG, "AndroidBridge.hapticTick")
+            runOnUiThread {
+                val vibrator = getVibrator()
+                if (!vibrator.hasVibrator()) return@runOnUiThread
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
+                } else {
+                    // 兼容 Android 8/9：EFFECT_TICK 不可用，回退到更短的 6ms 单次震动
+                    vibrator.vibrate(VibrationEffect.createOneShot(6, VibrationEffect.DEFAULT_AMPLITUDE))
+                }
+            }
+        }
+
         private fun getVibrator(): Vibrator {
             return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val manager = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
