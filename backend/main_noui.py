@@ -11,7 +11,7 @@ from typing import Optional
 
 from actions import services
 from http_dispatcher import http_server
-from utils import run_configs, log_util, permissions_util, ip_util, qrcode_util, app_settings
+from utils import run_configs, log_util, permissions_util, ip_util, qrcode_util, app_settings, mem_util
 from utils.permissions_util import ServerHandle
 
 logger = logging.getLogger(__name__)
@@ -62,6 +62,7 @@ def init_env() -> None:
     log_util.setup_log(log_file=os.path.join(run_configs.log_dir(), 'app.log'),
                        log_level=logging.DEBUG if run_mode == 0 else None,
                        enabled_console=run_mode == 0 or run_configs.is_docker())
+    mem_util.log_result()
     _setup_crash_guard()
     _redirect_stderr()
 
