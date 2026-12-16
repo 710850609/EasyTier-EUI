@@ -9,6 +9,9 @@ export const VCONSOLE_ENABLED_KEY = 'eui-vconsole-enabled'
 // 主题相关
 export const THEME_MODE_KEY = 'eui-theme'
 
+// 语言相关
+export const LANGUAGE_KEY = 'eui-language'
+
 // Nodes 页面设置
 export const NODES_SETTINGS_PC_KEY = 'eui-nodes-settings-pc'
 export const NODES_SETTINGS_MOBILE_KEY = 'eui-nodes-settings-mobile'

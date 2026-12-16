@@ -5,8 +5,9 @@ import enUS from './en-US.js'
 import deDE from './de-DE.js'
 import frFR from './fr-FR.js'
 import { use as varletUse } from '@varlet/ui/es/locale'
+import { LANGUAGE_KEY } from '../config/storage-keys.js'
 
-const STORAGE_KEY = 'language'
+const STORAGE_KEY = LANGUAGE_KEY
 
 const TITLES = {
   zh: '易组网',

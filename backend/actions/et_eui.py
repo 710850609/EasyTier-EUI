@@ -136,13 +136,36 @@ def get_update_progress(params: dict, *args, **kwargs):
     return HttpResponse(data=progress)
 
 RELEASE_CACHE_FILE = 'eui_release.json'
-RELEASE_CACHE_TTL = 1000 * 60
+# 缓存有效期 3 分钟。GitHub 未认证 API 限额仅 60 次/小时，
+# 该值在「数据新鲜度」与「配额消耗」之间取折中。
+RELEASE_CACHE_TTL = 1000 * 60 * 3
 
 _release_refresh_lock = threading.Lock()
 
 
 def _empty_release_info() -> dict:
-    return {'update_time': 0, 'total_download': 0, 'latest_release': {}, 'latest_prerelease': {}}
+    return {'update_time': 0, 'total_download': 0, 'stars': 0,
+            'latest_release': {}, 'latest_prerelease': {}}
+
+
+# 限流退避：GitHub 未认证 API 限额 60 次/小时。一旦触发限流，
+# 在退避窗口内不再发起请求，避免每次前端轮询都白白消耗一次配额。
+_EUI_BACKOFF_UNTIL = 0.0
+_EUI_BACKOFF_SECONDS = 10 * 60
+
+
+def _is_rate_limited(e: BaseException) -> bool:
+    """判断异常是否为 GitHub API 限流。
+
+    ``github_util.get_api`` 在直连失败后会依次尝试代理，全部失败时抛出的是
+    最后一次异常，其消息形如 ``403 Client Error: rate limit exceeded for url: ...``。
+    同时兜底检查 ``response.status_code``，兼容 requests 的 HTTPError。
+    """
+    text = str(e).lower()
+    if 'rate limit' in text or '403' in text or '429' in text:
+        return True
+    resp = getattr(e, 'response', None)
+    return getattr(resp, 'status_code', None) in (403, 429)
 
 
 def _read_json_cache(cache_file: Path):
@@ -165,9 +188,26 @@ def _strip_release_assets(release_info: dict) -> dict:
 
 
 def _fetch_release_info() -> dict:
+    """一次刷新同时拉取 releases 与 stars。
+
+    GitHub REST 没有把两者放在同一响应的接口（releases 响应不含 stargazers_count），
+    所以仍是两次 HTTP 请求，但合并到同一个刷新流程里：
+    共用一次 TTL 判断、一把锁、一个缓存文件，避免两套 TTL 错开导致重复刷新。
+
+    stars 获取失败不影响 releases 结果（反之亦然），互不阻塞。
+    """
     cur_time = int(time.time() * 1000)
     release_info = _empty_release_info()
     release_info['update_time'] = cur_time
+
+    # stars 单独失败不应导致整个刷新失败，先取再合并
+    try:
+        repo = github_util.get_api('https://api.github.com/repos/710850609/EasyTier-EUI')
+        if isinstance(repo, dict):
+            release_info['stars'] = int(repo.get('stargazers_count', 0) or 0)
+    except Exception:
+        logger.warning('获取仓库 stars 失败，本次仅刷新 release 信息', exc_info=True)
+
     releases = github_util.get_api('https://api.github.com/repos/710850609/EasyTier-EUI/releases?per_page=100')
     if not releases:
         return release_info
@@ -197,11 +237,40 @@ def _fetch_release_info() -> dict:
 
 
 def _refresh_release_cache(release_file: Path) -> dict:
+    global _EUI_BACKOFF_UNTIL
+    if time.time() < _EUI_BACKOFF_UNTIL:
+        logger.info('EUI release 请求处于限流退避期，跳过本次刷新')
+        cached = _read_json_cache(release_file)
+        return cached if cached else _empty_release_info()
     try:
         release_info = _fetch_release_info()
-    except Exception:
+    except Exception as e:
         logger.warning('获取 GitHub release 信息失败', exc_info=True)
+        # 命中限流则进入退避窗口，避免持续消耗配额
+        if _is_rate_limited(e):
+            _EUI_BACKOFF_UNTIL = time.time() + _EUI_BACKOFF_SECONDS
+            logger.warning('GitHub API 限流，%d 秒内不再请求', _EUI_BACKOFF_SECONDS)
+        # 失败时不要覆盖已有缓存：写入空结果会让前端长期拿不到数据（一直 loading）。
+        # 优先复用磁盘上的旧缓存，让 UI 至少显示上次成功的结果。
+        cached = _read_json_cache(release_file)
+        if cached:
+            logger.info('沿用磁盘旧缓存，避免覆盖有效数据')
+            return cached
         return _empty_release_info()
+    # 空结果同样不应覆盖有效缓存（可能是限流或网络异常导致的空响应）
+    if not release_info.get('versions') and not release_info.get('latest_release') \
+            and not release_info.get('latest_prerelease'):
+        cached = _read_json_cache(release_file)
+        if cached and (cached.get('versions') or cached.get('latest_release')
+                       or cached.get('latest_prerelease')):
+            logger.warning('本次获取结果为空，保留磁盘旧缓存')
+            return cached
+    # stars 单独失败时（本次为 0）沿用旧值，避免「关于」页 Star 数闪成 0
+    if not release_info.get('stars'):
+        cached = _read_json_cache(release_file)
+        if cached and cached.get('stars'):
+            release_info['stars'] = cached['stars']
+            logger.info('本次 stars 获取失败，沿用旧值 stars=%s', cached['stars'])
     try:
         with open(release_file, "w", encoding="utf-8") as f:
             f.write(json.dumps(release_info, ensure_ascii=False, indent=2))
@@ -260,79 +329,22 @@ def get_release_info(params: dict, *args, **kwargs):
 
 
 STARS_CACHE_FILE = 'eui_repo_stars.json'
-STARS_CACHE_TTL = 1000 * 60 * 10
 STARS_EMPTY = {'stars': 0, 'update_time': 0}
 
-_stars_refresh_lock = threading.Lock()
-
-
-def _fetch_repo_stars() -> dict:
-    repo = github_util.get_api('https://api.github.com/repos/710850609/EasyTier-EUI')
-    stars = 0
-    if isinstance(repo, dict):
-        stars = int(repo.get('stargazers_count', 0) or 0)
-    return {'stars': stars, 'update_time': int(time.time() * 1000)}
-
-
-def _refresh_stars_cache(stars_file: Path) -> dict:
-    try:
-        stars_info = _fetch_repo_stars()
-    except Exception:
-        logger.warning('获取 GitHub stars 失败', exc_info=True)
-        return dict(STARS_EMPTY)
-    try:
-        with open(stars_file, "w", encoding="utf-8") as f:
-            f.write(json.dumps(stars_info, ensure_ascii=False, indent=2))
-    except OSError:
-        logger.warning('写入 stars 缓存失败', exc_info=True)
-    return stars_info
-
-
-def _refresh_stars_cache_in_background(stars_file: Path) -> None:
-    if not _stars_refresh_lock.acquire(blocking=False):
-        return
-
-    def _worker():
-        try:
-            _refresh_stars_cache(stars_file)
-        finally:
-            _stars_refresh_lock.release()
-
-    threading.Thread(target=_worker, daemon=True, name='repo-stars-refresh').start()
+# 说明：stars 已并入 eui_release.json，与 releases 共用一次刷新流程
+# （见 _fetch_release_info）。旧的独立 stars 缓存/锁/刷新逻辑已移除，
+# STARS_CACHE_FILE 仅保留用于识别历史遗留文件。
 
 
 def get_repo_stars(params: dict, *args, **kwargs):
-    params = params or {}
-    refresh = params.get('refresh', 'false').lower() == 'true'
-    stars_file = Path(run_configs.data_dir()).joinpath(STARS_CACHE_FILE)
+    """返回仓库 stars。
 
-    stars_info = _read_json_cache(stars_file)
-    cur_diff_time = int(time.time() * 1000) - (stars_info or {}).get('update_time', 0)
-    is_fresh = stars_info is not None and cur_diff_time < STARS_CACHE_TTL
-
-    if stars_info is not None and is_fresh and not refresh:
-        return stars_info
-
-    if stars_info is not None and not refresh:
-        logger.info(f'stars 缓存已过期 {cur_diff_time} ms, 返回旧数据并后台刷新')
-        _refresh_stars_cache_in_background(stars_file)
-        return stars_info
-
-    # 无任何缓存（首次启动）：立即返回空数据并后台拉取，避免阻塞请求
-    if stars_info is None and not refresh:
-        logger.info('stars 缓存不存在, 返回空数据并后台刷新')
-        _refresh_stars_cache_in_background(stars_file)
-        return dict(STARS_EMPTY)
-
-    with _stars_refresh_lock:
-        cached = _read_json_cache(stars_file)
-        if cached is not None and not refresh:
-            cached_diff = int(time.time() * 1000) - cached.get('update_time', 0)
-            if cached_diff < STARS_CACHE_TTL:
-                return cached
-        stars_info = _refresh_stars_cache(stars_file)
-
-    return stars_info
+    stars 已并入 eui_release.json（与 releases 同一次刷新），这里直接读该缓存，
+    不再单独发请求、不再维护独立的 TTL 与锁。参数 ``refresh`` 保留以兼容旧调用。
+    """
+    release_info = get_release_info({'no_assets': 'true'})
+    return {'stars': int(release_info.get('stars', 0) or 0),
+            'update_time': int(release_info.get('update_time', 0) or 0)}
 
 def download_easytier_eui(params: dict, *args, **kwargs):
     if not params:

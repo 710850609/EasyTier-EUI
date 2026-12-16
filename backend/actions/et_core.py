@@ -32,13 +32,21 @@ def set_log_level(params:dict, *args, **kwargs):
     # services.change_log_level(log_level)
 
 ET_RELEASE_CACHE_FILE = 'et_release.json'
-ET_RELEASE_CACHE_TTL = 1000 * 60
+# 缓存有效期 3 分钟，与 eui_release.json 保持一致。GitHub 未认证 API 限额仅
+# 60 次/小时，该值在「数据新鲜度」与「配额消耗」之间取折中。
+ET_RELEASE_CACHE_TTL = 1000 * 60 * 3
 
 _et_release_refresh_lock = threading.Lock()
 
 
 def _empty_et_release_info() -> dict:
     return {'update_time': 0, 'total_download': 0, 'versions': []}
+
+
+# 限流退避：GitHub 未认证 API 限额 60 次/小时。一旦触发限流，
+# 在退避窗口内不再发起请求，避免每次前端轮询都白白消耗一次配额。
+_ET_BACKOFF_UNTIL = 0.0
+_ET_BACKOFF_SECONDS = 10 * 60
 
 
 def _read_et_release_cache(release_file: Path):
@@ -98,12 +106,46 @@ def _fetch_et_release_info() -> dict:
     return release_info
 
 
+def _is_rate_limited(e: BaseException) -> bool:
+    """判断异常是否为 GitHub API 限流。
+
+    ``github_util.get_api`` 在直连失败后会依次尝试代理，全部失败时抛出的是
+    最后一次异常，其消息形如 ``403 Client Error: rate limit exceeded for url: ...``。
+    同时兜底检查 ``response.status_code``，兼容 requests 的 HTTPError。
+    """
+    text = str(e).lower()
+    if 'rate limit' in text or '403' in text or '429' in text:
+        return True
+    resp = getattr(e, 'response', None)
+    return getattr(resp, 'status_code', None) in (403, 429)
+
+
 def _refresh_et_release_cache(release_file: Path) -> dict:
+    global _ET_BACKOFF_UNTIL
+    if time.time() < _ET_BACKOFF_UNTIL:
+        logger.info('内核 release 请求处于限流退避期，跳过本次刷新')
+        cached = _read_et_release_cache(release_file)
+        return cached if cached and cached.get('versions') else _empty_et_release_info()
     try:
         release_info = _fetch_et_release_info()
-    except Exception:
+    except Exception as e:
         logger.warning('获取内核 GitHub release 信息失败', exc_info=True)
+        # 命中限流则进入退避窗口，避免持续消耗配额
+        if _is_rate_limited(e):
+            _ET_BACKOFF_UNTIL = time.time() + _ET_BACKOFF_SECONDS
+            logger.warning('GitHub API 限流，%d 秒内不再请求', _ET_BACKOFF_SECONDS)
+        # 失败时不要覆盖已有缓存：写入空结果会让「内核可选版本」列表长期为空
+        cached = _read_et_release_cache(release_file)
+        if cached and cached.get('versions'):
+            logger.info('沿用磁盘旧缓存，避免覆盖有效数据')
+            return cached
         return _empty_et_release_info()
+    # 空结果同样不应覆盖有效缓存
+    if not release_info.get('versions'):
+        cached = _read_et_release_cache(release_file)
+        if cached and cached.get('versions'):
+            logger.warning('本次获取结果为空，保留磁盘旧缓存')
+            return cached
     try:
         with open(release_file, "w", encoding="utf-8") as f:
             f.write(json.dumps(release_info, ensure_ascii=False, indent=2))
