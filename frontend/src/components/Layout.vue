@@ -1,5 +1,9 @@
 <template>
   <div class="layout" :class="{ 'dark': isDark, 'menu-collapsed': isMenuCollapsed, 'is-mobile': isMobile, 'has-submenu-title': isMobile && subMenuLabel }">
+      <div v-if="isMobile" class="fnos-custom-header" aria-hidden="true">
+        <span class="fnos-custom-brand">{{ t('settings.about.appName') }}</span>
+        <span v-if="currentPageLabel" class="fnos-custom-page">{{ currentPageLabel }}</span>
+      </div>
       <side-menu
         v-if="!isMobile"
         :active="activeMenu"
@@ -65,7 +69,7 @@ const readInitialCollapsed = () => {
   return window.innerWidth < SIDEBAR_AUTO_COLLAPSE_WIDTH
 }
 const isMenuCollapsed = ref(readInitialCollapsed())
-const fastSettingMode = ref(false)
+const quickSetupOpen = ref(false)
 
 // 折叠状态只在这里持久化，SideMenu 仅通过 v-model 上报，保持单一数据源
 watch(isMenuCollapsed, (val) => {
@@ -101,7 +105,7 @@ provide('isDark', isDark)
 // 提供当前菜单状态给子组件
 provide('activeMenu', readonly(activeMenu))
 provide('setActiveMenu', handleMenuChange)
-provide('fastSettingMode', fastSettingMode)
+provide('quickSetupOpen', quickSetupOpen)
 
 // 仓库统计信息（下载量 + Stars），由 SideMenu / Settings 消费
 const repoStats = reactive({ stars: null, totalDownload: null })
@@ -203,6 +207,12 @@ const subMenuLabel = computed(() => {
   return menu ? t(menu.label) : ''
 })
 
+const currentPageLabel = computed(() => {
+  if (subMenuLabel.value) return subMenuLabel.value
+  const menu = flatMenus.value.find(m => m.key === activeMenu.value)
+  return menu ? t(menu.label) : ''
+})
+
 // 从 localStorage 加载 VConsole（动态导入）
 const loadVConsole = async () => {
   const vconsoleEnabled = localStorage.getItem(VCONSOLE_ENABLED_KEY)
@@ -262,7 +272,7 @@ onUnmounted(() => {
   background: var(--color-body);
   min-width: 0;
   overflow: hidden;
-  padding: var(--safe-area-inset-top, 0px) var(--safe-area-inset-right, 0px) var(--safe-area-inset-bottom, 0px) var(--safe-area-inset-left, 0px);
+  padding: calc(var(--safe-area-inset-top, 0px) + var(--fnos-custom-nav-extra-top, 0px)) var(--safe-area-inset-right, 0px) var(--safe-area-inset-bottom, 0px) var(--safe-area-inset-left, 0px);
   /* 侧栏占位宽度：给底部通知条等全局浮层引用，避免盖住侧栏底部入口 */
   --layout-sidebar-offset: var(--sidebar-width, 200px);
 }
@@ -284,7 +294,7 @@ onUnmounted(() => {
   top: 0;
   left: 0;
   right: 0;
-  height: var(--safe-area-inset-top, 0px);
+  height: calc(var(--safe-area-inset-top, 0px) + var(--fnos-custom-nav-extra-top, 0px));
   background: linear-gradient(to bottom, var(--color-body) 60%, transparent 100%);
   pointer-events: none;
   z-index: 50;
@@ -336,12 +346,56 @@ onUnmounted(() => {
   margin-left: 0;
 }
 
+/* 飞牛 App custom 容器：在顶部预留带左侧显示品牌与当前页面名，与右上角胶囊菜单对齐 */
+.fnos-custom-header {
+  display: none;
+}
+
+:global(html.fnos-custom-nav) .layout.is-mobile .fnos-custom-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(var(--safe-area-inset-top, 0px) + var(--fnos-custom-nav-extra-top, 0px));
+  padding: var(--safe-area-inset-top, 0px) 120px 0 16px;
+  box-sizing: border-box;
+  pointer-events: none;
+  z-index: 60;
+  line-height: 1;
+}
+
+.fnos-custom-brand {
+  flex-shrink: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-on-surface);
+  letter-spacing: 0.2px;
+}
+
+.fnos-custom-page {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.fnos-custom-page::before {
+  content: '·';
+  margin-right: 6px;
+  color: var(--color-text-disabled);
+}
+
 .mobile-submenu-title {
   position: sticky;
   top: 0;
   z-index: 10;
   padding: 16px;
-  padding-top: calc(var(--safe-area-inset-top, 0px) + 16px);
+  padding-top: calc(var(--safe-area-inset-top, 0px) + var(--fnos-custom-nav-extra-top, 0px) + 16px);
   text-align: center;
   background: linear-gradient(to bottom, var(--color-body) 0%, var(--color-body) 65%, transparent 100%);
 }
@@ -355,7 +409,7 @@ onUnmounted(() => {
   overflow-x: hidden;
   overflow-y: auto;
   padding: 0;
-  padding-top: var(--safe-area-inset-top, 0px);
+  padding-top: calc(var(--safe-area-inset-top, 0px) + var(--fnos-custom-nav-extra-top, 0px));
   flex: 1;
   min-width: 0;
   min-height: 0;

@@ -1,5 +1,14 @@
 ﻿<template>
   <div class="config-page">
+    <QuickSetupWizard
+      v-if="quickSetupOpen"
+      :platform="platform"
+      :existing-configs="configList"
+      :submit-handler="submitQuickSetup"
+      @close="closeQuickSetupWizard"
+      @view-nodes="goToNodesFromWizard"
+    />
+    <template v-else>
     <div v-if="isLoadingConfigList" class="config-skeleton">
       <div class="sk-toolbar">
         <div class="sk-pill sk-pill-select"><div class="sk-breathe"></div></div>
@@ -55,13 +64,13 @@
       </div>
     </div>
 
-    <div v-else-if="!fastSettingMode && configList.length === 0" class="empty-state-full">
+    <div v-else-if="configList.length === 0" class="empty-state-full">
       <var-icon name="file-document-outline" size="56" color="var(--color-text-disabled)" />
       <p class="empty-title">{{ $t('config.noConfig') }}</p>
       <p class="empty-hint">{{ $t('config.noConfigHint') }}</p>
-      <var-button type="primary" size="large" block @click="setupShowMode(1);" auto-loading class="empty-quick-add">
+      <var-button type="primary" size="large" block @click="openQuickSetupWizard" auto-loading class="empty-quick-add">
         <svg-icon type="mdi" :path="mdiShapeSquareRoundedPlus" size="18"></svg-icon>
-        {{ $t('config.quickAdd') }}
+        {{ $t('config.wizard.start') }}
       </var-button>
       <div class="empty-row">
         <var-button type="primary" size="large" @click="onMenuScanAdd" auto-loading class="empty-row-btn">
@@ -81,7 +90,7 @@
 
     <div v-else class="config-else-wrapper">
 <!--      工具栏 -->
-      <PageToolbar v-if="!fastSettingMode" class="config-page-toolbar" :scrolled="toolbarScrolled">
+      <PageToolbar class="config-page-toolbar" :scrolled="toolbarScrolled">
         <template #leading>
           <var-select
             class="config-switcher"
@@ -180,7 +189,7 @@
         </template>
       </PageToolbar>
 
-      <div class="content-area" @scroll="handleContentScroll" v-if="selectedConfig || fastSettingMode">
+      <div class="content-area" @scroll="handleContentScroll" v-if="selectedConfig">
         <var-form ref="form">
           <!-- 骨架屏遮罩层：覆盖在内容上方 -->
           <div v-if="isLoadingConfig" class="sk-overlay"></div>
@@ -189,13 +198,9 @@
             <div class="section-header">
               <div class="section-header-left">
                 <svg-icon type="mdi" :path="mdiHomeEdit" width="24" height="24" color="var(--color-primary)" />
-                <span class="section-title">{{ fastSettingMode ? $t('config.fastSetup') : $t('config.basicSettings') }}</span>
+                <span class="section-title">{{ $t('config.basicSettings') }}</span>
               </div>
-              <div v-if="fastSettingMode && !isLoadingConfig && publicPeerOptions.length > 0">
-                <span class="fast-setting-hint">{{ $t('config.fastSetupHint') }} -&gt; </span>
-                <var-button type="primary" size="small" @click="saveConfig" auto-loading>{{ $t('config.saveAndStart') }}</var-button>
-              </div>
-              <div v-if="!fastSettingMode" class="section-header-doc">
+              <div class="section-header-doc">
                 <a href="https://easytier.cn/guide/network/configurations.html" target="_blank">
                   <span>{{ $t('config.docLink') }}</span>
                   <var-icon name="share" color="var(--color-primary)" />
@@ -213,7 +218,7 @@
                     v-model="config.network_identity.network_name"
                     :placeholder="$t('config.networkName')"
                     size="small"
-                    :rules="[(v) => !!v || $t('config.networkNameRequired')]"
+                    :rules="[validateNetworkNameInput]"
                     variant="outlined"
                   >
                     <template #prepend-icon>
@@ -227,7 +232,7 @@
                     v-model="config.network_identity.network_secret"
                     :placeholder="$t('config.networkSecret')"
                     :type="showPassword ? 'text' : 'password'"
-                    :rules="[(v) => !!v || $t('config.networkSecretRequired')]"
+                    :rules="[validateNetworkSecretInput]"
                     size="small"
                     variant="outlined"
                   >
@@ -250,7 +255,7 @@
                 </var-cell>
               </div>
 
-              <var-cell v-if="!fastSettingMode" class="peer-cell">
+              <var-cell class="peer-cell">
                 <div class="peer-cell-header">
                   <div class="section-subtitle">
                     {{ $t('config.initialPeers') }}
@@ -364,23 +369,10 @@
                   </template>
                 </var-select>
               </var-cell>
-              
-              <var-cell v-if="fastSettingMode">
-                <div class="fast-setting-mode-hint">
-                  <p>
-                    <span>{{ $t('config.fastSetupHintFooter') }}</span>
-                    <var-icon name="help-circle-outline" size="12pt" @click="showPublicPeerTip = true" class="help-icon" />
-                  </p>
-                  <p>
-                    <span>{{ $t('config.fastSetupReconfigHint') }}</span>
-                    <var-button type="primary" size="mini" @click="fastSettingMode = false">{{ $t('config.normalAdd') }}</var-button>
-                  </p>
-                </div>
-              </var-cell>
           </var-paper>
 
           <!-- 本机信息 -->
-          <var-paper v-if="!fastSettingMode" :elevation="0" class="config-section-panel">
+          <var-paper :elevation="0" class="config-section-panel">
             <var-collapse v-model="advancedOpen" class="panel-section-inner">
               <var-collapse-item name="hostInfo">
               <template #title>
@@ -397,7 +389,7 @@
                         :key="feature.key"
                         class="feature-item"
                       >
-                        <var-checkbox v-model="config.flags[feature.key]">
+                        <var-checkbox v-model="config.flags[feature.key]" :disabled="isFeatureDisabled(feature.key)">
                           {{ $t(feature.label) }}
                         </var-checkbox>
                         <help-tip v-if="feature.tooltip" trigger="hover" :content="$t(feature.tooltip)">
@@ -405,7 +397,7 @@
                         </help-tip>
                       </div>
                       <div class="feature-item">
-                        <var-checkbox v-model="config.ipv6_public_addr_provider">
+                        <var-checkbox v-model="config.ipv6_public_addr_provider" :disabled="!config.flags.enable_ipv6">
                           {{ $t('config.flags.ipv6_public_addr_provider.label') }}
                         </var-checkbox>
                         <help-tip trigger="hover" :content="$t('config.flags.ipv6_public_addr_provider.tooltip')">
@@ -413,7 +405,7 @@
                         </help-tip>
                       </div>
                       <div class="feature-item">
-                        <var-checkbox v-model="config.ipv6_public_addr_auto">
+                        <var-checkbox v-model="config.ipv6_public_addr_auto" :disabled="!config.flags.enable_ipv6">
                           {{ $t('config.flags.ipv6_public_addr_auto.label') }}
                         </var-checkbox>
                         <help-tip trigger="hover" :content="$t('config.flags.ipv6_public_addr_auto.tooltip')">
@@ -426,11 +418,19 @@
 
                   <div class="input-row">
                     <div class="input-section">
-                      <div class="section-subtitle">{{ $t('config.hostname') }}</div>
+                      <help-tip trigger="hover" :content="$t('config.hostnameHint')">
+                        <div class="section-subtitle">{{ $t('config.hostname') }}
+                          <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                        </div>
+                      </help-tip>
                       <var-input v-model="config.hostname" :placeholder="$t('config.hostnamePlaceholder')" variant="outlined" size="small" />
                     </div>
                     <div class="input-section">
-                      <div class="section-subtitle">{{ $t('config.virtualIpv4') }}</div>
+                      <help-tip trigger="hover" :content="$t('config.virtualIpv4Hint')">
+                        <div class="section-subtitle">{{ $t('config.virtualIpv4') }}
+                          <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                        </div>
+                      </help-tip>
                       <var-input v-model="config.ipv4" :placeholder="$t('config.virtualIpv4Placeholder')" variant="outlined" size="small" />
                     </div>
                   </div>
@@ -442,7 +442,7 @@
                           <var-icon name="help-circle-outline" size="16" class="help-icon" />
                         </div>
                       </help-tip>
-                      <var-input v-model="config.flags.dev_name" :placeholder="$t('config.tunNamePlaceholder')" variant="outlined" size="small" />
+                      <var-input v-model="config.flags.dev_name" :placeholder="$t('config.tunNamePlaceholder')" variant="outlined" size="small" :disabled="config.flags.no_tun" />
                     </div>
                     <div class="input-section">
                       <help-tip trigger="hover" :content="$t('config.tunMtuHint')">
@@ -453,11 +453,13 @@
                       <var-input
                         v-model="mtuStr"
                         type="number"
-                        :rules="(v) => (v === '' || v >= 400 && v <= 1380) || $t('config.mtuRangeError')"
+                        :rules="validateMtuInput"
                         :placeholder="$t('config.tunMtuPlaceholder')"
                         variant="outlined"
                         size="small"
+                        :disabled="config.flags.no_tun"
                       />
+                      <div class="field-hint">{{ $t('config.effectiveMtuHint', { mtu: effectiveMtu }) }}</div>
                     </div>
                   </div>
 
@@ -468,7 +470,7 @@
                           <var-icon name="help-circle-outline" size="16" class="help-icon" />
                         </div>
                       </help-tip>
-                      <var-input v-model="config.ipv6_public_addr_prefix" :placeholder="$t('config.ipv6PublicAddrPrefixPlaceholder')" variant="outlined" size="small" />
+                      <var-input v-model="config.ipv6_public_addr_prefix" :placeholder="$t('config.ipv6PublicAddrPrefixPlaceholder')" variant="outlined" size="small" :disabled="!config.flags.enable_ipv6 || !config.ipv6_public_addr_provider" />
                     </div>
                   </div>
               </div>
@@ -477,7 +479,7 @@
         </var-paper>
 
           <!-- 连接方式 -->
-          <var-paper v-if="!fastSettingMode" :elevation="0" class="config-section-panel">
+          <var-paper :elevation="0" class="config-section-panel">
             <var-collapse v-model="advancedOpen" class="panel-section-inner">
               <var-collapse-item name="connection">
               <template #title>
@@ -494,7 +496,7 @@
                         :key="feature.key"
                         class="feature-item"
                       >
-                        <var-checkbox v-model="config.flags[feature.key]">
+                        <var-checkbox v-model="config.flags[feature.key]" :disabled="isFeatureDisabled(feature.key)">
                           {{ $t(feature.label) }}
                         </var-checkbox>
                         <help-tip v-if="feature.tooltip" trigger="hover" :content="$t(feature.tooltip)">
@@ -513,7 +515,7 @@
                         :key="feature.key"
                         class="feature-item"
                       >
-                        <var-checkbox v-model="config.flags[feature.key]">
+                        <var-checkbox v-model="config.flags[feature.key]" :disabled="isFeatureDisabled(feature.key)">
                           {{ $t(feature.label) }}
                         </var-checkbox>
                         <help-tip v-if="feature.tooltip" trigger="hover" :content="$t(feature.tooltip)">
@@ -535,7 +537,7 @@
                         :key="feature.key"
                         class="feature-item"
                       >
-                        <var-checkbox v-model="config.flags[feature.key]">
+                        <var-checkbox v-model="config.flags[feature.key]" :disabled="isFeatureDisabled(feature.key)">
                           {{ $t(feature.label) }}
                         </var-checkbox>
                         <help-tip v-if="feature.tooltip" trigger="hover" :content="$t(feature.tooltip)">
@@ -595,7 +597,7 @@
           </var-paper>
 
           <!-- 性能安全 -->
-          <var-paper v-if="!fastSettingMode" :elevation="0" class="config-section-panel">
+          <var-paper :elevation="0" class="config-section-panel">
             <var-collapse v-model="advancedOpen" class="panel-section-inner">
               <var-collapse-item name="performance">
               <template #title>
@@ -612,7 +614,7 @@
                         :key="feature.key"
                         class="feature-item"
                       >
-                        <var-checkbox v-model="config.flags[feature.key]">
+                        <var-checkbox v-model="config.flags[feature.key]" :disabled="isFeatureDisabled(feature.key)">
                           {{ $t(feature.label) }}
                         </var-checkbox>
                         <help-tip v-if="feature.tooltip" trigger="hover" :content="$t(feature.tooltip)">
@@ -637,10 +639,15 @@
                         type="number"
                         :rules="(v) => (v === '' || v >= 2) || $t('config.workerCountError')"
                         size="small"
+                        :disabled="!config.flags.multi_thread"
                       />
                     </div>
                     <div class="input-section">
-                      <div class="section-subtitle">{{ $t('config.cipher') }}</div>
+                      <help-tip trigger="hover" :content="$t('config.cipherHint')">
+                        <div class="section-subtitle">{{ $t('config.cipher') }}
+                          <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                        </div>
+                      </help-tip>
                       <var-select
                         v-model="config.flags.encryption_algorithm"
                         :placeholder="$t('config.cipherPlaceholder')"
@@ -648,6 +655,7 @@
                         :chip="true"
                         size="small"
                         :line="true"
+                        :disabled="!config.flags.enable_encryption"
                       >
                         <var-option v-for="(e, index) in encryptionAlgorithmList" :key="index" :label="e" :value="e" />
                       </var-select>
@@ -656,7 +664,11 @@
 
                   <div class="input-row">
                     <div class="input-section">
-                      <div class="section-subtitle">{{ $t('config.compression') }}</div>
+                      <help-tip trigger="hover" :content="$t('config.compressionHint')">
+                        <div class="section-subtitle">{{ $t('config.compression') }}
+                          <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                        </div>
+                      </help-tip>
                       <var-select
                         v-model="config.flags.data_compress_algo"
                         :placeholder="$t('config.compressionPlaceholder')"
@@ -688,7 +700,7 @@
           </var-paper>
 
           <!-- 代理与转发 -->
-          <var-paper v-if="!fastSettingMode" :elevation="0" class="config-section-panel">
+          <var-paper :elevation="0" class="config-section-panel">
             <var-collapse v-model="forwardOpen" class="panel-section-inner">
               <var-collapse-item name="forward">
                 <template #title>
@@ -757,6 +769,7 @@
                           :chip="true"
                           size="small"
                         />
+                        <div v-if="hasRelayWhitelist" class="field-hint">{{ $t('config.forwardWhitelistRpcHint') }}</div>
                       </div>
                       </div>
                     <div class="input-row">
@@ -945,7 +958,7 @@
           </var-paper>
 
           <!-- Magic DNS -->
-          <var-paper v-if="!fastSettingMode" :elevation="0" class="config-section-panel">
+          <var-paper :elevation="0" class="config-section-panel">
             <var-collapse v-model="dnsOpen" class="panel-section-inner">
               <var-collapse-item name="dns">
                 <template #title>
@@ -1230,6 +1243,7 @@
         </div>
       </div>
   </var-popup>
+    </template>
   </div>
 
   <!-- 全屏扫码遮罩 -->
@@ -1299,6 +1313,7 @@ import { api } from '../utils/api.js'
 import CodeEditor from '../components/CodeEditor.vue'
 import HelpTip from '../components/HelpTip.vue'
 import PageToolbar from '../components/PageToolbar.vue'
+import QuickSetupWizard from '../components/QuickSetupWizard.vue'
 import { vibrate } from '../utils/haptic.js'
 import SvgIcon from '@jamescoyle/vue-icon'
 import { mdiEye, mdiEyeOff, mdiHomeEdit, mdiRouterNetwork, mdiMonitor, mdiLanConnect, mdiTuneVariant, mdiPlus, mdiDrawPen, mdiShareOutline, mdiSquareEditOutline, mdiTrashCanOutline, mdiDraw, mdiShapeSquareRoundedPlus, mdiClipboardTextMultipleOutline, mdiLineScan, mdiAutorenew, mdiFlashlight, mdiFlashlightOff, mdiHeadDotsHorizontalOutline, mdiArrowLeft, mdiDotsHorizontal, mdiDns, mdiCameraSwitchOutline } from '@mdi/js'
@@ -1359,7 +1374,8 @@ const truncateName = (str) => {
 }
 
 const showMode = ref(0)
-const fastSettingMode = inject('fastSettingMode', ref(false))
+const quickSetupOpen = inject('quickSetupOpen', ref(false))
+const setActiveMenu = inject('setActiveMenu', null)
 const publicPeerOptions = ref([])
 const customPeer = ref('')
 const customListener = ref('')
@@ -1410,6 +1426,20 @@ const skSections = [
 const configToml = ref('')
 const isRefreshingPublicPeerOptions = ref(false)
 const showPassword = ref(false)
+
+const validateNetworkNameInput = (v) => {
+  const val = v == null ? '' : String(v).trim()
+  if (!val) return t('config.networkNameRequired')
+  if (val.length < 3) return t('config.networkNameMinLength')
+  return true
+}
+
+const validateNetworkSecretInput = (v) => {
+  const val = v == null ? '' : String(v).trim()
+  if (!val) return t('config.networkSecretRequired')
+  if (val.length < 3) return t('config.networkSecretMinLength')
+  return true
+}
 const isPeerChecking = ref(false)
 const changingAutostart = ref(false)
 const isRenaming = ref(false)
@@ -1446,7 +1476,7 @@ const newConfigName = ref('')
 const editNameValue = ref('')
 const customExitNode = ref('')
 const customRoute = ref('')
-const encryptionAlgorithmList = ref(['aes-gcm','xor','chacha20','aes-gcm','aes-gcm-256','openssl-aes128-gcm','openssl-aes256-gcm','openssl-chacha20'])
+const encryptionAlgorithmList = ref(['aes-gcm','xor','chacha20','aes-gcm-256','openssl-aes128-gcm','openssl-aes256-gcm','openssl-chacha20'])
 const defaultProtocolList = computed(() => [{label: t('config.defaultOption'), value: ''}, {label: 'tcp', value: 'tcp'}, {label: 'udp', value: 'udp'}, {label: 'quic', value: 'quic'}, {label: 'wg', value: 'wg'}, {label: 'ws', value: 'ws'}, {label: 'wss', value: 'wss'}, {label: 'faketcp', value: 'faketcp'}])
 const compressionOptions = computed(() => [{label: t('config.noCompression'), value: 1}, {label: 'zstd', value: 2}, {label: 'lzo', value: 3}])
 
@@ -1494,15 +1524,115 @@ const hostInfoSwitches = [
 ]
 
 const connectionSwitches = [
+  { key: 'need_p2p', label: 'config.flags.need_p2p.label', tooltip: 'config.flags.need_p2p.tooltip' },
+  { key: 'lazy_p2p', label: 'config.flags.lazy_p2p.label', tooltip: 'config.flags.lazy_p2p.tooltip' },
   { key: 'p2p_only', label: 'config.flags.p2p_only.label', tooltip: 'config.flags.p2p_only.tooltip' },
   { key: 'disable_p2p', label: 'config.flags.disable_p2p.label', tooltip: 'config.flags.disable_p2p.tooltip' },
-  { key: 'lazy_p2p', label: 'config.flags.lazy_p2p.label', tooltip: 'config.flags.lazy_p2p.tooltip' },
-  { key: 'need_p2p', label: 'config.flags.need_p2p.label', tooltip: 'config.flags.need_p2p.tooltip' },
   { key: 'disable_tcp_hole_punching', label: 'config.flags.disable_tcp_hole_punching.label', tooltip: 'config.flags.disable_tcp_hole_punching.tooltip' },
   { key: 'disable_udp_hole_punching', label: 'config.flags.disable_udp_hole_punching.label', tooltip: 'config.flags.disable_udp_hole_punching.tooltip' },
   { key: 'disable_sym_hole_punching', label: 'config.flags.disable_sym_hole_punching.label', tooltip: 'config.flags.disable_sym_hole_punching.tooltip' },
   { key: 'disable_upnp', label: 'config.flags.disable_upnp.label', tooltip: 'config.flags.disable_upnp.tooltip' },
 ]
+
+/**
+ * 互斥开关组。
+ *
+ * 只对内核语义上真正矛盾的开关做互斥（同时开启行为无意义/未定义）。
+ *
+ * - p2p_only 要求只与已建立 P2P 直连的节点通信，disable_p2p 禁止自动 P2P 直连，两者互斥。
+ *   （need_p2p / lazy_p2p / disable_p2p 在源码中可共存：disable_p2p 仍与 need_p2p 节点建 P2P；
+ *    enable_kcp_proxy 与 disable_kcp_input、enable_quic_proxy 与 disable_quic_input 分属出/入方向，也可同时开启，
+ *    因此不再放入互斥组。）
+ */
+const MUTEX_GROUPS = [
+  ['p2p_only', 'disable_p2p'],
+]
+
+const MUTEX_ALL_KEYS = MUTEX_GROUPS.flat()
+
+// 记录上一次的开关状态，用于判断「本次被打开的是哪一项」
+const mutexPrevState = ref({})
+
+const snapshotMutexState = () => {
+  const flags = config.value?.flags || {}
+  const snap = {}
+  for (const k of MUTEX_ALL_KEYS) snap[k] = !!flags[k]
+  mutexPrevState.value = snap
+}
+
+const syncMutexFlags = () => {
+  const flags = config.value?.flags
+  if (!flags) return
+  const prev = mutexPrevState.value
+
+  for (const group of MUTEX_GROUPS) {
+    // 找出本组内「从关变开」的那一项，即为用户本次主动开启的目标
+    const opened = group.find(k => !!flags[k] && !prev[k])
+    if (!opened) continue
+    // 关闭同组其它项，保证互斥
+    for (const k of group) {
+      if (k !== opened) flags[k] = false
+    }
+  }
+
+  snapshotMutexState()
+}
+
+watch(
+  () => MUTEX_ALL_KEYS.map(k => !!config.value?.flags?.[k]),
+  syncMutexFlags,
+  { flush: 'sync' }
+)
+
+// 切换配置文件后重置基线，避免把历史状态误判为本次操作
+watch(selectedConfig, () => {
+  nextTick(snapshotMutexState)
+})
+
+// ===== 配置联动：禁用状态 & 父开关自动收敛 =====
+const isFeatureDisabled = (key) => {
+  const flags = config.value?.flags || {}
+  if (key === 'latency_first') return !!flags.p2p_only
+  if (key === 'use_smoltcp') return !!flags.no_tun
+  if (key === 'enable_udp_fec_kcp' || key === 'enable_udp_fec_quic') return !flags.enable_udp_fec
+  return false
+}
+
+// 仅在用户操作触发时收敛子项；加载配置期间不修改已有配置
+watch(
+  () => !!config.value?.flags?.p2p_only,
+  (val) => {
+    if (!val || isLoadingConfig.value) return
+    if (config.value?.flags) config.value.flags.latency_first = false
+  }
+)
+watch(
+  () => !!config.value?.flags?.no_tun,
+  (val) => {
+    if (!val || isLoadingConfig.value) return
+    if (config.value?.flags) config.value.flags.use_smoltcp = true
+  }
+)
+watch(
+  () => !!config.value?.flags?.enable_udp_fec,
+  (val) => {
+    if (val || isLoadingConfig.value) return
+    if (config.value?.flags) {
+      config.value.flags.enable_udp_fec_kcp = false
+      config.value.flags.enable_udp_fec_quic = false
+    }
+  }
+)
+watch(
+  () => !!config.value?.flags?.enable_ipv6,
+  (val) => {
+    if (val || isLoadingConfig.value) return
+    if (config.value) {
+      config.value.ipv6_public_addr_provider = false
+      config.value.ipv6_public_addr_auto = false
+    }
+  }
+)
 
 const connectionProxySwitches = [
   { key: 'enable_kcp_proxy', label: 'config.flags.enable_kcp_proxy.label', tooltip: 'config.flags.enable_kcp_proxy.tooltip' },
@@ -1545,6 +1675,35 @@ const addListener = () => {
 const mtuStr = computed({
   get: () => config.value.flags.mtu != null ? String(config.value.flags.mtu) : '',
   set: (val) => { config.value.flags.mtu = val === '' ? null : parseInt(val, 10) }
+})
+
+// 实际生效的 TUN MTU：内核会为加密预留 28 字节（AEAD tag+nonce），为 UDP FEC 预留 16 字节
+const effectiveMtu = computed(() => {
+  const raw = mtuStr.value
+  const parsed = raw === '' ? 1380 : parseInt(raw, 10)
+  const base = Number.isFinite(parsed) ? parsed : 1380
+  let mtu = base
+  if (config.value?.flags?.enable_encryption) mtu -= 28
+  if (config.value?.flags?.enable_udp_fec) mtu -= 16
+  return Math.max(mtu, 0)
+})
+
+const mtuMinForFec = computed(() => (config.value?.flags?.enable_encryption ? 44 : 16))
+
+const validateMtuInput = (v) => {
+  if (v === '' || v == null) return true
+  const n = Number(v)
+  if (!(n >= 400 && n <= 1380)) return t('config.mtuRangeError')
+  if (config.value?.flags?.enable_udp_fec && n < mtuMinForFec.value) {
+    return t('config.mtuFecMinError', { min: mtuMinForFec.value })
+  }
+  return true
+}
+
+const hasRelayWhitelist = computed(() => {
+  const v = config.value?.flags?.relay_network_whitelist
+  if (Array.isArray(v)) return v.length > 0
+  return typeof v === 'string' && v.trim().length > 0
 })
 
 const multiThreadCountStr = computed({
@@ -1687,6 +1846,92 @@ const ensureInt = (str) => {
   return str
 }
 
+const createDefaultConfigDraft = () => ({
+  hostname: '',
+  dhcp: true,
+  ipv4: '',
+  network_identity: { network_name: '', network_secret: '' },
+  listeners: [],
+  peer: [],
+  proxy_network: [],
+  exit_nodes: [],
+  routes: [],
+  socks5_proxy: null,
+  port_forward: [],
+  dns: { domain: '', zone: [] },
+  ipv6_public_addr_provider: false,
+  ipv6_public_addr_auto: false,
+  ipv6_public_addr_prefix: '',
+  flags: {
+    bind_device: true,
+    enable_ipv6: true,
+    enable_encryption: true,
+    private_mode: true,
+    multi_thread: true,
+    latency_first: true,
+  },
+})
+
+// 根据当前 config 组装保存请求数据（供完整配置页与快速组网向导共用）
+const buildConfigPayload = (profile, isNewConfig) => {
+  const cfg = config.value || {}
+  const data = { ...cfg }
+  data.flags = data.flags || {}
+  data._profile = profile
+  data._new_config = isNewConfig
+  data.peer = (data.peer || []).map(e => (typeof e === 'string' ? { uri: e } : e))
+  data.proxy_network = (data.proxy_network || [])
+    .filter(e => e && e.subnet_cidr && String(e.subnet_cidr).trim())
+    .map(e => {
+      const result = { cidr: String(e.subnet_cidr).trim() }
+      const mapped = e.mapped_cidr ? String(e.mapped_cidr).trim() : ''
+      if (mapped) result.mapped_cidr = mapped
+      return result
+    })
+  data.dhcp = !data.ipv4 || !String(data.ipv4).trim()
+  const dnsForSave = buildDnsForSave()
+  if (dnsForSave.hasContent) {
+    data.dns = dnsForSave.data
+  } else {
+    data.dns = null
+  }
+  if (data.flags.enable_ipv6 === undefined) data.flags.enable_ipv6 = true
+  if (data.flags.enable_encryption === undefined) data.flags.enable_encryption = true
+  data.socks5_proxy = ensureInt(data.socks5_proxy)
+  if (data.socks5_proxy && !isNaN(data.socks5_proxy) && data.socks5_proxy > 0) {
+    data.socks5_proxy = `socks5://0.0.0.0:${data.socks5_proxy}`
+  } else {
+    delete data.socks5_proxy
+  }
+  if (data.flags.instance_recv_bps_limit > 0) {
+    data.flags.instance_recv_bps_limit = ensureInt(data.flags.instance_recv_bps_limit)
+  } else {
+    delete data.flags.instance_recv_bps_limit
+  }
+  const flags = cfg.flags || data.flags || {}
+  // 删除 flags 中 空 字段
+  ['dev_name', 'encryption_algorithm', 'default_protocol', 'relay_network_whitelist'].forEach(key => {
+    const val = flags[key]
+    if (val == null || String(val).trim() === '') {
+      data.flags[key] = null
+    }
+  })
+  // 删除config一级属性， 空值 字段
+  ['hostname', 'ipv4', 'rpc_portal', 'ipv6_public_addr_prefix'].forEach(key => {
+    const val = cfg[key]
+    if (val == null || String(val).trim() === '') {
+      data[key] = null
+    }
+  })
+  // 删除空数组字段
+  ['peer', 'listeners', 'proxy_network', 'exit_nodes', 'port_forward', 'routes'].forEach(key => {
+    if (data[key] == null || data[key].length === 0) {
+      data[key] = null
+    }
+  })
+  return data
+}
+
 const saveConfig = () => {
   return new Promise(async (resolve, reject) => {
     const valid = await form.value.validate()
@@ -1742,89 +1987,28 @@ const saveConfig = () => {
           toast.error(t('config.autostartFailed', { error: e.message }))
         })
     }
-    let data = { ...config.value }  
-    if (fastSettingMode.value) {
-      // 快速设置模式，配置文件名同网络名称
-      const networkName = data.network_identity.network_name || '默认'
-      selectedConfig.value = networkName + '.toml'
-      currentConfigData.value.name = selectedConfig.value 
-      configList.value.push({ 'profile': selectedConfig.value, 'name': networkName, 'autostart': false })
-    }
-    data._profile = selectedConfig.value
-    data._new_config = showMode.value !== 0
-    data.peer = data.peer.map(e => ({ uri: e }))
-    data.proxy_network = data.proxy_network
-      .filter(e => e.subnet_cidr && e.subnet_cidr.trim())
-      .map(e => {
-        const result = { cidr: e.subnet_cidr.trim() }
-        const mapped = e.mapped_cidr ? e.mapped_cidr.trim() : ''
-        if (mapped) result.mapped_cidr = mapped
-        return result
-      })
-    data.dhcp = !data.ipv4 || !(data.ipv4.trim())
-    const dnsForSave = buildDnsForSave()
-    if (dnsForSave.hasContent) {
-      data.dns = dnsForSave.data
-    } else {
-      data.dns = null
-    }
-    if (data.flags.enable_ipv6 === undefined) data.flags.enable_ipv6 = true
-    if (data.flags.enable_encryption === undefined) data.flags.enable_encryption = true
-    data.socks5_proxy = ensureInt(data.socks5_proxy)
-    if (data.socks5_proxy && !isNaN(data.socks5_proxy) && data.socks5_proxy > 0) {
-      data.socks5_proxy = `socks5://0.0.0.0:${data.socks5_proxy}`
-    } else {
-      delete data.socks5_proxy
-    }
-    if (data.flags.instance_recv_bps_limit > 0) {
-      data.flags.instance_recv_bps_limit = ensureInt(data.flags.instance_recv_bps_limit)
-    } else {
-      delete data.flags.instance_recv_bps_limit;
-    }
-    // 删除 flags 中 空 字段
-    ['dev_name', 'encryption_algorithm', 'default_protocol', 'relay_network_whitelist'].forEach(key => {
-      if (config.value.flags[key] == null || config.value.flags[key].trim() === '') {
-        data.flags[key] = null
-      }
-    });
-    // 删除config一级属性， 空值 字段
-    ['hostname', 'ipv4', 'rpc_portal', 'ipv6_public_addr_prefix'].forEach(key => {
-      if (config.value[key] == null || config.value[key].trim() === '') {
-        data[key] = null
-      }
-    });
-    // 删除空数组字段
-    ['peer', 'listeners', 'proxy_network', 'exit_nodes', 'port_forward', 'routes'].forEach(key => {
-      if (data[key] == null || data[key].length === 0) {
-        data[key] = null
-      }
-    });
+    const data = buildConfigPayload(selectedConfig.value, showMode.value !== 0)
 
     api.configs.save(data).then(async res => {
       toast.success(t('config.saveSuccess'))
       configSnapshot.value = JSON.stringify(config.value)
-      if (fastSettingMode.value || (platform.value === 'android' && configList.value.length === 1)) {
-        // 快速设置模式，自动开启启动服务
+      if (platform.value === 'android' && configList.value.length === 1) {
         await autoStart()
       }
-      if (fastSettingMode.value || await checkStatus()) {
-        const restartLoading = toast.loading(fastSettingMode.value ? t('config.serviceStarting') : t('config.serviceRestarting'))
+      if (await checkStatus()) {
+        const restartLoading = toast.loading(t('config.serviceRestarting'))
             await api.services.restart(selectedConfig.value).then((resp) => {
-              const data = resp.data || {}
-              if (data.rollback) {
-                toast.warning(t('config.rollbackRestored') + (data.error ? `: ${data.error}` : ''))
-              } else if (!data.success) {
-                toast.error(data.error || t('config.saveFailed'))
+              const respData = resp.data || {}
+              if (respData.rollback) {
+                toast.warning(t('config.rollbackRestored') + (respData.error ? `: ${respData.error}` : ''))
+              } else if (!respData.success) {
+                toast.error(respData.error || t('config.saveFailed'))
               } else {
                 toast.success(t('config.serviceStarted'))
               }
             }).finally(() => {
               restartLoading.clear()
             })
-      }      
-      if (fastSettingMode.value) {
-        toast.info(t('config.exitSetupMode'))
-        fastSettingMode.value = false
       }
       if (showMode.value !== 0) {
         exitAddMode(res.data.profile)
@@ -1838,6 +2022,103 @@ const saveConfig = () => {
   }).catch(e => {
     console.error('保存配置失败:', e.message)
   })
+}
+
+const isUserEdition = () => window.location.href.includes('/EasyTier-EUI.User')
+
+const submitQuickSetup = async (payload) => {
+  payload = payload || {}
+  const prevConfig = config.value
+  const prevSelected = selectedConfig.value
+
+  if (payload.mode === 'import') {
+    if (!payload.parsedData) throw new Error(t('config.wizard.importFailed'))
+    config.value = formatBackendConfigToConfig(payload.parsedData) || createDefaultConfigDraft()
+    if (isUserEdition()) config.value.flags.no_tun = true
+    if (Array.isArray(payload.peers)) {
+      config.value.peer = Array.from(new Set(payload.peers))
+    }
+  } else {
+    const draft = createDefaultConfigDraft()
+    if (isUserEdition()) draft.flags.no_tun = true
+    draft.network_identity.network_name = (payload.networkName || '').trim()
+    draft.network_identity.network_secret = payload.networkSecret || ''
+    draft.peer = Array.from(new Set(payload.peers || []))
+    config.value = draft
+  }
+
+  const networkName = (config.value.network_identity?.network_name || payload.networkName || 'easytier').trim() || 'easytier'
+  const desiredProfile = `${networkName}.toml`
+  const data = buildConfigPayload(desiredProfile, true)
+
+  let saveRes
+  try {
+    saveRes = await api.configs.save(data)
+  } catch (e) {
+    config.value = prevConfig
+    selectedConfig.value = prevSelected
+    throw e
+  }
+  const savedProfile = saveRes?.data?.profile || desiredProfile
+
+  // 按向导选择开启/关闭开机自启（Android 为启动重连）
+  try {
+    await api.services.autoStart(savedProfile, payload.autostart !== false)
+  } catch (e) {
+    console.error('设置自启失败:', e)
+  }
+
+  let serviceOk = true
+  let serviceError = ''
+  try {
+    const restartResp = await api.services.restart(savedProfile)
+    const respData = restartResp?.data || {}
+    if (respData.rollback) {
+      serviceOk = false
+      serviceError = t('config.rollbackRestored') + (respData.error ? `: ${respData.error}` : '')
+    } else if (!respData.success) {
+      serviceOk = false
+      serviceError = respData.error || t('config.saveFailed')
+    }
+  } catch (e) {
+    serviceOk = false
+    serviceError = e?.message || String(e)
+  }
+
+  await loadConfigs()
+  selectedConfig.value = savedProfile
+  await loadConfig(savedProfile)
+  api.peers.publicPeers({ profile: savedProfile }).then(d => {
+    publicPeerOptions.value = d.data
+  }).catch(() => {})
+
+  return {
+    profile: savedProfile,
+    networkName: config.value.network_identity?.network_name || networkName,
+    networkSecret: config.value.network_identity?.network_secret || payload.networkSecret || '',
+    hostname: config.value.hostname || '',
+    ipv4: config.value.ipv4 || '',
+    serviceOk,
+    serviceError,
+  }
+}
+
+const openQuickSetupWizard = () => {
+  quickSetupOpen.value = true
+}
+
+const closeQuickSetupWizard = async () => {
+  quickSetupOpen.value = false
+  if (configList.value.length === 0) return
+  if (!selectedConfig.value) {
+    selectedConfig.value = configList.value[0].profile
+    await loadConfig(selectedConfig.value)
+  }
+}
+
+const goToNodesFromWizard = () => {
+  quickSetupOpen.value = false
+  if (typeof setActiveMenu === 'function') setActiveMenu('nodes')
 }
 
 const downloadConfig = async () => {
@@ -1963,6 +2244,7 @@ const formatDnsConfig = (json) => {
 }
 
 const formatBackendConfigToConfig = (json) => {
+  json = json || {}
   // 迁移旧的 flags.tld_dns_zone 到 dns.domain（2.7.1 起被取代）
   if (json.flags?.tld_dns_zone && !(json.dns && json.dns.domain)) {
     if (!json.dns) json.dns = {}
@@ -2019,7 +2301,7 @@ const loadConfig = (profile) => {
   forwardOpen.value = []
   dnsOpen.value = []
   return api.configs.get(profile).then(data => {
-    const json = data.data
+    const json = data?.data || {}
     config.value = formatBackendConfigToConfig(json)
     // 快照与 config 赋值同拍写入，避免中间态被判为"脏"而闪一次蓝色
     configSnapshot.value = JSON.stringify(config.value)
@@ -2207,6 +2489,12 @@ const moreMenuGroups = computed(() => [
   {
     id: 'add',
     items: [
+      {
+        key: 'wizard',
+        label: 'config.wizard.entry',
+        icon: mdiShapeSquareRoundedPlus,
+        action: () => { quickSetupOpen.value = true; showMoreMenu.value = false; vibrate() }
+      },
       { key: 'scan', label: 'config.scanAdd', icon: mdiPlus, action: onMenuScanAdd },
       { key: 'clipboard', label: 'config.clipboardAdd', icon: mdiPlus, action: onMenuClipboardAdd },
       {
@@ -2794,18 +3082,7 @@ const handleSwitchChange = async (cfg, field, val) => {
 const setupShowMode = async (mode) => {
   return new Promise(async(resolve, reject) => {
     showMode.value = mode
-    if (mode === 1) {
-      config.value.network_identity.network_name = ''
-      config.value.network_identity.network_secret = ''
-      fastSettingMode.value = true
-      if (publicPeerOptions.value.length == 0 || publicPeerOptions.value[0].status != 1) {
-        isLoadingConfig.value = true
-        await refreshPublicPeerOptions(true, true)
-        isLoadingConfig.value = false
-      }
-      const peers = publicPeerOptions.value.slice(0, 3).map(e => e.uri)
-      config.value.peer.unshift(...peers)
-    } else if (mode === 2) {
+    if (mode === 2) {
       refreshPublicPeerOptions(false, false)
       showCreateDialog.value = true
     }
@@ -3019,7 +3296,7 @@ const normalizeTtl = (v) => {
 }
 
 const buildDnsForSave = () => {
-  const dns = config.value.dns || { domain: '', zone: [] }
+  const dns = (config.value && config.value.dns) || { domain: '', zone: [] }
   const domain = (dns.domain || '').trim()
   const zone = (dns.zone || [])
     .filter(z => z && (z.origin || '').trim())
@@ -3123,7 +3400,7 @@ onMounted(async () => {
   }
   window.addEventListener('resize', resizeHandler)
   // 如果是用户版（非管理员权限），则开启no_tun
-  if (window.location.href.includes('/EasyTier-EUI.User')) {
+  if (isUserEdition()) {
     config.value.flags.no_tun = true
   }
   api.settings.getSysInfo().then(data => {
@@ -3142,7 +3419,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
-  fastSettingMode.value = false
+  quickSetupOpen.value = false
   if (resizeHandler) {
     window.removeEventListener('resize', resizeHandler)
     resizeHandler = null
@@ -3894,6 +4171,13 @@ html.dark .sk-breathe {
   font-weight: 700;
   color: var(--color-text);
   margin-bottom: 12px;
+}
+
+.field-hint {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  margin-top: 4px;
+  line-height: 1.4;
 }
 
 .udp-fec-title {

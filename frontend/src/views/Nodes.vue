@@ -607,7 +607,7 @@ const truncateText = (str) => {
 
 // 注入菜单切换方法和快速设置模式
 const setActiveMenu = inject('setActiveMenu')
-const fastSettingMode = inject('fastSettingMode')
+const quickSetupOpen = inject('quickSetupOpen')
 const showFastSettingTip = ref(false)
 const isFirstLoadConfigs = ref(true)
 
@@ -1115,8 +1115,8 @@ const fetchNodes = async () => {
   }
 }
 
-const openConfigView = (isFastConfig) => {
-  fastSettingMode.value = isFastConfig ? true : false
+const openConfigView = (useWizard) => {
+  if (quickSetupOpen) quickSetupOpen.value = !!useWizard
   setActiveMenu?.('config')
 }
 
@@ -1281,12 +1281,8 @@ onMounted(async () => {
   }
   try {
     if (!selectedConfig.value) {
-      // showFastSettingTip.value = true
-      // 没有选择配置，直接跳配置页面
-      toast.success(t('nodes.noConfigGoCreate'))
-      setTimeout(() => {
-        setActiveMenu?.('config')
-      }, 250)
+      // 没有选择配置：询问是否使用快速组网向导
+      showFastSettingTip.value = true
       return;
     }
   } catch (error) {
