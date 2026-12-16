@@ -51,6 +51,7 @@ export const freshLightTheme = {
   // 饱和度控制在 20-24%（原为 42-57%，偏青蓝且发脏）。
   // 相邻层 ΔL* 均 ≥3.5，保证肉眼可分辨（原 card→container 仅 2.9，几乎看不出）
   '--color-body': '#f4f5f8',
+  '--color-body-rgb': '244, 245, 248',
   '--color-surface': '#ffffff',
   '--color-surface-rgb': '255, 255, 255',
   '--color-surface-container': '#eeeff4',
@@ -143,6 +144,7 @@ export const freshDarkTheme = {
   // 抬到 #0e1017 后卡片边界清晰，同时保持深色观感。
   // 色相 227°→235° 递进，层级越深紫调越明显，与亮色主题一致。
   '--color-body': '#0e1017',
+  '--color-body-rgb': '14, 16, 23',
   '--color-surface': '#171925',
   '--color-surface-rgb': '23, 25, 37',
   '--color-surface-container': '#212333',

@@ -3763,7 +3763,7 @@ html.dark .sk-breathe {
   /* 左右外边距对齐 .content-area 的 16px 内边距，让工具栏与下方卡片左右边缘一致；
      内缩成条带后需要圆角；内边距与卡片 20px 对齐，工具栏内控件与卡片内容对齐 */
   --pt-margin: 0 16px 12px;
-  --pt-margin-mobile: 12px 16px 8px;
+  --pt-margin-mobile: 16px 16px 8px;
   --pt-radius: 12px;
   --pt-pad-x: 20px;
   --pt-pad-x-mobile: 16px;
@@ -4637,7 +4637,7 @@ html.dark .sk-breathe {
 
   /* 骨架屏与真实布局对齐：工具栏内边距/间距、内容区内边距、卡片内边距 */
   .sk-toolbar {
-    margin: 12px 16px 8px;
+    margin: 16px 16px 8px;
     padding: 10px 16px;
     /* 移动端 PageToolbar 不再固定条带高度，骨架同步取消 */
     min-height: 0;

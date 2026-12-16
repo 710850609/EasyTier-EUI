@@ -57,6 +57,29 @@ function refreshAppHeight() {
 }
 
 setAppHeight()
+
+// 飞牛 App 在 navigationStyle=custom 下会保留右上角悬浮菜单，且没有 Android 原生
+// 桥接（Android 桌面端由 MainActivity 注入安全区变量）。识别到 WebView 顶部安全区
+// 后额外预留一条顶部空间，避免应用内容被悬浮菜单或状态栏遮挡。
+function detectFnosCustomNav() {
+  try {
+    if (window.AndroidBridge) {
+      document.documentElement.classList.remove('fnos-custom-nav')
+      return
+    }
+    const ua = navigator.userAgent || ''
+    const isMobileWebView = /Android|iPhone|iPad|iPod/i.test(ua)
+    const topInset = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-area-inset-top')) || 0
+    document.documentElement.classList.toggle('fnos-custom-nav', isMobileWebView && topInset > 0)
+  } catch (e) {
+    // 忽略检测异常，保持默认布局
+  }
+}
+
+detectFnosCustomNav()
+window.addEventListener('resize', detectFnosCustomNav)
+window.addEventListener('orientationchange', () => setTimeout(detectFnosCustomNav, 100))
+
 if (window.visualViewport) {
   window.visualViewport.addEventListener('resize', setAppHeight)
   window.visualViewport.addEventListener('scroll', setAppHeight)

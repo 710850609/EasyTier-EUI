@@ -11,6 +11,8 @@ import AuthLogin from './components/AuthLogin.vue'
 <style>
 :root {
   --app-height: 100vh;
+  --safe-area-inset-top: env(safe-area-inset-top, 0px);
+  --fnos-custom-nav-extra-top: 0px;
   --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
   --safe-area-inset-right: env(safe-area-inset-right, 0px);
   --safe-area-inset-left: env(safe-area-inset-left, 0px);
@@ -71,6 +73,7 @@ import AuthLogin from './components/AuthLogin.vue'
   --field-decorator-line-border-radius: 10px;
   --snackbar-border-radius: 10px;
   --color-surface-rgb: 255, 255, 255;
+  --color-body-rgb: 244, 245, 248;
   --color-surface-container-rgb: 244, 247, 252;
   --color-on-surface-rgb: 30, 41, 59;
   /* 卡片边界：描边 + 柔光阴影，保证亮色下卡片与画布可辨 */
@@ -96,8 +99,13 @@ import AuthLogin from './components/AuthLogin.vue'
   --glass-blur: blur(8px) saturate(125%);
 }
 
+html.fnos-custom-nav {
+  --fnos-custom-nav-extra-top: 38px;
+}
+
 html.dark {
   --color-surface-rgb: 20, 26, 36;
+  --color-body-rgb: 14, 16, 23;
   --color-surface-container-rgb: 27, 35, 49;
   --color-on-surface-rgb: 241, 245, 249;
   --card-border: 1px solid rgba(255, 255, 255, 0.07);

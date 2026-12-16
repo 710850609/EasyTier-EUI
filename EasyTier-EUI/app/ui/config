@@ -8,6 +8,18 @@
             "allUsers": false,
             "control": {
                 "accessPerm": "editable"
+            },
+            "feature": {
+                "app": {
+                    "navigationStyle": "custom",
+                    "navigationBarTextStyle": "auto",
+                    "navigationBarBackgroundColor": "auto",
+                    "statusBarStyle": "default",
+                    "backgroundColor": "auto",
+                    "pageOrientation": "auto",
+                    "desktopMode": "auto",
+                    "hideCopyLink": false
+                }
             }
         }
     }

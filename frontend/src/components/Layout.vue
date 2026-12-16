@@ -351,25 +351,9 @@ onUnmounted(() => {
   display: none;
 }
 
-:global(html.fnos-custom-nav) .layout.is-mobile .fnos-custom-header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: calc(var(--safe-area-inset-top, 0px) + var(--fnos-custom-nav-extra-top, 0px));
-  padding: var(--safe-area-inset-top, 0px) 120px 0 16px;
-  box-sizing: border-box;
-  pointer-events: none;
-  z-index: 60;
-  line-height: 1;
-}
-
 .fnos-custom-brand {
   flex-shrink: 0;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 600;
   color: var(--color-on-surface);
   letter-spacing: 0.2px;
@@ -380,7 +364,7 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--color-text-secondary);
 }
 
@@ -431,5 +415,113 @@ onUnmounted(() => {
 
 .layout.is-mobile .content-wrapper.has-submenu-title {
   padding-top: 0;
+}
+</style>
+
+<style>
+/* 不能写在 scoped 的 :global() 里：Vue 会把后续选择器错误编译到 html 上，
+   导致 html 变成 flex/absolute/pointer-events:none，整个页面布局和点击失效 */
+html.fnos-custom-nav .layout.is-mobile .fnos-custom-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(var(--safe-area-inset-top, 0px) + var(--fnos-custom-nav-extra-top, 0px));
+  padding: var(--safe-area-inset-top, 0px) 120px 0 16px;
+  box-sizing: border-box;
+  pointer-events: none;
+  z-index: 60;
+  line-height: 1;
+}
+
+/* 顶栏毛玻璃背景：顶部不透明，向下渐隐，避免滚动文字透出 */
+html.fnos-custom-nav .layout.is-mobile .fnos-custom-header::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgba(var(--color-body-rgb, 244, 245, 248), 0.72);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 1) 68%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 1) 68%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  pointer-events: none;
+}
+
+/* custom 模式下关闭原来的半透明渐变遮罩，改由顶栏自身处理 */
+html.fnos-custom-nav .layout.is-mobile::before {
+  display: none;
+}
+
+/* 二级页面 sticky 标题在自定义顶栏下方也使用毛玻璃渐隐背景 */
+html.fnos-custom-nav .layout.is-mobile .mobile-submenu-title {
+  background: transparent;
+  isolation: isolate;
+}
+
+html.fnos-custom-nav .layout.is-mobile .mobile-submenu-title::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgba(var(--color-body-rgb, 244, 245, 248), 0.72);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 1) 74%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 1) 74%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  pointer-events: none;
+}
+
+/* 关闭毛玻璃效果时去掉 blur，改为从页面底色到透明的渐变 */
+html.fnos-custom-nav.no-glass .layout.is-mobile .fnos-custom-header::before,
+html.fnos-custom-nav.no-glass .layout.is-mobile .mobile-submenu-title::before {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  -webkit-mask-image: none;
+  mask-image: none;
+  z-index: -1;
+}
+
+html.fnos-custom-nav.no-glass .layout.is-mobile .fnos-custom-header::before {
+  inset: 0 0 -14px 0;
+  background: linear-gradient(
+    to bottom,
+    var(--color-body) 0%,
+    var(--color-body) 72%,
+    transparent 100%
+  );
+}
+
+html.fnos-custom-nav.no-glass .layout.is-mobile .mobile-submenu-title::before {
+  inset: 0 0 -12px 0;
+  background: linear-gradient(
+    to bottom,
+    var(--color-body) 0%,
+    var(--color-body) 82%,
+    transparent 100%
+  );
 }
 </style>
