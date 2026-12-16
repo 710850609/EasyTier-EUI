@@ -3,6 +3,7 @@
  * 电光蓝主题 - 现代清爽，适配年轻人审美
  * @see https://www.varletjs.com/#/zh-CN/themes
  */
+import { buildAccentVars, buildCustomAccentVars, pickOnColor, mixColor, contrastRatio } from '../utils/color.js'
 
 // 电光蓝 - 亮色主题
 export const freshLightTheme = {
@@ -183,4 +184,79 @@ export const freshDarkTheme = {
   '--dialog-title-color': '#60a5fa',
   '--result-background': '#131620',
   '--result-description-color': 'var(--color-text)',
+}
+
+/**
+ * 可选强调色预设（避开易与成功/警告/危险语义色混淆的绿、橙、红）
+ * 每个预设提供亮/暗两套主色，避免在深色背景上沿用亮色主色导致对比度不足
+ */
+export const accentPresets = [
+  { key: 'blue', label: 'settings.accent.blue', light: '#2563eb', dark: '#60a5fa' },
+  { key: 'violet', label: 'settings.accent.violet', light: '#7c3aed', dark: '#a78bfa' },
+  { key: 'berry', label: 'settings.accent.berry', light: '#be185d', dark: '#f9a8d4' },
+  { key: 'teal', label: 'settings.accent.teal', light: '#0f766e', dark: '#2dd4bf' },
+]
+
+export const DEFAULT_CUSTOM_ACCENT = '#7c3aed'
+
+// 预先计算色块上勾选图标的对比色，供设置页色块预览使用
+for (const preset of accentPresets) {
+  preset.lightOn = pickOnColor(preset.light)
+  preset.darkOn = pickOnColor(preset.dark)
+}
+
+/**
+ * 按当前明暗模式和强调色解析完整主题
+ * 默认蓝色直接使用原始主题对象，保证升级后默认外观完全不变
+ */
+export function resolveTheme(shouldBeDark = false, accentKey = 'blue', customHex = DEFAULT_CUSTOM_ACCENT) {
+  const base = shouldBeDark ? freshDarkTheme : freshLightTheme
+  let theme
+  if (accentKey === 'custom') {
+    theme = {
+      ...base,
+      ...buildCustomAccentVars(customHex, shouldBeDark),
+    }
+  } else {
+    const preset = accentPresets.find(item => item.key === accentKey)
+    theme = (!preset || preset.key === 'blue')
+      ? base
+      : {
+          ...base,
+          ...buildAccentVars(shouldBeDark ? preset.dark : preset.light, shouldBeDark),
+        }
+  }
+  return withReadableAccent(theme, shouldBeDark)
+}
+
+/**
+ * 保证强调色在「页面底色」上可读
+ *
+ * buildCustomAccentVars / buildAccentVars 只保证 primary 与其上文字（on-primary）的对比，
+ * 但强调色还常被直接用作「背景上的前景色」——例如底部导航选中项的文字、图标。
+ * 用户选到偏暗的自定义色时，它在暗色背景上对比度可能低到 3:1 以下（12px 小字需 4.5:1）。
+ *
+ * 这里额外派生 --color-primary-readable：以 primary 为基准，向白（暗色）或黑（亮色）
+ * 逐步混合，直到与页面底色对比度达到 4.5。仅在不足时才偏移，正常配色下与原色一致。
+ */
+const READABLE_MIN_CONTRAST = 4.5
+
+function withReadableAccent(theme, isDark) {
+  const primary = theme['--color-primary']
+  // 取「更不利于对比」的参考底色：
+  // 暗色下导航栏是 surface 半透明叠在 body 上，结果比 body 亮 → 用 surface 更保守；
+  // 亮色下则相反，用 body 更保守。
+  const bg = isDark ? theme['--color-surface'] : theme['--color-body']
+  const target = isDark ? '#ffffff' : '#000000'
+
+  let readable = primary
+  for (let step = 0; step <= 20; step++) {
+    if (contrastRatio(readable, bg) >= READABLE_MIN_CONTRAST) break
+    readable = mixColor(primary, target, step * 0.05)
+  }
+
+  return {
+    ...theme,
+    '--color-primary-readable': readable,
+  }
 }

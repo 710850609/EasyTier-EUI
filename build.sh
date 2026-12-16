@@ -5,7 +5,7 @@ DOWNLOAD_FILE="unknown"
 declare -A PARAMS
 # 默认值
 PARAMS[build_all]="false"
-PARAMS[download_proxy]="true"
+PARAMS[download_proxy]="false"
 PARAMS[proxy_url]="https://ghfast.top"
 PARAMS[fnpack_url]="https://static2.fnnas.com/fnpack/fnpack-1.3.4-linux-amd64"
 PARAMS[arch]="x86_64"
@@ -120,7 +120,7 @@ build_backend() {
         -d ${app_script_path}/wheels
         
     echo "写入脚本到app"
-    rsync -a --exclude='.venv' \
+    rsync -a --exclude='.venv*' \
     --exclude='__pycache__' \
     --exclude='build' \
     --exclude='dist' \
@@ -130,6 +130,7 @@ build_backend() {
     --exclude='http_dispatcher/http_server.py'  \
     --exclude='main_noui.py'  \
     --exclude='main_ui.py'  \
+    --exclude='main_desktop.py'  \
     --exclude='process_util_android.py'  \
     --exclude='requirements-gui.txt'  \
     --exclude='shell' \

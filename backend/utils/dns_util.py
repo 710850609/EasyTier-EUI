@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""DNS 查询工具。
 
-import dns.resolver
+``dnspython`` 延迟导入：该模块在 import 时会加载约 16MB 的依赖，
+而 DNS TXT 查询只在拉取 GitHub 加速节点列表时用到（低频路径）。
+CGI 模式下每次请求都是新进程，顶层 import 会让每个请求都白付这份开销。
+"""
 import os
 import subprocess
 
@@ -9,9 +13,13 @@ _resolver = None
 
 
 def _get_resolver():
+    """获取（并缓存）DNS Resolver。首次调用时才导入 dnspython。"""
     global _resolver
     if _resolver is not None:
         return _resolver
+
+    import dns.resolver
+
     if os.path.isfile('/etc/resolv.conf'):
         _resolver = dns.resolver.get_default_resolver()
     else:
@@ -33,7 +41,10 @@ def _get_resolver():
 
 
 def get_dns_txt_records(domain, timeout=5):
-    """获取域名的所有 TXT 记录"""
+    """获取域名的所有 TXT 记录。"""
+    # 延迟导入：异常类型也要从这里取，避免顶层 import
+    import dns.resolver
+
     try:
         answers = _get_resolver().resolve(domain, 'TXT', lifetime=timeout)
         records = []

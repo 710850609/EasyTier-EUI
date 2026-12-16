@@ -28,6 +28,42 @@
                 <span>{{ $t(option.label) }}</span>
               </div>
             </div>
+            <div class="setting-row accent-row">
+              <span class="setting-label">{{ $t('settings.appearance.accentColor') }}</span>
+              <div class="accent-options" role="radiogroup" :aria-label="$t('settings.appearance.accentColor')">
+                <button
+                  v-for="option in accentPresets"
+                  :key="option.key"
+                  type="button"
+                  role="radio"
+                  class="accent-option"
+                  :class="{ active: accentColor === option.key }"
+                  :style="{
+                    '--accent-preview': isDark ? option.dark : option.light,
+                    '--accent-preview-on': isDark ? option.darkOn : option.lightOn,
+                  }"
+                  :aria-checked="accentColor === option.key"
+                  :aria-label="$t(option.label)"
+                  :title="$t(option.label)"
+                  @click="setAccentColor(option.key)"
+                >
+                  <var-icon v-if="accentColor === option.key" name="check" size="14" />
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  class="accent-option accent-option--custom"
+                  :class="{ active: accentColor === 'custom' }"
+                  :style="customSwatchStyle"
+                  :aria-checked="accentColor === 'custom'"
+                  :aria-label="$t('settings.accent.custom')"
+                  :title="$t('settings.accent.custom')"
+                  @click="showAccentDialog = true"
+                >
+                  <var-icon name="palette-outline" size="14" />
+                </button>
+              </div>
+            </div>
             <div class="setting-row">
               <span class="setting-label">{{ $t('settings.language.label') }}</span>
               <var-select
@@ -509,10 +545,10 @@
             <!-- 版本信息卡片 -->
             <div class="about-version-card">
               <div class="version-main">
-                <img
-                  src="/images/logo.png"
+                <app-logo
+                  class="about-logo"
+                  :size="50"
                   :alt="$t('settings.about.appName')"
-                  style="width: 50px; height: 50px; border-radius: 50%; object-fit: cover;cursor: pointer;"
                   @click="onAboutTitleClick"
                 />
                 <span class="version-name">{{ $t('settings.about.appName') }} {{ forUser ? $t('settings.about.liteVersion') : '' }}</span>
@@ -670,6 +706,11 @@
     </var-dialog>
 
     <ResetPasswordDialog ref="resetDialogRef" />
+    <AccentColorDialog
+      v-model:show="showAccentDialog"
+      :model-value="accentDialogInitialColor"
+      @confirm="setCustomAccentColor"
+    />
   </div>
 </template>
 
@@ -677,10 +718,16 @@
 import ResetPasswordDialog from '../components/ResetPasswordDialog.vue'
 import RewardDialog from '../components/RewardDialog.vue'
 import ChangelogDialog from '../components/ChangelogDialog.vue'
+import AccentColorDialog from '../components/AccentColorDialog.vue'
+import AppLogo from '../components/AppLogo.vue'
+import { buildCustomAccentVars } from '../utils/color.js'
 import HelpTip from '../components/HelpTip.vue'
 import TaskProgress from '../components/TaskProgress.vue'
 import { useTask, startTask, isTaskActive, TASK_IDS } from '../composables/useTaskProgress.js'
-import { themeOptions, setThemeMode, themeMode, glassEffectEnabled, setGlassEffect } from '../config/theme.js'
+import {
+  themeOptions, setThemeMode, themeMode, accentColor, customAccentColor, accentPresets,
+  setAccentColor, setCustomAccentColor, isDark, glassEffectEnabled, setGlassEffect,
+} from '../config/theme.js'
 import {
   kernelNotifyEnabled, kernelNotifySaving, appNotifyLevel, appNotifySavingLevel, appNotifyLevelSaving,
   setKernelNotify, setAppNotifyLevel, applyUpdateNotifySettings,
@@ -777,6 +824,21 @@ const languageOptions = [
   { value: 'de', label: 'Deutsch' },
   { value: 'fr', label: 'Français' },
 ]
+
+const showAccentDialog = ref(false)
+const customSwatchStyle = computed(() => {
+  if (accentColor.value !== 'custom') return {}
+  const vars = buildCustomAccentVars(customAccentColor.value, isDark.value)
+  return {
+    '--accent-preview': vars['--color-primary'],
+  }
+})
+// 打开自定义取色器时的初始颜色：已选自定义沿用上次值；选中固定预设时取当前主题对应色
+const accentDialogInitialColor = computed(() => {
+  if (accentColor.value === 'custom') return customAccentColor.value
+  const preset = accentPresets.find(item => item.key === accentColor.value) || accentPresets[0]
+  return isDark.value ? preset.dark : preset.light
+})
 
 const notifyLevelOptions = [
   { value: 'off', label: 'settings.notifyLevel.off' },
@@ -1829,6 +1891,86 @@ onUnmounted(() => {
   font-weight: 500;
 }
 
+/* 主题色选择 */
+.accent-options {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.accent-option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent-preview);
+  color: var(--accent-preview-on);
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.accent-option:hover {
+  transform: scale(1.08);
+}
+
+.accent-option.active {
+  box-shadow:
+    0 0 0 2px var(--color-surface-container-low),
+    0 0 0 4px var(--accent-preview);
+}
+
+.accent-option:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 4px;
+}
+
+.accent-option :deep(.var-icon) {
+  color: var(--accent-preview-on);
+}
+
+/* 自定义入口：未选中时显示彩色环 + 调色盘图标，选中后显示当前自定义色 */
+.accent-option--custom {
+  background: conic-gradient(
+    from 0deg,
+    #ef4444,
+    #f59e0b,
+    #10b981,
+    #3b82f6,
+    #8b5cf6,
+    #ec4899,
+    #ef4444
+  );
+  color: #ffffff;
+}
+
+/* 选中自定义色时保留彩色环和调色盘图标，仅用外圈显示当前自定义配色 */
+.accent-option--custom.active {
+  background: conic-gradient(
+    from 0deg,
+    #ef4444,
+    #f59e0b,
+    #10b981,
+    #3b82f6,
+    #8b5cf6,
+    #ec4899,
+    #ef4444
+  );
+  color: #ffffff;
+}
+
+.accent-option--custom :deep(.var-icon) {
+  color: currentColor;
+}
+
 /* 设置行样式 */
 .setting-row {
   display: flex;
@@ -2067,6 +2209,11 @@ onUnmounted(() => {
   gap: 12px;
 }
 
+/* 关于页 logo：跟随主题色，点击进入隐藏入口 */
+.about-logo {
+  cursor: pointer;
+}
+
 .version-name {
   font-size: 16px;
   font-weight: 500;
@@ -2212,6 +2359,23 @@ onUnmounted(() => {
     padding-bottom: 12px;
     margin-bottom: 12px;
     border-bottom-color: rgba(var(--color-outline-variant-rgb), 0.35);
+  }
+
+  /* 主题色行：取消 84px 标签最小宽度，5 个色块（4 预设 + 自定义）保持一行靠右 */
+  .accent-row .setting-label {
+    min-width: 0;
+    flex: 0 0 auto;
+    margin-right: auto;
+  }
+
+  .accent-options {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .accent-option {
+    width: 30px;
+    height: 30px;
   }
 
   /* 小屏收缩右侧控件宽度，避免左侧文案被挤到换行 */

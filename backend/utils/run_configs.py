@@ -37,6 +37,12 @@ def setup_env(data_dir: str = None, external_dir: str = None, native_lib_dir: st
     global _is_inited_evn
     if _is_inited_evn:
         return
+    # 调优 glibc 分配器：必须早于任何线程创建。setup_env 是所有入口
+    # （main_fn / main_noui / main_ui / http_server / fn_service / Android Kotlin）
+    # 的唯一必经点，故在此统一调用，仅 glibc 生效，其他平台自动跳过。
+    # 见 utils/mem_util.py。
+    from utils import mem_util
+    mem_util.tune_allocator()
     global FRONTEND_PATH, CONFIG_DIR, CORE_DIR, NATIVE_LIB_DIR, DATA_DIR, LOG_DIR, UPGRADE_SCRIPT_PATH, _run_mode, DEFAULT_TRIM_APPNAME, \
         EUI_RUN_HOST, EUI_RUN_PORT, EUI_CONFIG_FILE, IS_ANDROID
     # Android 平台检测
@@ -126,7 +132,7 @@ def setup_env(data_dir: str = None, external_dir: str = None, native_lib_dir: st
     _is_inited_evn = True
 
 
-BUILD_VERSION = "2.7.020604-20261201124454"
+BUILD_VERSION = "2.7.020701"
 
 
 def is_musl_sys():

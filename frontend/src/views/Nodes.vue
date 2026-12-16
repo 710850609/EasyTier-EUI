@@ -37,7 +37,7 @@
           class="toolbar-text-btn"
           :title="$t('nodes.log')"
           :aria-label="$t('nodes.log')"
-          @click="showLogViewer = true; vibrate()"
+          @click="showLogViewer = true"
         >
           <svg-icon type="mdi" :path="mdiTextBoxSearchOutline" size="18"></svg-icon>
           <span class="toolbar-btn-label">{{ $t('nodes.log') }}</span>
@@ -71,11 +71,13 @@
       <div class="list-header">
         <div class="list-stats">
           <span class="stat-item">
+            <svg-icon type="mdi" :path="mdiServerOutline" size="14" class="stat-icon" />
             <span class="stat-label">{{ $t('nodes.normalNodes') }}</span>
             <span class="stat-value">{{ normalNodes.length }}</span>
           </span>
           <span class="stat-sep"></span>
           <span class="stat-item">
+            <svg-icon type="mdi" :path="mdiCloudOutline" size="14" class="stat-icon" />
             <span class="stat-label">{{ $t('nodes.serverNodes') }}</span>
             <span class="stat-value">{{ serverNodes.length }}</span>
           </span>
@@ -274,12 +276,13 @@
           >
             <div class="node-card-header">
               <div class="node-ip-row">
-                <var-icon 
-                  :name="node.type === 'server' ? 'cloud' : 'server'" 
-                  size="18" 
-                  :color="node.type === 'server' ? 'var(--color-success)' : 'var(--color-primary)'" 
+                <svg-icon
+                  type="mdi"
+                  :path="node.type === 'server' ? mdiCloudOutline : mdiServerOutline"
+                  size="16"
+                  class="node-type-icon"
                 />
-                <span class="node-ip" @click="handleClickCell(node, 'ipv4')">{{ node.ipv4 || '' }}</span>
+                <span class="node-ip" @click="handleClickCell(node, 'ipv4')">{{ node.ipv4 || node.hostname || '' }}</span>
                 <span
                   v-if="showProxyInfo && node.proxy_cidrs && node.proxy_cidrs.length"
                   class="proxy-toggle proxy-toggle-mobile"
@@ -365,7 +368,7 @@
                 </div>
               </div>
             </div>
-            <div v-if="visibleColumnsMap.nat_type || visibleColumnsMap.rx_bytes || visibleColumnsMap.tx_bytes || !node.ipv4" class="node-card-meta">
+            <div v-if="visibleColumnsMap.nat_type || visibleColumnsMap.rx_bytes || visibleColumnsMap.tx_bytes" class="node-card-meta">
               <span v-if="visibleColumnsMap.nat_type && node.nat_type" class="info-chip nat-chip">
                 {{ parseNode(node, 'nat_type') }}
               </span>
@@ -377,17 +380,17 @@
                 <svg-icon size="14" type="mdi" :path="mdilArrowUp" color="var(--color-text-secondary)"></svg-icon>
                 {{ parseNode(node, 'tx_bytes') }}
               </span>
-              <!-- 服务节点无 ipv4 时：主机名在前（跟随正常流），peer_uri 在后并靠右对齐。
-                   peer_uri 形如 tcp://1.2.3.4:11010，长度远大于主机名，
-                   让它靠右独占行尾，主机名在左侧更稳。 -->
-              <span v-if="visibleColumnsMap.hostname && node.hostname && !node.ipv4" class="info-chip host-chip">
-                {{ node.hostname }}
-              </span>
-              <span v-if="visibleColumnsMap.hostname && node.peer_uri" class="info-chip host-chip peer-uri-chip" style="margin-left: auto;">{{ node.peer_uri }}</span>
             </div>
-            <div class="node-card-footer">
+            <!-- 底部信息行：版本、网段、服务节点地址统一左对齐排布。
+                 主机名不在此重复（有 ipv4 时在标题行右侧 chip，无 ipv4 时由 .node-ip 兜底）。
+                 peer_uri 形如 tcp://1.2.3.4:11010，较长时自行换行，不再右对齐悬空。 -->
+            <div
+              v-if="(visibleColumnsMap.version && node.version) || (visibleColumnsMap.cidr && node.cidr) || (visibleColumnsMap.hostname && node.peer_uri)"
+              class="node-card-footer"
+            >
               <span v-if="visibleColumnsMap.version && node.version" class="version-text">v{{ node.version }}</span>
               <span v-if="visibleColumnsMap.cidr && node.cidr" class="info-chip cidr-chip">{{ node.cidr }}</span>
+              <span v-if="visibleColumnsMap.hostname && node.peer_uri" class="info-chip host-chip peer-uri-chip">{{ node.peer_uri }}</span>
             </div>
           </div>
           <div v-if="filteredNodes.length === 0" class="empty-state">
@@ -480,13 +483,13 @@
             <var-checkbox-group v-model="selectedNodeTypes" direction="horizontal">
               <var-checkbox checked-value="normal">
                 <div class="type-option">
-                  <var-icon name="server" size="18" color="var(--color-primary)" />
+                  <svg-icon type="mdi" :path="mdiServerOutline" size="18" class="type-option-icon" />
                   <span>{{ $t('nodes.normalNodes') }}</span>
                 </div>
               </var-checkbox>
               <var-checkbox checked-value="server">
                 <div class="type-option">
-                  <var-icon name="cloud" size="18" color="var(--color-success)" />
+                  <svg-icon type="mdi" :path="mdiCloudOutline" size="18" class="type-option-icon" />
                   <span>{{ $t('nodes.serverNodes') }}</span>
                 </div>
               </var-checkbox>
@@ -546,7 +549,7 @@
       :confirmButtonText="$t('nodes.need')" :cancelButtonText="$t('nodes.noNeed')">
       <template #title>
         <var-icon name="information" color="#2979ff" />
-        <span style="color: #2979ff" >{{ $t('nodes.noConfig') }}</span>
+        <span style="color: var(--color-primary)" >{{ $t('nodes.noConfig') }}</span>
       </template>
       <var-cell :title="$t('nodes.needQuickSetup')" description="" />
     </var-dialog>
@@ -563,7 +566,7 @@ import { api, cancelAllRequests } from '../utils/api.js'
 import toast from '../components/toast.js'
 import { Poller } from '../utils/poller.js'
 import { NODES_SETTINGS_PC_KEY, NODES_SETTINGS_MOBILE_KEY } from '../config/storage-keys.js'
-import { mdiCircle, mdiArrowDecisionOutline, mdiVectorLink, mdiTextBoxSearchOutline, mdiTune } from '@mdi/js'
+import { mdiCircle, mdiArrowDecisionOutline, mdiVectorLink, mdiTextBoxSearchOutline, mdiTune, mdiCloudOutline, mdiServerOutline } from '@mdi/js'
 import { mdilArrowDown, mdilArrowUp } from '@mdi/light-js'
 import SvgIcon from '@jamescoyle/vue-icon'
 import LogViewer from '../components/LogViewer.vue'
@@ -1422,9 +1425,17 @@ onUnmounted(() => {
 
 .stat-item {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 5px;
   white-space: nowrap;
+}
+
+/* 类型图标与卡片内保持一致，同时充当图例：
+   让用户能把「服务器 / 云」图形和节点类型对应起来 */
+.stat-icon {
+  flex-shrink: 0;
+  color: var(--color-on-surface-variant);
+  opacity: 0.75;
 }
 
 .stat-label {
@@ -1643,6 +1654,12 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
   color: var(--color-text);
+}
+
+/* 类型图标跟随主题色，与服务节点卡片色条保持同一视觉语言 */
+.type-option-icon {
+  color: var(--color-primary);
+  flex-shrink: 0;
 }
 
 .table-container {
@@ -2557,23 +2574,24 @@ html.dark .sk-chip {
   padding: 10px 14px 12px;
   transition: background 0.2s ease, box-shadow 0.2s ease;
   border: none;
-  /* 左侧类型色条用 inset 阴影实现：
+  /* 左侧类型标记用 inset 阴影实现：
      相比 border-left，inset 不占布局宽度，圆角处能自然贴合，
-     且切换 padding 时不会出现内容位移。 */
-  box-shadow:
-    inset 3px 0 0 0 var(--color-primary),
-    var(--card-shadow);
+     且切换 padding 时不会出现内容位移。
+     普通节点不画标记；服务节点用一条弱化的标记。
+     类型主要靠卡片内的云/服务器图标表达，这条标记只作为
+     余光扫视长列表时的边缘暗示，因此刻意做得很轻（2px / 30%）。 */
+  box-shadow: var(--card-shadow);
   overflow: hidden;
 }
 
 .node-card.node-server {
   box-shadow:
-    inset 3px 0 0 0 var(--color-success),
+    inset 2px 0 0 0 rgba(var(--color-primary-rgb, 37, 99, 235), 0.3),
     var(--card-shadow);
 }
 
-/* 只选中一种节点类型时，所有卡片色条一致，失去区分意义，
-   反而多出一道视觉噪音 —— 此时隐藏色条，让卡片更干净。 */
+/* 只选中一种节点类型时，所有卡片一致，标记失去区分意义，
+   反而多出一道视觉噪音 —— 此时隐藏标记，让卡片更干净。 */
 .nodes-page.card-mode.single-node-type .node-card {
   box-shadow: var(--card-shadow);
 }
@@ -2584,6 +2602,13 @@ html.dark .sk-chip {
 
 .node-card-header {
   margin-bottom: 6px;
+}
+
+/* 类型图标：普通/服务节点共用同一套弱化主题色，靠图形区分类型 */
+.node-type-icon {
+  flex-shrink: 0;
+  color: var(--color-primary);
+  opacity: 0.7;
 }
 
 .node-ip-row {
@@ -2796,11 +2821,20 @@ html.dark .traffic-item {
   overflow: hidden;
 }
 
+/* 底部信息行：版本 / 网段 / 服务节点地址
+   允许换行，长地址不会被裁切；与上方内容左对齐，避免出现悬空的右对齐 chip */
 .node-card-footer {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   margin-top: 6px;
+}
+
+/* peer_uri 可能很长（tcp://host:port），允许在容器内换行 */
+.peer-uri-chip {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .version-text {
@@ -2853,11 +2887,11 @@ html.dark .traffic-item {
   .node-card {
     padding: 12px var(--mobile-card-pad, 16px);
     border-radius: var(--mobile-card-radius, 16px);
-    box-shadow: inset 3px 0 0 0 var(--color-primary);
+    box-shadow: none;
   }
 
   .node-card.node-server {
-    box-shadow: inset 3px 0 0 0 var(--color-success);
+    box-shadow: inset 2px 0 0 0 rgba(var(--color-primary-rgb, 37, 99, 235), 0.3);
   }
 
   .nodes-page.card-mode.single-node-type .node-card {
@@ -2916,6 +2950,14 @@ html.dark .traffic-item {
     font-weight: 700;
     padding: 2px 6px;
     border-radius: 5px;
+  }
+
+  /* 告警指标自身已有背景胶囊，不再显示前置分隔点（否则点与文字之间会留空） */
+  .node-card .info-chip.lat-medium::before,
+  .node-card .info-chip.lat-high::before,
+  .node-card .info-chip.loss-medium::before,
+  .node-card .info-chip.loss-high::before {
+    display: none;
   }
 
   .node-card .info-chip.lat-high,

@@ -1068,7 +1068,7 @@
                                 <var-input
                                   v-model="record.ttl"
                                   type="number"
-                                  :placeholder="$t('config.dnsTtlPlaceholder')"
+                                  :placeholder="$t('config.dnsRecordTtlPlaceholder')"
                                   variant="standard"
                                   size="small"
                                 />
@@ -3044,22 +3044,23 @@ const buildDnsForSave = () => {
   }
 }
 
-// 各记录类型的“值”示例（用于动态占位符，帮助小白理解 RDATA 格式）
+// 各记录类型的“值”示例（用于动态占位符，帮助用户理解 RDATA 格式）
+// 按通用 DNS 惯例给示例，重点让用户看懂「这一栏该填什么」，而非特定实现细节
 const dnsRecordValueExamples = {
-  A: '10.1.1.1',
-  AAAA: 'fd00::8',
-  CNAME: 'nas',
-  MX: '10 mail',
-  SRV: '10 5 5060 sip',
-  TXT: '"hello"',
+  A: '10.0.0.1',
+  AAAA: 'fd00::10',
+  CNAME: 'mydns.test',
+  MX: '10 mail.example.test.',
+  SRV: '10 5 5060 sip.example.test.',
+  TXT: '"v=spf1 -all"',
   NS: 'ns1.example.test.',
   PTR: 'nas.example.test.',
-  CAA: '0 issue "ca.example.test"',
-  SOA: 'ns1.example.test. hostmaster.example.test. 1 3600 600 86400 0',
+  CAA: '0 issue "letsencrypt.org"',
+  SOA: 'ns1.example.test. admin.example.test. 1 3600 600 86400 60',
 }
 
 const dnsRecordValuePlaceholder = (type) => {
-  return t('config.dnsRecordValueExamplePrefix') + (dnsRecordValueExamples[type] || '10.1.1.1')
+  return t('config.dnsRecordValueExamplePrefix') + (dnsRecordValueExamples[type] || '10.0.0.1')
 }
 
 // 根据 origin + 记录名拼出完整域名，用于实时预览
@@ -3101,8 +3102,10 @@ const addDnsExample = () => {
     origin,
     ttl: '60',
     records: [
-      { name: 'nas', type: 'A', ttl: null, value: '10.0.0.8' },
-      { name: 'www', type: 'CNAME', ttl: null, value: 'nas' },
+      // A：把主机名指向虚拟网络内的 IP
+      { name: 'nas', type: 'A', ttl: null, value: '10.0.0.1' },
+      // CNAME：给同一设备起别名（值是目标域名，不是记录名）
+      { name: 'dns', type: 'CNAME', ttl: null, value: 'mydns.test' },
     ],
   })
 }
@@ -3975,7 +3978,10 @@ html.dark .sk-breathe {
 }
 
 .dns-record-row {
-  grid-template-columns: 1fr 110px 1.4fr 90px 60px;
+  /* 各列：记录名 / 类型 / 值 / TTL / 操作
+     TTL 列原先仅 90px，放不下 placeholder 且数字易被挤压，放宽到 120px；
+     同时从值列（1.4fr）回收，值通常较长但仍保有足够空间 */
+  grid-template-columns: 1fr 110px 1.3fr 120px 60px;
 }
 
 .dns-master-switch {

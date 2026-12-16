@@ -4,7 +4,7 @@
       <div v-if="!isCollapsed" class="logo-brand">
         <span class="logo-text">{{ $t('settings.about.appName') }}</span>
       </div>
-      <img v-if="isCollapsed" class="logo-img" src="/images/logo.png" alt="Logo" />
+      <app-logo v-if="isCollapsed" class="logo-img" :size="32" :alt="$t('settings.about.appName')" />
       <var-button
         class="collapse-btn"
         text
@@ -269,6 +269,7 @@
 import { filteredMenuTree, UPDATE_BADGE_MENU_KEY } from '../config/menu.js'
 import { hasUpdateBadge } from '../composables/useUpdateNotify.js'
 import SvgIcon from '@jamescoyle/vue-icon'
+import AppLogo from './AppLogo.vue'
 import { mdilDownload, mdilDotsHorizontal } from '@mdi/light-js'
 import RewardDialog from './RewardDialog.vue'
 import HelpTip from './HelpTip.vue'
@@ -704,8 +705,6 @@ html.dark .collapse-btn {
 .logo-img {
   width: 32px;
   height: 32px;
-  border-radius: 50%;
-  object-fit: cover;
   flex-shrink: 0;
 }
 
@@ -1224,20 +1223,20 @@ html.dark .submenu-popup-item:active {
 .submenu-popup-item.active {
   background: radial-gradient(
     ellipse 80% 80% at 50% 50%,
-    rgba(59, 130, 246, 0.22) 0%,
+    rgba(var(--color-primary-rgb, 37, 99, 235), 0.22) 0%,
     transparent 70%
   );
   color: var(--color-on-primary-container);
-  box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.2);
+  box-shadow: inset 0 0 0 1px rgba(var(--color-primary-rgb, 37, 99, 235), 0.2);
 }
 
 html.dark .submenu-popup-item.active {
   background: radial-gradient(
     ellipse 80% 80% at 50% 50%,
-    rgba(59, 130, 246, 0.28) 0%,
+    rgba(var(--color-primary-rgb, 96, 165, 250), 0.28) 0%,
     transparent 70%
   );
-  box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.28);
+  box-shadow: inset 0 0 0 1px rgba(var(--color-primary-rgb, 96, 165, 250), 0.28);
 }
 
 /* Active 项左侧发光指示条 */
@@ -1250,8 +1249,8 @@ html.dark .submenu-popup-item.active {
   width: 3px;
   height: 60%;
   border-radius: 2px;
-  background: #3b82f6;
-  box-shadow: 0 0 8px rgba(59, 130, 246, 0.5);
+  background: var(--color-primary);
+  box-shadow: 0 0 8px rgba(var(--color-primary-rgb, 37, 99, 235), 0.5);
   pointer-events: none;
   z-index: 2;
 }

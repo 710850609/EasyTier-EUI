@@ -15,7 +15,20 @@ except RuntimeError:
 from pathlib import Path
 from typing import Optional, List, Tuple, Callable
 
-import requests
+# requests 延迟导入：import requests 会连带加载 urllib3/charset_normalizer/certifi/ssl
+# 等依赖，单次约 21MB、0.12s。CGI 模式下每次请求都是新进程，顶层 import 会让
+# 所有请求（包括只读 TOML 的 list_config_files）都白付这份开销。
+# 这里用模块级占位符，首次真正发起 HTTP 时由 _ensure_requests() 填充。
+requests = None
+
+
+def _ensure_requests():
+    """首次需要 HTTP 能力时导入 requests，返回模块对象。"""
+    global requests
+    if requests is None:
+        import requests as _requests
+        requests = _requests
+    return requests
 
 from http_dispatcher.dispatcher import HttpException
 from locales import get_message, get_lang, set_lang
@@ -46,11 +59,12 @@ FALLBACK_PROXY_URLS = [
 # ── 线程本地 Session，复用 HTTP 连接 ──
 _thread_local = threading.local()
 
-def _get_thread_session() -> requests.Session:
+def _get_thread_session():
     """获取当前线程的 requests.Session，自动创建并配置连接池"""
     if not hasattr(_thread_local, 'session'):
-        s = requests.Session()
-        adapter = requests.adapters.HTTPAdapter(
+        req = _ensure_requests()
+        s = req.Session()
+        adapter = req.adapters.HTTPAdapter(
             pool_connections=4,
             pool_maxsize=8,
             max_retries=1,
@@ -111,7 +125,10 @@ def download_raw_file(download_url:str, timeout:int = 10, proxy_url_list:Optiona
             return response.json()
         else:
             return response.content
-    except requests.exceptions.RequestException as e:
+    except Exception as e:
+        req = _ensure_requests()
+        if not isinstance(e, req.exceptions.RequestException):
+            raise
         logger.warning(f"获取github文件HTTP异常: {str(e)}")
         if response and response.status_code == 404:
             logger.warning(f"文件不存在: {request_url}")
@@ -126,6 +143,7 @@ def download_raw_file(download_url:str, timeout:int = 10, proxy_url_list:Optiona
 
 def get_api(url: str, proxy_url: str = ""):
     """获取 GitHub API 数据"""
+    req = _ensure_requests()
     try:
         req_url = url
         if proxy_url and proxy_url != '':
@@ -137,7 +155,9 @@ def get_api(url: str, proxy_url: str = ""):
         response.raise_for_status()
         data = response.json()
         return data
-    except requests.exceptions.RequestException as e:
+    except Exception as e:
+        if not isinstance(e, req.exceptions.RequestException):
+            raise
         logger.error(f"获取 API 数据失败: {e}")
         if not proxy_url or proxy_url == '':
             proxy_urls = get_proxy_urls()
@@ -149,7 +169,7 @@ def get_api(url: str, proxy_url: str = ""):
                 logger.info(f"尝试使用 API 加速地址: {api_proxy_url}")
                 try:
                     return get_api(url, api_proxy_url)
-                except requests.exceptions.RequestException as e2:
+                except req.exceptions.RequestException as e2:
                     logger.error(f"获取 API 数据失败: {e2}")
             raise e
         else:
@@ -208,6 +228,7 @@ def check_proxy_url(url_list:list, check_timeout:int = None, progress_callback=N
 
     # ── 并发测速（含吞吐量测试）──
     def _test_speed(item):
+        req = _ensure_requests()
         proxy = item["url"]
         result = {
             "url": proxy, "delay": -1, "throughput": 0,
@@ -259,7 +280,7 @@ def check_proxy_url(url_list:list, check_timeout:int = None, progress_callback=N
                     if throughput_elapsed > 0 and bytes_downloaded > 0:
                         result["throughput"] = round(bytes_downloaded / throughput_elapsed, 0)
                 dl_resp.close()
-            except requests.exceptions.RequestException:
+            except req.exceptions.RequestException:
                 pass  # 吞吐量测试失败不影响节点可用性
 
             # API 支持检测
@@ -267,10 +288,10 @@ def check_proxy_url(url_list:list, check_timeout:int = None, progress_callback=N
                 api_resp = session.head(test_api_url, timeout=check_timeout, allow_redirects=True)
                 result["supports_api"] = (api_resp.status_code == 200)
                 api_resp.close()
-            except requests.exceptions.RequestException:
+            except req.exceptions.RequestException:
                 result["supports_api"] = False
 
-        except requests.exceptions.Timeout:
+        except req.exceptions.Timeout:
             result["status"] = "timeout"
             result["desc"] = "超时"
         except Exception as e:

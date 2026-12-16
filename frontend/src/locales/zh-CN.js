@@ -84,6 +84,7 @@ export default {
     restart: '重启'
   },
   menu: {
+    navigation: '主导航',
     nodes: {
       label: '节点',
       title: '节点管理',
@@ -128,10 +129,27 @@ export default {
     appearance: {
       title: '外观与触感',
       glassEffect: '毛玻璃效果',
+      accentColor: '主题色',
       hapticFeedback: '震动反馈',
       hapticAppTip: '部分按钮点击、切换页面、滚动到列表顶部/底部时给出轻微震动。\n震动由系统原生触感接口产生，清脆短促。强度跟随系统「触摸振动」设置，若系统关闭了触摸反馈，此处开关将无效。',
       hapticBrowserTip: '部分按钮点击、切换页面、滚动到列表顶部/底部时给出轻微震动。\n注意：浏览器中的震动依赖 Vibration API，需要系统开启「触摸振动」，且部分浏览器（如 Via、部分国产内核）未实现该接口，此时拨动开关不会有任何反馈，建议使用本应用的 Android 客户端获得完整效果。',
       hapticUnsupportedTip: '当前环境不支持震动。\n浏览器震动依赖 Vibration API，需要系统开启「触摸振动」，且浏览器内核需支持该接口。Via 等部分第三方浏览器未实现此接口，因此不会有震动。\n建议使用本应用的 Android 客户端，它通过系统原生接口震动，效果稳定。',
+    },
+    accent: {
+      blue: '电光蓝',
+      violet: '紫罗兰',
+      berry: '莓粉',
+      teal: '松石青',
+      custom: '自定义主题色',
+      customTitle: '自定义主题色',
+      customHint: '会自动调整明暗，保证亮/暗模式下文字清晰可读',
+      selectColor: '选择颜色',
+      hue: '色调',
+      hexPlaceholder: '#RRGGBB',
+      hexInvalid: '请输入有效的十六进制颜色，例如 #7C3AED',
+      previewTitle: '效果预览',
+      previewPrimary: '主按钮',
+      previewContainer: '容器色',
     },
     theme: {
       light: '浅色',
@@ -601,6 +619,7 @@ export default {
     dnsZoneOriginInvalid: 'DNS区域[{index}]的区域源(origin)格式不正确',
     dnsZoneTtl: '区域TTL',
     dnsTtlPlaceholder: '留空继承区域TTL',
+    dnsRecordTtlPlaceholder: '继承区域',
     dnsRecordName: '记录名',
     dnsRecordNamePlaceholder: '例如: {\'@\'}、www 或 *',
     dnsRecordNameRequired: 'DNS区域[{zone}]记录[{index}]的记录名不能为空',
