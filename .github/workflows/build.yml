@@ -220,6 +220,8 @@ jobs:
           fi
 
       - name: Run build
+        env:
+          CHANGE_NOTES: ${{ needs.build-info.outputs.release_notes }}
         run: |
           echo "开始构建架构: ${{ matrix.arch }}"
           echo "Node 版本: $(node -v)"

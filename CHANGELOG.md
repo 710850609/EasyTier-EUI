@@ -26,6 +26,14 @@
 - 优化：【配置】扫码支持双指缩放摄像头取景
 - 优化：界面UI
 ----
+- 新增：【配置】页面支持主题色设置
+- 新增：【配置】页面支持简单网络体检
+- 优化：飞牛版本适配 App WebUI 容器
+- 优化：扫码识别成功率
+- 优化：飞牛应用图标
+- 优化：新快速组网向导
+- 优化：界面UI
+----
 - New: Added config options: auto-acquire public IPv6, share public IPv6 subnet, and public IPv6 subnet prefix
 - Improved: Shared network config now supports identifying mixed self-hosted STUN nodes or community nodes
 - Fixed: Windows now supports downloading natmap version 20261109
@@ -51,6 +59,14 @@
 - Added: [Configuration] Support for configuring Magic DNS static record zones (requires kernel >= 2.7.1)
 - Changed: Built-in EasyTier kernel upgraded to version 2.7.1
 - Improved: [Configuration] QR code scanning now supports pinch-to-zoom on the camera viewfinder
+- Improved: UI
+----
+- Added: [Configuration] page now supports theme color settings
+- Added: [Configuration] page now supports a simple network health check
+- Improved: Feiniu build now compatible with the App WebUI container
+- Improved: QR code scanning recognition success rate
+- Improved: Feiniu app icon
+- Improved: New quick network setup wizard
 - Improved: UI
 ----
 
