@@ -15,7 +15,7 @@
       </div>
 
       <!-- 步骤条 -->
-      <div v-if="step <= 4" class="wizard-progress">
+      <div v-if="step <= 4 && (mode !== 'join' || step === 1)" class="wizard-progress">
         <div
           v-for="(labelKey, idx) in stepKeys"
           :key="labelKey"
@@ -29,7 +29,7 @@
 
       <div class="wizard-body" :class="{ 'wizard-body--peers': step === 3 }">
         <!-- 跨步骤持续提示 -->
-        <div v-if="step >= 2 && step <= 4 && (nameShortWarning || passwordWeakWarning)" class="wizard-warnings">
+        <div v-if="mode === 'create' && step >= 2 && step <= 4 && (nameShortWarning || passwordWeakWarning)" class="wizard-warnings">
           <div v-if="nameShortWarning" class="wizard-warning">
             {{ t('config.wizard.nameShortWarning') }}
           </div>
@@ -46,23 +46,26 @@
               <div class="role-title">{{ t('config.wizard.modeCreate') }}</div>
               <div class="role-desc">{{ t('config.wizard.modeCreateDesc') }}</div>
             </button>
-            <button type="button" class="role-card" @click="chooseMode('join')">
-              <div class="role-title">{{ t('config.wizard.modeJoin') }}</div>
-              <div class="role-desc">{{ t('config.wizard.modeJoinDesc') }}</div>
+            <button type="button" class="role-card" :disabled="joinLoading" @click="joinByScan">
+              <div class="role-title">{{ t('config.wizard.modeScanJoin') }}</div>
+              <div class="role-desc">{{ t('config.wizard.modeScanJoinDesc') }}</div>
             </button>
-            <button type="button" class="role-card" @click="chooseMode('import')">
-              <div class="role-title">{{ t('config.wizard.modeImport') }}</div>
-              <div class="role-desc">{{ t('config.wizard.modeImportDesc') }}</div>
+            <button type="button" class="role-card" :disabled="joinLoading" @click="joinByClipboard">
+              <div class="role-title">{{ t('config.wizard.modeClipboardJoin') }}</div>
+              <div class="role-desc">{{ t('config.wizard.modeClipboardJoinDesc') }}</div>
             </button>
           </div>
+          <div v-if="joinLoading" class="wizard-loading">
+            <var-loading type="circle" size="small" />
+            <span>{{ t('config.wizard.joinParsing') }}</span>
+          </div>
+          <div v-if="joinError" class="wizard-error">{{ joinError }}</div>
         </template>
 
         <!-- 步骤 2：网络身份 -->
         <template v-else-if="step === 2">
-          <var-form v-if="mode !== 'import'" :key="identityFormKey" ref="identityForm" class="identity-form">
-            <p class="wizard-desc">
-              {{ mode === 'create' ? t('config.wizard.createHint') : t('config.wizard.joinHint') }}
-            </p>
+          <var-form :key="identityFormKey" ref="identityForm" class="identity-form">
+            <p class="wizard-desc">{{ t('config.wizard.createHint') }}</p>
             <div class="wizard-field">
               <div class="field-label">{{ t('config.networkName') }}</div>
               <var-input
@@ -95,42 +98,12 @@
                 </template>
               </var-input>
             </div>
-            <div v-if="mode === 'create'" class="wizard-inline-actions">
+            <div class="wizard-inline-actions">
               <var-button type="primary" size="small" @click="fillEmptyRandom">
                 {{ t('config.wizard.generate') }}
               </var-button>
             </div>
           </var-form>
-
-          <template v-else>
-            <p class="wizard-desc">{{ t('config.wizard.modeImportDesc') }}</p>
-            <div class="wizard-field">
-              <textarea
-                v-model="importText"
-                class="wizard-textarea"
-                rows="8"
-                :placeholder="t('config.wizard.importPlaceholder')"
-              ></textarea>
-              <div class="wizard-inline-actions">
-                <var-button
-                  type="primary"
-                  size="small"
-                  :loading="importLoading"
-                  @click="parseImport"
-                >
-                  {{ importLoading ? t('config.wizard.importParsing') : t('config.wizard.importParse') }}
-                </var-button>
-                <var-button size="small" :disabled="importLoading" @click="readImportFromClipboard">
-                  {{ t('config.wizard.importReading') }}
-                </var-button>
-              </div>
-              <div v-if="importError" class="wizard-error">{{ importError }}</div>
-              <div v-if="importParsed" class="wizard-success">
-                {{ t('config.wizard.importOk') }} — {{ importPreviewText }}
-              </div>
-            </div>
-          </template>
-
           <div v-if="submitError" class="wizard-error">{{ submitError }}</div>
         </template>
 
@@ -234,7 +207,22 @@
               <var-switch v-model="autostart" variant :size="switchSize" />
             </div>
           </div>
-          <div v-if="!peers.length" class="wizard-warning">
+          <template v-if="mode === 'join'">
+            <div class="join-info-box">
+              <div class="field-label">{{ t('config.initialPeers') }}（{{ peers.length }}）</div>
+              <div v-if="peers.length" class="join-peer-list">
+                <div v-for="uri in peers" :key="uri" class="join-peer-item">{{ uri }}</div>
+              </div>
+              <div class="wizard-desc">{{ t('config.wizard.joinPeersReadonlyHint') }}</div>
+            </div>
+            <div v-if="joinPeerWarningKey" class="wizard-warning">
+              {{ t(joinPeerWarningKey) }}
+            </div>
+            <div v-if="joinSecretWarning" class="wizard-warning">
+              {{ t('config.wizard.joinSecretMissingWarning') }}
+            </div>
+          </template>
+          <div v-else-if="!peers.length" class="wizard-warning">
             {{ t('config.wizard.noPeersWarning') }}
           </div>
           <div v-if="submitError" class="wizard-error">{{ submitError }}</div>
@@ -303,7 +291,7 @@
       <!-- 底部操作 -->
       <div v-if="step >= 2 && step <= 4" class="wizard-footer">
         <var-button text :disabled="submitting" @click="goBack">
-          {{ t('config.wizard.prev') }}
+          {{ mode === 'join' ? t('config.wizard.joinReselect') : t('config.wizard.prev') }}
         </var-button>
         <div class="wizard-footer-spacer"></div>
         <var-button
@@ -324,6 +312,8 @@
         </var-button>
       </div>
     </div>
+
+    <QrScannerOverlay v-model:show="showQrScanner" @scanned="onJoinScanSuccess" />
   </div>
 </template>
 
@@ -336,6 +326,7 @@ import { mdiEye, mdiEyeOff } from '@mdi/js'
 import api from '../utils/api.js'
 import toast from './toast.js'
 import { copyToClipboard, readFromClipboard } from '../utils/clipboard.js'
+import QrScannerOverlay from './QrScannerOverlay.vue'
 
 const props = defineProps({
   platform: { type: String, default: '' },
@@ -367,10 +358,12 @@ const peersLoading = ref(false)
 const peersChecking = ref(false)
 const peersError = ref('')
 const customPeer = ref('')
-const importText = ref('')
-const importParsed = ref(null)
-const importLoading = ref(false)
-const importError = ref('')
+const joinParsed = ref(null)
+const joinLoading = ref(false)
+const joinError = ref('')
+const joinPeerWarningKey = ref('')
+const joinSecretWarning = ref(false)
+const showQrScanner = ref(false)
 const submitting = ref(false)
 const submitError = ref('')
 const completion = ref(null)
@@ -380,6 +373,7 @@ const nodeCount = ref(null)
 
 const currentStepLabel = computed(() => {
   if (step.value === 5) return t('config.wizard.stepDone')
+  if (mode.value === 'join' && step.value === 4) return t('config.wizard.stepJoinConfirm')
   return t('config.wizard.' + stepKeys[step.value - 1])
 })
 
@@ -419,7 +413,7 @@ const validateNetworkSecretInput = (v) => {
 }
 
 const nameShortWarning = computed(() => (
-  mode.value !== 'import' && !!networkName.value && networkName.value.length >= 1 && networkName.value.length < 5
+  mode.value === 'create' && !!networkName.value && networkName.value.length >= 1 && networkName.value.length < 5
 ))
 
 const isWeakPassword = (s) => {
@@ -433,7 +427,7 @@ const isWeakPassword = (s) => {
 }
 
 const passwordWeakWarning = computed(() => (
-  mode.value !== 'import' && isWeakPassword(networkSecret.value)
+  mode.value === 'create' && isWeakPassword(networkSecret.value)
 ))
 
 const resetDraftForNewMode = () => {
@@ -441,9 +435,12 @@ const resetDraftForNewMode = () => {
   networkSecret.value = ''
   showSecret.value = false
   identityFormKey.value++
-  importText.value = ''
-  importParsed.value = null
-  importError.value = ''
+  joinParsed.value = null
+  joinError.value = ''
+  joinLoading.value = false
+  joinPeerWarningKey.value = ''
+  joinSecretWarning.value = false
+  showQrScanner.value = false
   peers.value = []
   peersTouched.value = false
   peersLoaded.value = false
@@ -459,15 +456,15 @@ const chooseMode = (m) => {
 }
 
 const resolvedNetworkName = computed(() => {
-  if (mode.value === 'import') {
-    return importParsed.value?.network_identity?.network_name || ''
+  if (mode.value === 'join') {
+    return joinParsed.value?.network_identity?.network_name || ''
   }
   return networkName.value.trim()
 })
 
 const resolvedNetworkSecret = computed(() => {
-  if (mode.value === 'import') {
-    return importParsed.value?.network_identity?.network_secret || ''
+  if (mode.value === 'join') {
+    return joinParsed.value?.network_identity?.network_secret || ''
   }
   return networkSecret.value
 })
@@ -480,8 +477,7 @@ const maskedSecret = computed(() => {
 
 const modeLabel = computed(() => {
   if (mode.value === 'create') return t('config.wizard.modeCreate')
-  if (mode.value === 'join') return t('config.wizard.modeJoin')
-  return t('config.wizard.modeImport')
+  return t('config.wizard.modeJoin')
 })
 
 const autostartLabel = computed(() => (
@@ -490,58 +486,82 @@ const autostartLabel = computed(() => (
     : t('config.wizard.labelAutostart')
 ))
 
-// 修改导入文本后需要重新解析
-watch(importText, () => {
-  if (importParsed.value) importParsed.value = null
-  importError.value = ''
-})
-
-const importPreviewText = computed(() => {
-  return t('config.wizard.importPreview', {
-    name: resolvedNetworkName.value || '-',
-    count: peers.value.length,
-  })
-})
-
-const parseImport = async () => {
-  importError.value = ''
-  if (!importText.value.trim()) {
-    importError.value = t('config.wizard.importEmpty')
-    return
+const parseJoinConfig = async (tomlText) => {
+  const res = await api.configs.parseToml({ toml: tomlText })
+  const parsed = res.data
+  if (!parsed || typeof parsed !== 'object' || !String(parsed.network_identity?.network_name || '').trim()) {
+    throw new Error(t('config.wizard.joinInvalidConfig'))
   }
-  importLoading.value = true
+  joinParsed.value = parsed
+  joinSecretWarning.value = !String(parsed.network_identity?.network_secret || '').trim()
+  const rawPeers = Array.isArray(parsed.peer) ? parsed.peer : []
+  const uris = []
+  let invalidCount = 0
+  rawPeers.forEach((p) => {
+    const uri = typeof p === 'string' ? p : p?.uri
+    if (typeof uri === 'string' && uri.trim()) {
+      if (!uris.includes(uri.trim())) uris.push(uri.trim())
+    } else {
+      invalidCount += 1
+    }
+  })
+  peers.value = uris
+  peersTouched.value = true
+  if (!uris.length) joinPeerWarningKey.value = 'config.wizard.joinPeersMissingWarning'
+  else if (invalidCount > 0) joinPeerWarningKey.value = 'config.wizard.joinPeersInvalidWarning'
+  else joinPeerWarningKey.value = ''
+}
+
+const joinByScan = () => {
+  if (joinLoading.value) return
+  if (mode.value !== 'join') resetDraftForNewMode()
+  mode.value = 'join'
+  joinError.value = ''
+  showQrScanner.value = true
+}
+
+const onJoinScanSuccess = async (tomlText) => {
+  showQrScanner.value = false
+  joinLoading.value = true
+  joinError.value = ''
   try {
-    const res = await api.configs.parseToml({ toml: importText.value })
-    const parsed = res.data
-    importParsed.value = parsed
-    const rawPeers = parsed?.peer || []
-    const uris = []
-    rawPeers.forEach((p) => {
-      const uri = typeof p === 'string' ? p : p?.uri
-      if (uri && !uris.includes(uri)) uris.push(uri)
-    })
-    peers.value = uris
-    peersTouched.value = true
-    toast.success(t('config.wizard.importOk'))
+    await parseJoinConfig(tomlText)
+    step.value = 4
   } catch (e) {
-    importParsed.value = null
-    importError.value = `${t('config.wizard.importFailed')}: ${e?.message || ''}`
+    joinError.value = t('config.wizard.joinParseFailed', { error: e?.message || String(e) })
   } finally {
-    importLoading.value = false
+    joinLoading.value = false
   }
 }
 
-const readImportFromClipboard = async () => {
-  importError.value = ''
+const joinByClipboard = async () => {
+  if (joinLoading.value) return
+  if (mode.value !== 'join') resetDraftForNewMode()
+  mode.value = 'join'
+  joinError.value = ''
+  joinLoading.value = true
+  let text = ''
   try {
-    const text = await readFromClipboard()
-    if (!text || !text.trim()) {
-      importError.value = t('config.wizard.importEmpty')
-      return
-    }
-    importText.value = text.trim()
+    text = await readFromClipboard()
   } catch (e) {
-    importError.value = t('config.clipboardReadFailed')
+    joinError.value = (e?.name === 'NotAllowedError' || e?.name === 'PermissionDeniedError')
+      ? t('config.clipboardPermissionDenied')
+      : t('config.wizard.joinClipboardReadFailed')
+    joinLoading.value = false
+    return
+  }
+  if (!text || !text.trim()) {
+    joinError.value = t('config.wizard.joinClipboardEmpty')
+    joinLoading.value = false
+    return
+  }
+  try {
+    await parseJoinConfig(text.trim())
+    step.value = 4
+  } catch (e) {
+    joinError.value = t('config.wizard.joinParseFailed', { error: e?.message || String(e) })
+  } finally {
+    joinLoading.value = false
   }
 }
 
@@ -645,20 +665,9 @@ const checkPeersNow = async () => {
 
 const goNext = async () => {
   if (step.value === 2) {
-    if (mode.value === 'import') {
-      if (!importParsed.value) {
-        if (!importText.value.trim()) {
-          importError.value = t('config.wizard.importEmpty')
-          return
-        }
-        await parseImport()
-        if (!importParsed.value) return
-      }
-    } else {
-      if (identityForm.value?.validate) {
-        const valid = await identityForm.value.validate()
-        if (!valid) return
-      }
+    if (identityForm.value?.validate) {
+      const valid = await identityForm.value.validate()
+      if (!valid) return
     }
     step.value = 3
     await loadPeersOnce()
@@ -668,7 +677,14 @@ const goNext = async () => {
 }
 
 const goBack = () => {
-  if (step.value > 1 && step.value < 5) step.value -= 1
+  if (step.value <= 1 || step.value >= 5) return
+  if (step.value === 4 && mode.value === 'join') {
+    resetDraftForNewMode()
+    mode.value = ''
+    step.value = 1
+    return
+  }
+  step.value -= 1
 }
 
 const loadShareQr = async (profile) => {
@@ -678,11 +694,13 @@ const loadShareQr = async (profile) => {
   try {
     const resp = await api.configs.getShareConfigStr(profile)
     shareConfigStr.value = resp.data
-    shareQrDataUrl.value = await QRCode.toDataURL(resp.data, {
-      width: 240,
-      margin: 2,
+    const svg = await QRCode.toString(resp.data, {
+      type: 'svg',
+      errorCorrectionLevel: 'L',
+      margin: 4,
       color: { dark: '#000000', light: '#ffffff' },
     })
+    shareQrDataUrl.value = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
   } catch (e) {
     console.error('Generate share QR failed:', e)
   }
@@ -716,8 +734,8 @@ const doSubmit = async () => {
       networkName: resolvedNetworkName.value,
       networkSecret: resolvedNetworkSecret.value,
       autostart: autostart.value,
-      peers: [...peers.value],
-      parsedData: mode.value === 'import' ? importParsed.value : null,
+      peers: mode.value === 'create' ? [...peers.value] : undefined,
+      parsedData: mode.value === 'join' ? joinParsed.value : null,
     }
     const result = await props.submitHandler(payload)
     completion.value = result
@@ -1015,6 +1033,40 @@ onUnmounted(() => {
   word-break: break-word;
 }
 
+.role-card:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.join-info-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--color-outline-variant, rgba(148, 163, 184, 0.35));
+  background: var(--color-surface-container, rgba(255, 255, 255, 0.5));
+}
+
+.join-peer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 168px;
+  overflow-y: auto;
+}
+
+.join-peer-item {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--color-surface-container-high, rgba(148, 163, 184, 0.15));
+  color: var(--color-text, #1e293b);
+  font-size: 12.5px;
+  line-height: 1.4;
+  word-break: break-all;
+  user-select: text;
+}
+
 .wizard-loading {
   display: flex;
   align-items: center;
@@ -1224,19 +1276,20 @@ onUnmounted(() => {
   font-size: 14px;
   font-weight: 700;
   color: var(--color-text, #1e293b);
+  text-align: center;
 }
 
 .share-body {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
+  gap: 12px;
 }
 
 .share-qr,
 .share-qr-placeholder {
-  width: 160px;
-  height: 160px;
+  width: 220px;
+  height: 220px;
   border-radius: 10px;
   background: #fff;
   object-fit: contain;
@@ -1250,12 +1303,12 @@ onUnmounted(() => {
 }
 
 .share-info {
-  flex: 1;
-  min-width: 180px;
+  width: 100%;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  align-items: flex-start;
+  align-items: center;
+  text-align: center;
 }
 
 .share-hint {

@@ -82,14 +82,18 @@
             <span class="stat-value">{{ serverNodes.length }}</span>
           </span>
         </div>
-        <var-button
-          text
-          round
-          class="toolbar-icon-btn"
-          @click="showFilterMenu = true; vibrate()"
-        >
-          <svg-icon type="mdi" :path="mdiTune" size="20" color="var(--color-on-surface-variant)"></svg-icon>
-        </var-button>
+        <div class="list-header-actions">
+          <var-button
+            text
+            round
+            class="toolbar-icon-btn"
+            :title="$t('nodes.tableSettings')"
+            :aria-label="$t('nodes.tableSettings')"
+            @click="showFilterMenu = true; vibrate()"
+          >
+            <svg-icon type="mdi" :path="mdiTune" size="20" color="var(--color-on-surface-variant)"></svg-icon>
+          </var-button>
+        </div>
       </div>
       <div class="table-wrapper" ref="tableWrapper">
         <!-- 骨架屏 - PC 表格骨架 -->
@@ -197,7 +201,7 @@
                   </span>
                 </template>
                 <template v-else>
-                  <help-tip v-if="col.key === 'hostname'" trigger="hover" :content="parseNode(node, col.key) + (node['peer_uri'] ? '\n' + node['peer_uri'] : '')">
+                  <help-tip v-if="col.key === 'hostname'" trigger="hover" :content="parseNode(node, col.key) + (hasVisiblePeerUri(node) ? '\n' + node.peer_uri : '')">
                     <span class="cell-text" @click="handleClickCell(node, col.key)">{{ parseNode(node, col.key) }}</span>
                   </help-tip>
                   <help-tip v-else-if="['tunnel_proto'].includes(col.key)" trigger="hover" :content="parseNode(node, col.key)">
@@ -385,12 +389,12 @@
                  主机名不在此重复（有 ipv4 时在标题行右侧 chip，无 ipv4 时由 .node-ip 兜底）。
                  peer_uri 形如 tcp://1.2.3.4:11010，较长时自行换行，不再右对齐悬空。 -->
             <div
-              v-if="(visibleColumnsMap.version && node.version) || (visibleColumnsMap.cidr && node.cidr) || (visibleColumnsMap.hostname && node.peer_uri)"
+              v-if="(visibleColumnsMap.version && node.version) || (visibleColumnsMap.cidr && node.cidr) || (visibleColumnsMap.hostname && hasVisiblePeerUri(node))"
               class="node-card-footer"
             >
               <span v-if="visibleColumnsMap.version && node.version" class="version-text">v{{ node.version }}</span>
               <span v-if="visibleColumnsMap.cidr && node.cidr" class="info-chip cidr-chip">{{ node.cidr }}</span>
-              <span v-if="visibleColumnsMap.hostname && node.peer_uri" class="info-chip host-chip peer-uri-chip">{{ node.peer_uri }}</span>
+              <span v-if="visibleColumnsMap.hostname && hasVisiblePeerUri(node)" class="info-chip host-chip peer-uri-chip">{{ node.peer_uri }}</span>
             </div>
           </div>
           <div v-if="filteredNodes.length === 0" class="empty-state">
@@ -543,17 +547,6 @@
       <p class="stop-confirm-text">{{ $t('nodes.confirmStopDesc') }}</p>
     </var-dialog>
 
-    <!-- 快速设置提示弹窗 -->
-    <var-dialog v-model:show="showFastSettingTip" :close-on-click-overlay="false"
-      @confirm="openConfigView(true)" @cancel="openConfigView(false)"
-      :confirmButtonText="$t('nodes.need')" :cancelButtonText="$t('nodes.noNeed')">
-      <template #title>
-        <var-icon name="information" color="#2979ff" />
-        <span style="color: var(--color-primary)" >{{ $t('nodes.noConfig') }}</span>
-      </template>
-      <var-cell :title="$t('nodes.needQuickSetup')" description="" />
-    </var-dialog>
-    
   </div>
 </template>
 
@@ -607,8 +600,6 @@ const truncateText = (str) => {
 
 // 注入菜单切换方法和快速设置模式
 const setActiveMenu = inject('setActiveMenu')
-const quickSetupOpen = inject('quickSetupOpen')
-const showFastSettingTip = ref(false)
 const isFirstLoadConfigs = ref(true)
 
 const showFilterMenu = ref(false)
@@ -1115,10 +1106,8 @@ const fetchNodes = async () => {
   }
 }
 
-const openConfigView = (useWizard) => {
-  if (quickSetupOpen) quickSetupOpen.value = !!useWizard
-  setActiveMenu?.('config')
-}
+// 运行节点信息现已对普通节点也返回 peer_uri，但节点页仅对服务节点展示
+const hasVisiblePeerUri = (node) => node?.type === 'server' && !!node?.peer_uri
 
 const restartService = () => {
   return new Promise((resolve, reject) => {
@@ -1281,8 +1270,8 @@ onMounted(async () => {
   }
   try {
     if (!selectedConfig.value) {
-      // 没有选择配置：询问是否使用快速组网向导
-      showFastSettingTip.value = true
+      // 没有配置时直接进入配置页，由配置页展示快速组网引导
+      setActiveMenu?.('config')
       return;
     }
   } catch (error) {
@@ -1398,6 +1387,13 @@ onUnmounted(() => {
   background: var(--color-surface-container-high);
   flex-shrink: 0;
   position: relative;
+}
+
+.list-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 /* 统计条与表头同色，用渐变线做分组提示而非硬分割 */

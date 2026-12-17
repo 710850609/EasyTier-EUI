@@ -68,24 +68,16 @@
       <var-icon name="file-document-outline" size="56" color="var(--color-text-disabled)" />
       <p class="empty-title">{{ $t('config.noConfig') }}</p>
       <p class="empty-hint">{{ $t('config.noConfigHint') }}</p>
-      <var-button type="primary" size="large" block @click="openQuickSetupWizard" auto-loading class="empty-quick-add">
-        <svg-icon type="mdi" :path="mdiShapeSquareRoundedPlus" size="18"></svg-icon>
-        {{ $t('config.wizard.start') }}
-      </var-button>
-      <div class="empty-row">
-        <var-button type="primary" size="large" @click="onMenuScanAdd" auto-loading class="empty-row-btn">
-          <svg-icon type="mdi" :path="mdiLineScan" size="18"></svg-icon>
-          {{ $t('config.scanAddBtn') }}
+      <div class="empty-actions">
+        <var-button type="primary" size="large" block @click="openQuickSetupWizard" auto-loading class="empty-quick-add">
+          <svg-icon type="mdi" :path="mdiShapeSquareRoundedPlus" size="18"></svg-icon>
+          {{ $t('config.wizard.start') }}
         </var-button>
-        <var-button type="primary" size="large" @click="onMenuClipboardAdd" auto-loading class="empty-row-btn">
-          <svg-icon type="mdi" :path="mdiClipboardTextMultipleOutline" size="18"></svg-icon>
-          {{ $t('config.clipboardAddBtn') }}
+        <var-button type="default" size="large" block @click="setupShowMode(2);" auto-loading class="empty-custom-add">
+          <var-icon name="plus" size="18" />
+          {{ $t('config.normalAdd') }}
         </var-button>
       </div>
-      <var-button type="default" size="large" @click="setupShowMode(2);" auto-loading class="empty-custom-add">
-        <var-icon name="plus" size="18" />
-        {{ $t('config.normalAdd') }}
-      </var-button>
     </div>
 
     <div v-else class="config-else-wrapper">
@@ -227,7 +219,7 @@
                     <template #label>{{ $t('config.networkName') }}</template>
                   </var-input>
                 </var-cell>
-                <var-cell>
+                <var-cell id="check-target-basicSecret">
                   <var-input
                     v-model="config.network_identity.network_secret"
                     :placeholder="$t('config.networkSecret')"
@@ -255,7 +247,7 @@
                 </var-cell>
               </div>
 
-              <var-cell class="peer-cell">
+              <var-cell class="peer-cell" id="check-target-basicPeers">
                 <div class="peer-cell-header">
                   <div class="section-subtitle">
                     {{ $t('config.initialPeers') }}
@@ -382,10 +374,80 @@
                 </div>
               </template>
                 <div class="flags-content" :key="'hostInfo-' + selectedConfig + '-' + advancedRenderKeys.hostInfo">
-                  <div class="feature-section">
+                  <div class="feature-section subgroup-block">
+                    <div class="section-subtitle">{{ $t('config.group.hostIdentity') }}</div>
+                    <div class="input-row">
+                      <div class="input-section">
+                        <help-tip trigger="hover" :content="$t('config.hostnameHint')">
+                          <div class="section-subtitle">{{ $t('config.hostname') }}
+                            <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                          </div>
+                        </help-tip>
+                        <var-input v-model="config.hostname" :placeholder="$t('config.hostnamePlaceholder')" variant="outlined" size="small" />
+                      </div>
+                      <div class="input-section">
+                        <help-tip trigger="hover" :content="$t('config.virtualIpv4Hint')">
+                          <div class="section-subtitle">{{ $t('config.virtualIpv4') }}
+                            <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                          </div>
+                        </help-tip>
+                        <var-input v-model="config.ipv4" :placeholder="$t('config.virtualIpv4Placeholder')" variant="outlined" size="small" />
+                      </div>
+                    </div>
+                  </div>
+                  <var-divider />
+
+                  <div class="feature-section subgroup-block">
+                    <div class="section-subtitle">{{ $t('config.group.virtualNic') }}</div>
                     <div class="feature-grid">
                       <div
-                        v-for="feature in hostInfoSwitches"
+                        v-for="feature in virtualNicSwitches"
+                        :key="feature.key"
+                        class="feature-item"
+                      >
+                        <var-checkbox v-model="config.flags[feature.key]" :disabled="isFeatureDisabled(feature.key)">
+                          {{ $t(feature.label) }}
+                        </var-checkbox>
+                        <help-tip v-if="feature.tooltip" trigger="hover" :content="$t(feature.tooltip)">
+                          <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                        </help-tip>
+                      </div>
+                    </div>
+                    <div class="input-row">
+                      <div class="input-section">
+                        <help-tip trigger="hover" :content="$t('config.tunNameHint')">
+                          <div class="section-subtitle">{{ $t('config.tunName') }}
+                            <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                          </div>
+                        </help-tip>
+                        <var-input v-model="config.flags.dev_name" :placeholder="$t('config.tunNamePlaceholder')" variant="outlined" size="small" :disabled="config.flags.no_tun" />
+                      </div>
+                      <div class="input-section">
+                        <help-tip trigger="hover" :content="$t('config.tunMtuHint')">
+                          <div class="section-subtitle">{{ $t('config.tunMtu') }}
+                            <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                          </div>
+                        </help-tip>
+                        <var-input
+                          v-model="mtuStr"
+                          type="number"
+                          :rules="validateMtuInput"
+                          :placeholder="$t('config.tunMtuPlaceholder')"
+                          variant="outlined"
+                          size="small"
+                          :disabled="config.flags.no_tun"
+                        />
+                        <div class="field-hint">{{ $t('config.effectiveMtuHint', { mtu: effectiveMtu }) }}</div>
+                      </div>
+                    </div>
+                  </div>
+                  <var-divider />
+
+                  <div class="feature-section subgroup-block" id="check-target-ipv6">
+                    <div class="section-subtitle">{{ $t('config.group.ipv6') }}</div>
+                    <div class="feature-grid">
+                      <div
+                        v-for="feature in ipv6EnableSwitches"
                         :key="feature.key"
                         class="feature-item"
                       >
@@ -413,64 +475,15 @@
                         </help-tip>
                       </div>
                     </div>
-                  </div>
-                  <var-divider />
-
-                  <div class="input-row">
-                    <div class="input-section">
-                      <help-tip trigger="hover" :content="$t('config.hostnameHint')">
-                        <div class="section-subtitle">{{ $t('config.hostname') }}
-                          <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                        </div>
-                      </help-tip>
-                      <var-input v-model="config.hostname" :placeholder="$t('config.hostnamePlaceholder')" variant="outlined" size="small" />
-                    </div>
-                    <div class="input-section">
-                      <help-tip trigger="hover" :content="$t('config.virtualIpv4Hint')">
-                        <div class="section-subtitle">{{ $t('config.virtualIpv4') }}
-                          <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                        </div>
-                      </help-tip>
-                      <var-input v-model="config.ipv4" :placeholder="$t('config.virtualIpv4Placeholder')" variant="outlined" size="small" />
-                    </div>
-                  </div>
-
-                  <div class="input-row">
-                    <div class="input-section">
-                      <help-tip trigger="hover" :content="$t('config.tunNameHint')">
-                        <div class="section-subtitle">{{ $t('config.tunName') }}
-                          <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                        </div>
-                      </help-tip>
-                      <var-input v-model="config.flags.dev_name" :placeholder="$t('config.tunNamePlaceholder')" variant="outlined" size="small" :disabled="config.flags.no_tun" />
-                    </div>
-                    <div class="input-section">
-                      <help-tip trigger="hover" :content="$t('config.tunMtuHint')">
-                        <div class="section-subtitle">{{ $t('config.tunMtu') }}
-                          <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                        </div>
-                      </help-tip>
-                      <var-input
-                        v-model="mtuStr"
-                        type="number"
-                        :rules="validateMtuInput"
-                        :placeholder="$t('config.tunMtuPlaceholder')"
-                        variant="outlined"
-                        size="small"
-                        :disabled="config.flags.no_tun"
-                      />
-                      <div class="field-hint">{{ $t('config.effectiveMtuHint', { mtu: effectiveMtu }) }}</div>
-                    </div>
-                  </div>
-
-                  <div class="input-row">
-                    <div class="input-section">
-                      <help-tip trigger="hover" :content="$t('config.ipv6PublicAddrPrefixHint')">
-                        <div class="section-subtitle">{{ $t('config.ipv6PublicAddrPrefix') }}
-                          <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                        </div>
-                      </help-tip>
-                      <var-input v-model="config.ipv6_public_addr_prefix" :placeholder="$t('config.ipv6PublicAddrPrefixPlaceholder')" variant="outlined" size="small" :disabled="!config.flags.enable_ipv6 || !config.ipv6_public_addr_provider" />
+                    <div class="input-row single-column">
+                      <div class="input-section">
+                        <help-tip trigger="hover" :content="$t('config.ipv6PublicAddrPrefixHint')">
+                          <div class="section-subtitle">{{ $t('config.ipv6PublicAddrPrefix') }}
+                            <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                          </div>
+                        </help-tip>
+                        <var-input v-model="config.ipv6_public_addr_prefix" :placeholder="$t('config.ipv6PublicAddrPrefixPlaceholder')" variant="outlined" size="small" :disabled="!config.flags.enable_ipv6 || !config.ipv6_public_addr_provider" />
+                      </div>
                     </div>
                   </div>
               </div>
@@ -489,10 +502,54 @@
                 </div>
               </template>
                 <div class="flags-content" :key="'connection-' + selectedConfig + '-' + advancedRenderKeys.connection">
-                  <div class="feature-section">
+                  <div class="feature-section subgroup-block">
+                    <div class="section-subtitle">{{ $t('config.group.basicConnection') }}</div>
+                    <div class="input-row">
+                      <div class="input-section">
+                        <div class="section-subtitle">{{ $t('config.defaultProtocol') }}</div>
+                        <var-select
+                          v-model="config.flags.default_protocol"
+                          :placeholder="$t('config.defaultProtocol')"
+                          variant="outlined"
+                          :chip="true"
+                          size="small"
+                        >
+                          <var-option v-for="(e, index) in defaultProtocolList" :key="index" :label="e.label" :value="e.value" />
+                        </var-select>
+                      </div>
+                      <div class="input-section">
+                        <div class="section-subtitle">{{ $t('config.listeners') }}
+                          <help-tip trigger="hover" :content="$t('config.listenersHint')">
+                              <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                          </help-tip>
+                        </div>
+                        <var-select
+                          v-model="config.listeners"
+                          multiple
+                          :placeholder="$t('config.listenersCount', { n: config.listeners.length })"
+                          variant="outlined"
+                          :chip="true"
+                          size="small"
+                          @focus="onSelectFocus('listener')"
+                        >
+                          <var-cell :key="selectInputRenderKey.listener">
+                            <template #icon>
+                              <svg-icon type="mdi" :path="mdiDraw" color="var(--color-primary)" />
+                            </template>
+                            <template #description>
+                              <var-input :placeholder="$t('config.customListenerPlaceholder')" size="small" v-model="customListener" blur-color="var(--color-primary)" />
+                            </template>
+                            <template #extra>
+                              <var-button type="primary" size="small" @click="addListener">{{ $t('config.addListener') }}</var-button>
+                            </template>
+                          </var-cell>
+                          <var-option v-for="(e, index) in listenerOptions" :key="index" :label="e" :value="e" />
+                        </var-select>
+                      </div>
+                    </div>
                     <div class="feature-grid">
                       <div
-                        v-for="feature in connectionSwitches"
+                        v-for="feature in basicConnectionSwitches"
                         :key="feature.key"
                         class="feature-item"
                       >
@@ -507,7 +564,64 @@
                   </div>
                   <var-divider />
 
-                  <div class="feature-section">
+                  <div class="feature-section" id="check-target-p2pPolicy">
+                    <div class="section-subtitle">{{ $t('config.group.p2pPolicy') }}</div>
+                    <div class="feature-grid">
+                      <div
+                        v-for="feature in p2pSwitches"
+                        :key="feature.key"
+                        class="feature-item"
+                      >
+                        <var-checkbox v-model="config.flags[feature.key]" :disabled="isFeatureDisabled(feature.key)">
+                          {{ $t(feature.label) }}
+                        </var-checkbox>
+                        <help-tip v-if="feature.tooltip" trigger="hover" :content="$t(feature.tooltip)">
+                          <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                        </help-tip>
+                      </div>
+                    </div>
+                  </div>
+                  <var-divider />
+
+                  <div class="feature-section" id="check-target-natTraversal">
+                    <div class="section-subtitle">{{ $t('config.group.natTraversal') }}</div>
+                    <div class="feature-grid">
+                      <div
+                        v-for="feature in natSwitches"
+                        :key="feature.key"
+                        class="feature-item"
+                      >
+                        <var-checkbox v-model="config.flags[feature.key]" :disabled="isFeatureDisabled(feature.key)">
+                          {{ $t(feature.label) }}
+                        </var-checkbox>
+                        <help-tip v-if="feature.tooltip" trigger="hover" :content="$t(feature.tooltip)">
+                          <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                        </help-tip>
+                      </div>
+                    </div>
+                  </div>
+                  <var-divider />
+
+                  <div class="feature-section" id="check-target-lanDiscovery">
+                    <div class="section-subtitle">{{ $t('config.group.lanDiscovery') }}</div>
+                    <div class="feature-grid">
+                      <div
+                        v-for="feature in lanDiscoverySwitches"
+                        :key="feature.key"
+                        class="feature-item"
+                      >
+                        <var-checkbox v-model="config.flags[feature.key]" :disabled="isFeatureDisabled(feature.key)">
+                          {{ $t(feature.label) }}
+                        </var-checkbox>
+                        <help-tip v-if="feature.tooltip" trigger="hover" :content="$t(feature.tooltip)">
+                          <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                        </help-tip>
+                      </div>
+                    </div>
+                  </div>
+                  <var-divider />
+
+                  <div class="feature-section" id="check-target-connectionProxy">
                     <div class="section-subtitle">{{ $t('config.connectionProxy') }}</div>
                     <div class="feature-grid">
                       <div
@@ -526,7 +640,7 @@
                   </div>
                   <var-divider />
 
-                  <div class="feature-section">
+                  <div class="feature-section" id="check-target-udpFec">
                     <div class="section-subtitle udp-fec-title">
                       <span>{{ $t('config.udpFec') }}</span>
                       <var-chip class="udp-fec-chip" size="mini">{{ $t('config.experimental') }}</var-chip>
@@ -546,51 +660,6 @@
                       </div>
                     </div>
                   </div>
-                  <var-divider />
-
-                  <div class="input-row">
-                    <div class="input-section">
-                      <div class="section-subtitle">{{ $t('config.defaultProtocol') }}</div>
-                      <var-select
-                        v-model="config.flags.default_protocol"
-                        :placeholder="$t('config.defaultProtocol')"
-                        variant="outlined"
-                        :chip="true"
-                        size="small"
-                      >
-                        <var-option v-for="(e, index) in defaultProtocolList" :key="index" :label="e.label" :value="e.value" />
-                      </var-select>
-                    </div>
-                    <div class="input-section">
-                      <div class="section-subtitle">{{ $t('config.listeners') }}
-                        <help-tip trigger="hover" :content="$t('config.listenersHint')">
-                            <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                        </help-tip>
-                      </div>
-                      <var-select
-                        v-model="config.listeners"
-                        multiple
-                        :placeholder="$t('config.listenersCount', { n: config.listeners.length })"
-                        variant="outlined"
-                        :chip="true"
-                        size="small"
-                        @focus="onSelectFocus('listener')"
-                      >
-                        <var-cell :key="selectInputRenderKey.listener">
-                          <template #icon>
-                            <svg-icon type="mdi" :path="mdiDraw" color="var(--color-primary)" />
-                          </template>
-                          <template #description>
-                            <var-input :placeholder="$t('config.customListenerPlaceholder')" size="small" v-model="customListener" blur-color="var(--color-primary)" />
-                          </template>
-                          <template #extra>
-                            <var-button type="primary" size="small" @click="addListener">{{ $t('config.addListener') }}</var-button>
-                          </template>
-                        </var-cell>
-                        <var-option v-for="(e, index) in listenerOptions" :key="index" :label="e" :value="e" />
-                      </var-select>
-                    </div>
-                  </div>
               </div>
             </var-collapse-item>
           </var-collapse>
@@ -607,7 +676,8 @@
                 </div>
               </template>
                 <div class="flags-content" :key="'performance-' + selectedConfig + '-' + advancedRenderKeys.performance">
-                  <div class="feature-section">
+                  <div class="feature-section subgroup-block" id="check-target-performance">
+                    <div class="section-subtitle">{{ $t('config.group.performance') }}</div>
                     <div class="feature-grid">
                       <div
                         v-for="feature in performanceSwitches"
@@ -622,76 +692,94 @@
                         </help-tip>
                       </div>
                     </div>
+                    <div class="input-row">
+                      <div class="input-section">
+                        <help-tip trigger="hover" :content="$t('config.workerCountHint')">
+                          <div class="section-subtitle">{{ $t('config.workerCount') }}
+                            <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                          </div>
+                        </help-tip>
+                        <var-input
+                          v-model="multiThreadCountStr"
+                          :placeholder="$t('config.workerCountPlaceholder')"
+                          variant="outlined"
+                          type="number"
+                          :rules="(v) => (v === '' || v >= 2) || $t('config.workerCountError')"
+                          size="small"
+                          :disabled="!config.flags.multi_thread"
+                        />
+                      </div>
+                      <div class="input-section">
+                        <help-tip trigger="hover" :content="$t('config.compressionHint')">
+                          <div class="section-subtitle">{{ $t('config.compression') }}
+                            <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                          </div>
+                        </help-tip>
+                        <var-select
+                          v-model="config.flags.data_compress_algo"
+                          :placeholder="$t('config.compressionPlaceholder')"
+                          variant="outlined"
+                          :chip="true"
+                          size="small"
+                        >
+                          <var-option v-for="(e, index) in compressionOptions" :key="index" :label="e.label" :value="e.value" />
+                        </var-select>
+                      </div>
+                    </div>
+                    <div class="input-row single-column">
+                      <div class="input-section">
+                        <help-tip trigger="hover" :content="$t('config.rateLimitRxHint')">
+                          <div class="section-subtitle">{{ $t('config.rateLimitRx') }}
+                            <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                          </div>
+                        </help-tip>
+                        <var-input
+                          v-model="config.flags.instance_recv_bps_limit"
+                          :placeholder="$t('config.rateLimitRxPlaceholder')"
+                          variant="outlined"
+                          type="number"
+                          size="small"
+                        />
+                      </div>
+                    </div>
                   </div>
                   <var-divider />
 
-                  <div class="input-row">
-                    <div class="input-section">
-                      <help-tip trigger="hover" :content="$t('config.workerCountHint')">
-                        <div class="section-subtitle">{{ $t('config.workerCount') }}
-                          <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                        </div>
-                      </help-tip>
-                      <var-input
-                        v-model="multiThreadCountStr"
-                        :placeholder="$t('config.workerCountPlaceholder')"
-                        variant="outlined"
-                        type="number"
-                        :rules="(v) => (v === '' || v >= 2) || $t('config.workerCountError')"
-                        size="small"
-                        :disabled="!config.flags.multi_thread"
-                      />
-                    </div>
-                    <div class="input-section">
-                      <help-tip trigger="hover" :content="$t('config.cipherHint')">
-                        <div class="section-subtitle">{{ $t('config.cipher') }}
-                          <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                        </div>
-                      </help-tip>
-                      <var-select
-                        v-model="config.flags.encryption_algorithm"
-                        :placeholder="$t('config.cipherPlaceholder')"
-                        variant="outlined"
-                        :chip="true"
-                        size="small"
-                        :line="true"
-                        :disabled="!config.flags.enable_encryption"
+                  <div class="feature-section subgroup-block" id="check-target-security">
+                    <div class="section-subtitle">{{ $t('config.group.security') }}</div>
+                    <div class="feature-grid">
+                      <div
+                        v-for="feature in securitySwitches"
+                        :key="feature.key"
+                        class="feature-item"
                       >
-                        <var-option v-for="(e, index) in encryptionAlgorithmList" :key="index" :label="e" :value="e" />
-                      </var-select>
-                    </div>
-                  </div>
-
-                  <div class="input-row">
-                    <div class="input-section">
-                      <help-tip trigger="hover" :content="$t('config.compressionHint')">
-                        <div class="section-subtitle">{{ $t('config.compression') }}
+                        <var-checkbox v-model="config.flags[feature.key]" :disabled="isFeatureDisabled(feature.key)">
+                          {{ $t(feature.label) }}
+                        </var-checkbox>
+                        <help-tip v-if="feature.tooltip" trigger="hover" :content="$t(feature.tooltip)">
                           <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                        </div>
-                      </help-tip>
-                      <var-select
-                        v-model="config.flags.data_compress_algo"
-                        :placeholder="$t('config.compressionPlaceholder')"
-                        variant="outlined"
-                        :chip="true"
-                        size="small"
-                      >
-                        <var-option v-for="(e, index) in compressionOptions" :key="index" :label="e.label" :value="e.value" />
-                      </var-select>
+                        </help-tip>
+                      </div>
                     </div>
-                    <div class="input-section">
-                      <help-tip trigger="hover" :content="$t('config.rateLimitRxHint')">
-                        <div class="section-subtitle">{{ $t('config.rateLimitRx') }}
-                          <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                        </div>
-                      </help-tip>
-                      <var-input
-                        v-model="config.flags.instance_recv_bps_limit"
-                        :placeholder="$t('config.rateLimitRxPlaceholder')"
-                        variant="outlined"
-                        type="number"
-                        size="small"
-                      />
+                    <div class="input-row single-column">
+                      <div class="input-section">
+                        <help-tip trigger="hover" :content="$t('config.cipherHint')">
+                          <div class="section-subtitle">{{ $t('config.cipher') }}
+                            <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                          </div>
+                        </help-tip>
+                        <var-select
+                          v-model="config.flags.encryption_algorithm"
+                          :placeholder="$t('config.cipherPlaceholder')"
+                          variant="outlined"
+                          :chip="true"
+                          size="small"
+                          :line="true"
+                          :disabled="!config.flags.enable_encryption"
+                        >
+                          <var-option v-for="(e, index) in encryptionAlgorithmList" :key="index" :label="e" :value="e" />
+                        </var-select>
+                      </div>
                     </div>
                   </div>
               </div>
@@ -710,7 +798,8 @@
                   </div>
                 </template>
                   <div class="forward-content" :key="'forward-' + selectedConfig + '-' + forwardRenderKey">
-                    <div class="feature-section">
+                    <div class="forward-section subgroup-block" id="check-target-exitRoutes">
+                      <div class="section-subtitle">{{ $t('config.group.exitRoutes') }}</div>
                       <div class="feature-grid">
                         <div class="feature-item">
                           <var-checkbox v-model="config.flags.enable_exit_node">
@@ -720,120 +809,70 @@
                             <var-icon name="help-circle-outline" size="16" class="help-icon" />
                           </help-tip>
                         </div>
-                        <div class="feature-item">
-                          <var-checkbox v-model="config.flags.relay_all_peer_rpc">
-                            {{ $t('config.flags.relay_all_peer_rpc.label') }}
-                          </var-checkbox>
-                          <help-tip trigger="hover" :content="$t('config.flags.relay_all_peer_rpc.tooltip')">
-                            <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                      </div>
+                      <div class="input-row">
+                        <div class="input-section">
+                          <help-tip trigger="hover" :content="$t('config.exitNodesHint')">
+                            <div class="section-subtitle">{{ $t('config.exitNodes') }}
+                              <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                            </div>
                           </help-tip>
+                          <var-select
+                            v-model="config.exit_nodes"
+                            :placeholder="$t('config.exitNodesPlaceholder')"
+                            :multiple="true"
+                            variant="outlined"
+                            :chip="true"
+                            size="small"
+                            @focus="onSelectFocus('exitNode')"
+                          >
+                            <var-cell :key="selectInputRenderKey.exitNode">
+                              <template #icon>
+                                <svg-icon type="mdi" :path="mdiDraw" color="var(--color-primary)" />
+                              </template>
+                              <template #description>
+                                <var-input :placeholder="$t('config.customExitNodePlaceholder')" size="small" v-model="customExitNode" blur-color="var(--color-primary)" />
+                              </template>
+                              <template #extra>
+                                <var-button type="primary" size="small" @click="addExitNode">{{ $t('config.addExitNode') }}</var-button>
+                              </template>
+                            </var-cell>
+                            <var-option v-for="(e, index) in config.exit_nodes" :key="index" :label="e" :value="e" />
+                          </var-select>
                         </div>
-                        <div class="feature-item">
-                          <var-checkbox v-model="config.flags.proxy_forward_by_system">
-                            {{ $t('config.flags.proxy_forward_by_system.label') }}
-                          </var-checkbox>
-                          <help-tip trigger="hover" :content="$t('config.flags.proxy_forward_by_system.tooltip')">
-                            <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                        <div class="input-section">
+                          <help-tip trigger="hover" :content="$t('config.customRoutesHint')">
+                            <div class="section-subtitle">{{ $t('config.customRoutes') }}
+                              <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                            </div>
                           </help-tip>
+                          <var-select
+                            v-model="config.routes"
+                            :placeholder="$t('config.customRoutesPlaceholder')"
+                            :multiple="true"
+                            variant="outlined"
+                            :chip="true"
+                            size="small"
+                            @focus="onSelectFocus('route')"
+                          >
+                            <var-cell :key="selectInputRenderKey.route">
+                              <template #icon>
+                                <svg-icon type="mdi" :path="mdiDraw" color="var(--color-primary)" />
+                              </template>
+                              <template #description>
+                                <var-input :placeholder="$t('config.customRoutePlaceholder')" size="small" v-model="customRoute" blur-color="var(--color-primary)" />
+                              </template>
+                              <template #extra>
+                                <var-button type="primary" size="small" @click="addRoute">{{ $t('config.addCustomRoute') }}</var-button>
+                              </template>
+                            </var-cell>
+                            <var-option v-for="(r, index) in config.routes" :key="index" :label="r" :value="r" />
+                          </var-select>
                         </div>
                       </div>
                     </div>
                     <var-divider />
-                    <div class="input-row">
-                      <div class="input-section">
-                        <div class="section-subtitle">{{ $t('config.socks5Port') }}
-                          <help-tip trigger="hover" :content="$t('config.socks5PortHint')">
-                            <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                          </help-tip>
-                        </div>
-                        <var-input
-                          v-model="config.socks5_proxy"
-                          :placeholder="$t('config.socks5Placeholder')"
-                          variant="outlined"
-                          type="number"
-                          size="small"
-                          :rules="(v) => (!v || (v >= 2 && v <= 65535)) || $t('config.portRangeError')"
-                        />
-                      </div>
-                      <div class="input-section">
-                        <help-tip trigger="hover" :content="$t('config.forwardWhitelistHint')">
-                          <div class="section-subtitle">{{ $t('config.forwardWhitelist') }}
-                            <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                          </div>
-                        </help-tip>
-                        <var-input
-                          v-model="config.flags.relay_network_whitelist"
-                          multiple
-                          :placeholder="$t('config.forwardWhitelistPlaceholder')"
-                          variant="outlined"
-                          :chip="true"
-                          size="small"
-                        />
-                        <div v-if="hasRelayWhitelist" class="field-hint">{{ $t('config.forwardWhitelistRpcHint') }}</div>
-                      </div>
-                      </div>
-                    <div class="input-row">
-                      <div class="input-section">
-                        <help-tip trigger="hover" :content="$t('config.exitNodesHint')">
-                          <div class="section-subtitle">{{ $t('config.exitNodes') }}
-                            <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                          </div>
-                        </help-tip>
-                        <var-select
-                          v-model="config.exit_nodes"
-                          :placeholder="$t('config.exitNodesPlaceholder')"
-                          :multiple="true"
-                          variant="outlined"
-                          :chip="true"
-                          size="small"
-                          @focus="onSelectFocus('exitNode')"
-                        >
-                          <var-cell :key="selectInputRenderKey.exitNode">
-                            <template #icon>
-                              <svg-icon type="mdi" :path="mdiDraw" color="var(--color-primary)" />
-                            </template>
-                            <template #description>
-                              <var-input :placeholder="$t('config.customExitNodePlaceholder')" size="small" v-model="customExitNode" blur-color="var(--color-primary)" />
-                            </template>
-                            <template #extra>
-                              <var-button type="primary" size="small" @click="addExitNode">{{ $t('config.addExitNode') }}</var-button>
-                            </template>
-                          </var-cell>
-                          <var-option v-for="(e, index) in config.exit_nodes" :key="index" :label="e" :value="e" />
-                        </var-select>
-                      </div>
-                      <div class="input-section">
-                        <help-tip trigger="hover" :content="$t('config.customRoutesHint')">
-                          <div class="section-subtitle">{{ $t('config.customRoutes') }}
-                            <var-icon name="help-circle-outline" size="16" class="help-icon" />
-                          </div>
-                        </help-tip>
-                        <var-select
-                          v-model="config.routes"
-                          :placeholder="$t('config.customRoutesPlaceholder')"
-                          :multiple="true"
-                          variant="outlined"
-                          :chip="true"
-                          size="small"
-                          @focus="onSelectFocus('route')"
-                        >
-                          <var-cell :key="selectInputRenderKey.route">
-                            <template #icon>
-                              <svg-icon type="mdi" :path="mdiDraw" color="var(--color-primary)" />
-                            </template>
-                            <template #description>
-                              <var-input :placeholder="$t('config.customRoutePlaceholder')" size="small" v-model="customRoute" blur-color="var(--color-primary)" />
-                            </template>
-                            <template #extra>
-                              <var-button type="primary" size="small" @click="addRoute">{{ $t('config.addCustomRoute') }}</var-button>
-                            </template>
-                          </var-cell>
-                          <var-option v-for="(r, index) in config.routes" :key="index" :label="r" :value="r" />
-                        </var-select>
-                      </div>
-                    </div>
-                    <var-divider />
-                    <div class="forward-section">
+                    <div class="forward-section subgroup-block">
                       <help-tip trigger="hover" :offset-x="80" :content="$t('config.subnetProxyHint')">
                         <template #default>
                           <div class="section-subtitle">{{ $t('config.subnetProxy') }}
@@ -841,6 +880,20 @@
                           </div>
                         </template>
                       </help-tip>
+                      <div class="feature-grid">
+                        <div
+                          v-for="feature in subnetProxySwitches"
+                          :key="feature.key"
+                          class="feature-item"
+                        >
+                          <var-checkbox v-model="config.flags[feature.key]" :disabled="isFeatureDisabled(feature.key)">
+                            {{ $t(feature.label) }}
+                          </var-checkbox>
+                          <help-tip v-if="feature.tooltip" trigger="hover" :content="$t(feature.tooltip)">
+                            <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                          </help-tip>
+                        </div>
+                      </div>
                       <div class="port-forward-table">
                         <div class="port-forward-row port-forward-header subnet-proxy-row">
                           <div class="port-forward-cell">{{ $t('config.subnetCidr') }}</div>
@@ -949,6 +1002,59 @@
                             <var-icon name="plus" />
                             {{ $t('config.addPortForward') }}
                           </var-button>
+                        </div>
+                      </div>
+                    </div>
+                    <var-divider />
+                    <div class="forward-section subgroup-block" id="check-target-localProxy">
+                      <div class="section-subtitle">{{ $t('config.group.localProxy') }}</div>
+                      <div class="input-row single-column">
+                        <div class="input-section">
+                          <div class="section-subtitle">{{ $t('config.socks5Port') }}
+                            <help-tip trigger="hover" :content="$t('config.socks5PortHint')">
+                              <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                            </help-tip>
+                          </div>
+                          <var-input
+                            v-model="config.socks5_proxy"
+                            :placeholder="$t('config.socks5Placeholder')"
+                            variant="outlined"
+                            type="number"
+                            size="small"
+                            :rules="(v) => (!v || (v >= 2 && v <= 65535)) || $t('config.portRangeError')"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                    <var-divider />
+                    <div class="forward-section subgroup-block" id="check-target-relayWhitelist">
+                      <div class="section-subtitle">{{ $t('config.group.relayWhitelist') }}</div>
+                      <div class="feature-grid">
+                        <div class="feature-item">
+                          <var-checkbox v-model="config.flags.relay_all_peer_rpc">
+                            {{ $t('config.flags.relay_all_peer_rpc.label') }}
+                          </var-checkbox>
+                          <help-tip trigger="hover" :content="$t('config.flags.relay_all_peer_rpc.tooltip')">
+                            <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                          </help-tip>
+                        </div>
+                      </div>
+                      <div class="input-row single-column">
+                        <div class="input-section">
+                          <help-tip trigger="hover" :content="$t('config.forwardWhitelistHint')">
+                            <div class="section-subtitle">{{ $t('config.forwardWhitelist') }}
+                              <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                            </div>
+                          </help-tip>
+                          <var-input
+                            v-model="config.flags.relay_network_whitelist"
+                            multiple
+                            :placeholder="$t('config.forwardWhitelistPlaceholder')"
+                            variant="outlined"
+                            :chip="true"
+                            size="small"
+                          />
+                          <div v-if="hasRelayWhitelist" class="field-hint">{{ $t('config.forwardWhitelistRpcHint') }}</div>
                         </div>
                       </div>
                     </div>
@@ -1246,64 +1352,19 @@
     </template>
   </div>
 
-  <!-- 全屏扫码遮罩 -->
-  <div
-    v-if="showQrScanner"
-    class="qr-overlay"
-    @touchstart="onQrTouchStart"
-    @touchmove="onQrTouchMove"
-    @touchend="onQrTouchEnd"
-    @touchcancel="onQrTouchEnd"
-  >
-    <video
-      id="qr-reader"
-      class="qr-scan-video"
-      :class="{ 'qr-camera-ready': cameraReady }"
-      :style="{ transform: qrHardwareZoom ? 'scale(1)' : `scale(${qrZoomScale})` }"
-    ></video>
-    <div v-if="!cameraReady" class="qr-loading">
-      <var-loading type="circle" color="var(--color-primary)" size="large" />
-      <p class="qr-loading-text">{{ $t('config.cameraLoading') }}</p>
-    </div>
-    <div class="qr-mask-cutout"></div>
-    <div v-if="cameraReady" class="qr-scan-line"></div>
-    <div class="qr-overlay-header">
-      <var-button text round class="qr-back-btn" @click="exitAddMode()">
-        <var-icon name="chevron-left" size="30" />
-        {{ $t('common.cancel') }}
-      </var-button>
-      <var-button
-        v-if="qrCameraList.length > 1"
-        text
-        round
-        class="qr-camera-btn"
-        :loading="qrSwitchingCamera"
-        @click="switchQrCamera"
-      >
-        <svg-icon
-          v-if="!qrSwitchingCamera"
-          type="mdi"
-          :size="26"
-          :path="mdiCameraSwitchOutline"
-        ></svg-icon>
-      </var-button>
-    </div>
-    <var-button
-      v-if="flashAvailable"
-      text
-      round
-      class="qr-flash-btn"
-      @click="toggleFlash"
-    >
-      <svg-icon type="mdi" :size="40" :path="flashOn ? mdiFlashlight : mdiFlashlightOff"></svg-icon>
-    </var-button>
-    <p class="qr-scan-hint">{{ $t('config.scanHint') }}</p>
-    <p class="qr-scan-zoom-hint">{{ $t('config.scanZoomHint') }}</p>
-  </div>
+  <NetworkCheckDialog
+    v-model:show="showNetworkCheck"
+    :profile="selectedConfig"
+    :editable="true"
+    :dirty="isConfigDirty"
+    :save-restart-handler="saveAndRestartFromCheck"
+    @apply="handleCheckApply"
+    @goto="handleCheckGoto"
+  />
 </template>
 
 <script setup>
-import { copyToClipboard, readFromClipboard } from '../utils/clipboard.js'
+import { copyToClipboard } from '../utils/clipboard.js'
 import { openDownloadUrl, appendDownloadToken } from '../utils/download.js'
 import { validateIP, validateIPPort, isValidIpv6Cidr } from '../utils/validate.js'
 import { ref, computed, inject, onMounted, onUnmounted, nextTick, watch } from 'vue'
@@ -1314,11 +1375,11 @@ import CodeEditor from '../components/CodeEditor.vue'
 import HelpTip from '../components/HelpTip.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import QuickSetupWizard from '../components/QuickSetupWizard.vue'
+import NetworkCheckDialog from '../components/NetworkCheckDialog.vue'
 import { vibrate } from '../utils/haptic.js'
 import SvgIcon from '@jamescoyle/vue-icon'
-import { mdiEye, mdiEyeOff, mdiHomeEdit, mdiRouterNetwork, mdiMonitor, mdiLanConnect, mdiTuneVariant, mdiPlus, mdiDrawPen, mdiShareOutline, mdiSquareEditOutline, mdiTrashCanOutline, mdiDraw, mdiShapeSquareRoundedPlus, mdiClipboardTextMultipleOutline, mdiLineScan, mdiAutorenew, mdiFlashlight, mdiFlashlightOff, mdiHeadDotsHorizontalOutline, mdiArrowLeft, mdiDotsHorizontal, mdiDns, mdiCameraSwitchOutline } from '@mdi/js'
+import { mdiEye, mdiEyeOff, mdiHomeEdit, mdiRouterNetwork, mdiMonitor, mdiLanConnect, mdiTuneVariant, mdiPlus, mdiDrawPen, mdiShareOutline, mdiSquareEditOutline, mdiTrashCanOutline, mdiDraw, mdiShapeSquareRoundedPlus, mdiAutorenew, mdiHeadDotsHorizontalOutline, mdiArrowLeft, mdiDotsHorizontal, mdiDns, mdiStethoscope } from '@mdi/js'
 import { mdilAccount, mdilLock } from '@mdi/light-js'
-import QrScanner from 'qr-scanner'
 import QRCode from 'qrcode'
 
 
@@ -1446,6 +1507,7 @@ const isRenaming = ref(false)
 const showDeleteDialog = ref(false)
 const isDeletingConfig = ref(false)
 const showPublicPeerTip = ref(false)
+const showNetworkCheck = ref(false)
 const showMoreMenu = ref(false)
 const lanIps = ref([])
 const platform = ref('android')
@@ -1453,25 +1515,6 @@ const configList = ref([])
 const selectedConfig = ref('')
 const showCreateDialog = ref(false)
 const showRenameDialog = ref(false)
-const showQrScanner = ref(false)
-const isScanning = ref(false)
-const cameraReady = ref(false)
-const qrScanner = ref(null)
-const flashAvailable = ref(false)
-const flashOn = ref(false)
-const qrZoomScale = ref(1)
-// 摄像头驱动是否支持硬件 zoom（applyConstraints）。支持时由驱动决定用哪颗镜头，能真正提升远距离扫码成功率
-const qrHardwareZoom = ref(false)
-// 手势缩放上限：硬件变焦时取驱动能力的相对倍率，否则固定 4x
-const qrZoomMax = ref(4)
-const qrCameraList = ref([])
-const qrCameraIndex = ref(0)
-const qrSwitchingCamera = ref(false)
-const qrZoomRange = { min: 1, max: 1 }
-let qrPinchStartDistance = 0
-let qrPinchStartScale = 1
-let qrZoomTarget = null
-let qrZoomLoopActive = false
 const newConfigName = ref('')
 const editNameValue = ref('')
 const customExitNode = ref('')
@@ -1516,22 +1559,34 @@ const config = ref({
 const currentConfigData = computed(() => configList.value.find(c => c.profile === selectedConfig.value) || {})
 const currentConfigAutostart = computed(() => currentConfigData.value.autostart || false)
 
-const hostInfoSwitches = [
-  { key: 'enable_ipv6', label: 'config.flags.enable_ipv6.label', tooltip: 'config.flags.enable_ipv6.tooltip' },
+const virtualNicSwitches = [
   { key: 'no_tun', label: 'config.flags.no_tun.label', tooltip: 'config.flags.no_tun.tooltip' },
-  { key: 'bind_device', label: 'config.flags.bind_device.label', tooltip: 'config.flags.bind_device.tooltip' },
-  { key: 'enable_udp_broadcast_relay', label: 'config.flags.enable_udp_broadcast_relay.label', tooltip: 'config.flags.enable_udp_broadcast_relay.tooltip' },
 ]
 
-const connectionSwitches = [
+const ipv6EnableSwitches = [
+  { key: 'enable_ipv6', label: 'config.flags.enable_ipv6.label', tooltip: 'config.flags.enable_ipv6.tooltip' },
+]
+
+const basicConnectionSwitches = [
+  { key: 'bind_device', label: 'config.flags.bind_device.label', tooltip: 'config.flags.bind_device.tooltip' },
+]
+
+const p2pSwitches = [
   { key: 'need_p2p', label: 'config.flags.need_p2p.label', tooltip: 'config.flags.need_p2p.tooltip' },
   { key: 'lazy_p2p', label: 'config.flags.lazy_p2p.label', tooltip: 'config.flags.lazy_p2p.tooltip' },
   { key: 'p2p_only', label: 'config.flags.p2p_only.label', tooltip: 'config.flags.p2p_only.tooltip' },
   { key: 'disable_p2p', label: 'config.flags.disable_p2p.label', tooltip: 'config.flags.disable_p2p.tooltip' },
+]
+
+const natSwitches = [
   { key: 'disable_tcp_hole_punching', label: 'config.flags.disable_tcp_hole_punching.label', tooltip: 'config.flags.disable_tcp_hole_punching.tooltip' },
   { key: 'disable_udp_hole_punching', label: 'config.flags.disable_udp_hole_punching.label', tooltip: 'config.flags.disable_udp_hole_punching.tooltip' },
   { key: 'disable_sym_hole_punching', label: 'config.flags.disable_sym_hole_punching.label', tooltip: 'config.flags.disable_sym_hole_punching.tooltip' },
   { key: 'disable_upnp', label: 'config.flags.disable_upnp.label', tooltip: 'config.flags.disable_upnp.tooltip' },
+]
+
+const lanDiscoverySwitches = [
+  { key: 'enable_udp_broadcast_relay', label: 'config.flags.enable_udp_broadcast_relay.label', tooltip: 'config.flags.enable_udp_broadcast_relay.tooltip' },
 ]
 
 /**
@@ -1594,7 +1649,6 @@ const isFeatureDisabled = (key) => {
   const flags = config.value?.flags || {}
   if (key === 'latency_first') return !!flags.p2p_only
   if (key === 'use_smoltcp') return !!flags.no_tun
-  if (key === 'enable_udp_fec_kcp' || key === 'enable_udp_fec_quic') return !flags.enable_udp_fec
   return false
 }
 
@@ -1623,6 +1677,16 @@ watch(
     }
   }
 )
+// 勾选“纳入 KCP/QUIC 代理流量”时自动开启父项“UDP 向前纠错”
+watch(
+  () => [!!config.value?.flags?.enable_udp_fec_kcp, !!config.value?.flags?.enable_udp_fec_quic],
+  ([kcp, quic]) => {
+    if (isLoadingConfig.value) return
+    if ((kcp || quic) && config.value?.flags && !config.value.flags.enable_udp_fec) {
+      config.value.flags.enable_udp_fec = true
+    }
+  }
+)
 watch(
   () => !!config.value?.flags?.enable_ipv6,
   (val) => {
@@ -1639,7 +1703,6 @@ const connectionProxySwitches = [
   { key: 'disable_kcp_input', label: 'config.flags.disable_kcp_input.label', tooltip: 'config.flags.disable_kcp_input.tooltip' },
   { key: 'enable_quic_proxy', label: 'config.flags.enable_quic_proxy.label', tooltip: 'config.flags.enable_quic_proxy.tooltip' },
   { key: 'disable_quic_input', label: 'config.flags.disable_quic_input.label', tooltip: 'config.flags.disable_quic_input.tooltip' },
-  { key: 'use_smoltcp', label: 'config.flags.use_smoltcp.label', tooltip: 'config.flags.use_smoltcp.tooltip' },
 ]
 
 const udpFecSwitches = [
@@ -1651,8 +1714,16 @@ const udpFecSwitches = [
 const performanceSwitches = [
   { key: 'latency_first', label: 'config.flags.latency_first.label', tooltip: 'config.flags.latency_first.tooltip' },
   { key: 'multi_thread', label: 'config.flags.multi_thread.label', tooltip: 'config.flags.multi_thread.tooltip' },
-  { key: 'private_mode', label: 'config.flags.private_mode.label', tooltip: 'config.flags.private_mode.tooltip' },
+]
+
+const securitySwitches = [
   { key: 'enable_encryption', label: 'config.flags.enable_encryption.label', tooltip: 'config.flags.enable_encryption.tooltip' },
+  { key: 'private_mode', label: 'config.flags.private_mode.label', tooltip: 'config.flags.private_mode.tooltip' },
+]
+
+const subnetProxySwitches = [
+  { key: 'proxy_forward_by_system', label: 'config.flags.proxy_forward_by_system.label', tooltip: 'config.flags.proxy_forward_by_system.tooltip' },
+  { key: 'use_smoltcp', label: 'config.flags.use_smoltcp.label', tooltip: 'config.flags.use_smoltcp.tooltip' },
 ]
 
 const listenerOptions = ref([
@@ -2031,13 +2102,11 @@ const submitQuickSetup = async (payload) => {
   const prevConfig = config.value
   const prevSelected = selectedConfig.value
 
-  if (payload.mode === 'import') {
-    if (!payload.parsedData) throw new Error(t('config.wizard.importFailed'))
+  if (payload.mode === 'join' || payload.mode === 'import') {
+    if (!payload.parsedData) throw new Error(t('config.wizard.joinInvalidConfig'))
     config.value = formatBackendConfigToConfig(payload.parsedData) || createDefaultConfigDraft()
     if (isUserEdition()) config.value.flags.no_tun = true
-    if (Array.isArray(payload.peers)) {
-      config.value.peer = Array.from(new Set(payload.peers))
-    }
+    // 加入网络：原样保留分享配置中的初始节点，不覆盖 peer
   } else {
     const draft = createDefaultConfigDraft()
     if (isUserEdition()) draft.flags.no_tun = true
@@ -2101,6 +2170,105 @@ const submitQuickSetup = async (payload) => {
     serviceOk,
     serviceError,
   }
+}
+
+const CHECK_TARGET_PANELS = {
+  ipv6: ['advancedOpen', 'hostInfo'],
+  lanDiscovery: ['advancedOpen', 'connection'],
+  p2pPolicy: ['advancedOpen', 'connection'],
+  natTraversal: ['advancedOpen', 'connection'],
+  connectionProxy: ['advancedOpen', 'connection'],
+  udpFec: ['advancedOpen', 'connection'],
+  performance: ['advancedOpen', 'performance'],
+  security: ['advancedOpen', 'performance'],
+  exitRoutes: ['forwardOpen', 'forward'],
+  relayWhitelist: ['forwardOpen', 'forward'],
+  localProxy: ['forwardOpen', 'forward'],
+}
+
+const handleCheckApply = (patch) => {
+  if (!patch || !config.value) return
+  if (patch.flags) {
+    if (!config.value.flags) config.value.flags = {}
+    Object.entries(patch.flags).forEach(([key, val]) => {
+      config.value.flags[key] = val
+    })
+  }
+  toast.success(t('config.check.applySuccess'))
+}
+
+const saveAndRestartFromCheck = async () => {
+  try {
+    const valid = await form.value?.validate()
+    if (!valid) return { ok: false, error: t('config.validationFailed') }
+
+    const precheck = validatePortForward() || validateSubnetProxy() || validateRoutes() || validateMagicDns()
+    if (precheck) return { ok: false, error: precheck }
+
+    const ipv6Prefix = config.value.ipv6_public_addr_prefix
+    if (ipv6Prefix && ipv6Prefix.trim() && !isValidIpv6Cidr(ipv6Prefix)) {
+      return { ok: false, error: t('config.ipv6PublicAddrPrefixInvalid') }
+    }
+
+    const data = buildConfigPayload(selectedConfig.value, showMode.value !== 0)
+    let res
+    try {
+      res = await api.configs.save(data)
+    } catch (e) {
+      return { ok: false, error: e?.message || String(e) }
+    }
+    configSnapshot.value = JSON.stringify(config.value)
+    const profile = res?.data?.profile || selectedConfig.value
+
+    let serviceOk = true
+    let serviceError = ''
+    try {
+      const restartResp = await api.services.restart(profile)
+      const respData = restartResp?.data || {}
+      if (respData.rollback) {
+        serviceOk = false
+        serviceError = t('config.rollbackRestored') + (respData.error ? `: ${respData.error}` : '')
+      } else if (!respData.success) {
+        serviceOk = false
+        serviceError = respData.error || t('config.saveFailed')
+      }
+    } catch (e) {
+      serviceOk = false
+      serviceError = e?.message || String(e)
+    }
+
+    try {
+      await loadConfigs()
+      selectedConfig.value = profile
+      await loadConfig(profile)
+    } catch (e) {
+      console.error('保存后刷新配置失败:', e)
+    }
+
+    if (!serviceOk) return { ok: false, error: serviceError }
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, error: e?.message || String(e) }
+  }
+}
+
+const handleCheckGoto = async (target) => {
+  showNetworkCheck.value = false
+  if (!target) return
+  const panel = CHECK_TARGET_PANELS[target]
+  if (panel) {
+    const [listName, item] = panel
+    const listRef = listName === 'forwardOpen' ? forwardOpen : advancedOpen
+    if (!listRef.value.includes(item)) listRef.value = [...listRef.value, item]
+  }
+  await nextTick()
+  setTimeout(() => {
+    const el = document.getElementById(`check-target-${target}`)
+    if (!el) return
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    el.classList.add('check-highlight')
+    setTimeout(() => el.classList.remove('check-highlight'), 1900)
+  }, 360)
 }
 
 const openQuickSetupWizard = () => {
@@ -2394,14 +2562,13 @@ watch(showShareConfigType, async (newVal) => {
     try {
       const resp = await api.configs.getShareConfigStr(selectedConfig.value)
       const configStr = resp.data
-      shareQrDataUrl.value = await QRCode.toDataURL(configStr, {
-        width: 280,
-        margin: 2,
-        color: {
-          dark: '#000000',
-          light: '#ffffff'
-        }
+      const svg = await QRCode.toString(configStr, {
+        type: 'svg',
+        errorCorrectionLevel: 'L',
+        margin: 4,
+        color: { dark: '#000000', light: '#ffffff' },
       })
+      shareQrDataUrl.value = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
     } catch (err) {
       console.error('Generate QR code failed:', err)
     }
@@ -2446,7 +2613,6 @@ const deleteCurrentConfig = async () => {
 
 const beforeCloseCreateDilog = async (action, done) => {
   try {
-    stopQrScanner()
     if (action === 'confirm') {
       if (confirmCreateConfig()) {
         done()
@@ -2461,7 +2627,6 @@ const beforeCloseCreateDilog = async (action, done) => {
 }
 
 const onCreateDialogClosed = () => {
-  stopQrScanner()
 }
 
 // 快照初值直接对齐 config 的初始对象，让首帧就判定为"未修改"
@@ -2495,13 +2660,22 @@ const moreMenuGroups = computed(() => [
         icon: mdiShapeSquareRoundedPlus,
         action: () => { quickSetupOpen.value = true; showMoreMenu.value = false; vibrate() }
       },
-      { key: 'scan', label: 'config.scanAdd', icon: mdiPlus, action: onMenuScanAdd },
-      { key: 'clipboard', label: 'config.clipboardAdd', icon: mdiPlus, action: onMenuClipboardAdd },
       {
         key: 'custom',
         label: 'config.editAdd',
         icon: mdiPlus,
         action: () => { showCreateDialog.value = true; showMode.value = 1; showMoreMenu.value = false; vibrate() }
+      }
+    ]
+  },
+  {
+    id: 'tools',
+    items: [
+      {
+        key: 'networkCheck',
+        label: 'config.check.entry',
+        icon: mdiStethoscope,
+        action: () => { showNetworkCheck.value = true; showMoreMenu.value = false; vibrate() }
       }
     ]
   },
@@ -2556,419 +2730,6 @@ const moreMenuGroups = computed(() => [
     ]
   }
 ])
-
-const onMenuScanAdd = () => {
-  vibrate();
-  showMoreMenu.value = false
-  showMode.value = 3
-  onStartScan()
-}
-
-const onMenuClipboardAdd = () => {
-  vibrate();
-  showMoreMenu.value = false
-  showMode.value = 4
-  onClipboardAdd()
-}
-
-const qrTouchDistance = (touches) => {
-  if (!touches || touches.length < 2) return 0
-  const a = touches[0]
-  const b = touches[1]
-  return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
-}
-
-const qrVideoTrack = () => {
-  const stream = qrScanner.value?.$video?.srcObject
-  if (!stream || typeof stream.getVideoTracks !== 'function') return null
-  return stream.getVideoTracks()[0] || null
-}
-
-// 读取驱动支持的 zoom 范围；不支持则退回 CSS 缩放 + 裁剪解码区域
-const qrRefreshZoomCapabilities = () => {
-  qrHardwareZoom.value = false
-  qrZoomMax.value = 4
-  try {
-    const zoom = qrVideoTrack()?.getCapabilities?.()?.zoom
-    console.info('[QR] zoom capability:', zoom || 'unsupported')
-    if (!zoom || typeof zoom.max !== 'number') return
-    const base = typeof zoom.min === 'number' && zoom.min > 0 ? zoom.min : 1
-    if (zoom.max <= base) return
-    qrZoomRange.min = base
-    qrZoomRange.max = zoom.max
-    const maxRatio = zoom.max / base
-    if (maxRatio <= 1.1) return
-    qrZoomMax.value = Math.min(4, maxRatio)
-    qrHardwareZoom.value = true
-  } catch {
-    // getCapabilities 不被支持时保持 CSS 缩放
-  }
-}
-
-const qrCalculateScanRegion = (video) => {
-  const width = video.videoWidth || 0
-  const height = video.videoHeight || 0
-  const smallest = Math.min(width, height)
-  if (!smallest) {
-    return { x: 0, y: 0, width: 1, height: 1, downScaledWidth: 1, downScaledHeight: 1 }
-  }
-  // 硬件变焦时解码整幅画面；否则按手势比例裁剪中心区域。
-  // 解码画布按区域大小自适应（400~800），区域越大保留的细节越多，小码更容易识别。
-  const zoom = qrHardwareZoom.value ? 1 : Math.max(1, qrZoomScale.value)
-  const size = Math.min(smallest, Math.max(32, Math.round((2 / 3) * smallest / zoom)))
-  const canvasSize = Math.min(800, Math.max(400, size))
-  return {
-    x: Math.round((width - size) / 2),
-    y: Math.round((height - size) / 2),
-    width: size,
-    height: size,
-    downScaledWidth: canvasSize,
-    downScaledHeight: canvasSize
-  }
-}
-
-const qrUpdateScanRegion = () => {
-  const scanner = qrScanner.value
-  const video = scanner?.$video
-  if (!scanner || !video) return
-  // qr-scanner 只在 loadedmetadata / play 时重算 scanRegion，缩放变化需要手动刷新
-  scanner._scanRegion = qrCalculateScanRegion(video)
-}
-
-// 把捏合倍率换算成驱动的 zoom 约束；用串行队列合并高频 touchmove
-const qrApplyHardwareZoom = async () => {
-  if (!qrHardwareZoom.value) return
-  qrZoomTarget = qrZoomScale.value
-  if (qrZoomLoopActive) return
-  qrZoomLoopActive = true
-  try {
-    while (qrZoomTarget !== null) {
-      const scale = qrZoomTarget
-      qrZoomTarget = null
-      const track = qrVideoTrack()
-      if (!track) break
-      const target = Math.min(qrZoomRange.max, Math.max(qrZoomRange.min, qrZoomRange.min * scale))
-      try {
-        // advanced 里的约束是尽力而为的，驱动不支持时会被忽略而不会抛错
-        await track.applyConstraints({ advanced: [{ zoom: target }] })
-      } catch {
-        qrHardwareZoom.value = false
-        qrZoomMax.value = 4
-        qrUpdateScanRegion()
-        break
-      }
-      // 有的 WebView/驱动会静默忽略 zoom 约束，检查实际生效值，没变化就退回 CSS 缩放
-      const applied = track.getSettings?.()?.zoom
-      if (typeof applied === 'number' && Math.abs(applied - target) > 0.3) {
-        qrHardwareZoom.value = false
-        qrZoomMax.value = 4
-        qrUpdateScanRegion()
-        break
-      }
-    }
-  } finally {
-    qrZoomLoopActive = false
-  }
-}
-
-const onQrTouchStart = (e) => {
-  if (e.touches.length === 2) {
-    qrPinchStartDistance = qrTouchDistance(e.touches)
-    qrPinchStartScale = qrZoomScale.value
-  }
-}
-
-const onQrTouchMove = (e) => {
-  if (e.touches.length !== 2) return
-  e.preventDefault()
-  const distance = qrTouchDistance(e.touches)
-  if (qrPinchStartDistance <= 0) return
-  const scale = qrPinchStartScale * (distance / qrPinchStartDistance)
-  qrZoomScale.value = Math.min(qrZoomMax.value, Math.max(1, scale))
-  if (qrHardwareZoom.value) {
-    qrApplyHardwareZoom()
-  } else {
-    qrUpdateScanRegion()
-  }
-}
-
-const onQrTouchEnd = (e) => {
-  if (e.touches.length < 2) {
-    qrPinchStartDistance = 0
-  }
-}
-
-const QR_FRONT_CAMERA_RE = /front|facetime|user|前置|前面/i
-const QR_BACK_CAMERA_RE = /back|rear|environment|wide|ultra|tele|main|后置|背面/i
-
-// 直接拿 InputDeviceInfo：Chrome 在设备对象上就能读 facingMode，比猜标签可靠
-const qrEnumerateCameras = async () => {
-  if (!navigator.mediaDevices?.enumerateDevices) return []
-  const devices = await navigator.mediaDevices.enumerateDevices()
-  return devices
-    .filter((device) => device.kind === 'videoinput')
-    .map((device, index) => {
-      let facing = ''
-      try {
-        const raw = device.getCapabilities?.().facingMode
-        facing = (Array.isArray(raw) ? raw[0] : raw) || ''
-      } catch {
-        // 部分实现不提供 InputDeviceInfo.getCapabilities
-      }
-      return {
-        id: device.deviceId,
-        label: device.label || `Camera ${index + 1}`,
-        facing,
-      }
-    })
-}
-
-const qrIsRearCamera = (camera) => {
-  if (camera.facing) return camera.facing === 'environment'
-  return QR_BACK_CAMERA_RE.test(camera.label) && !QR_FRONT_CAMERA_RE.test(camera.label)
-}
-
-// 只有平台把多颗后置镜头作为独立设备暴露时（例如 iOS Safari）才会出现切换入口。
-// 安卓 WebView 只暴露一个逻辑后置 camera，这里会得到 1，因此不显示按钮。
-const qrLoadCameras = async () => {
-  qrCameraList.value = []
-  qrCameraIndex.value = 0
-  try {
-    const cameras = await qrEnumerateCameras()
-    console.info('[QR] cameras:', cameras.map((c) => `${c.label}[${c.facing || 'unknown'}]`).join(', '))
-    const rear = cameras.filter(qrIsRearCamera)
-    console.info('[QR] rear cameras:', rear.length, rear.length > 1 ? '(switch entry shown)' : '(no switch entry)')
-    if (rear.length < 2) return
-    qrCameraList.value = rear.map(({ id, label }) => ({ id, label }))
-    const currentId = qrVideoTrack()?.getSettings?.().deviceId
-    const index = rear.findIndex((c) => c.id === currentId)
-    qrCameraIndex.value = index >= 0 ? index : 0
-  } catch (err) {
-    console.warn('List cameras failed:', err)
-  }
-}
-
-const switchQrCamera = async () => {
-  const scanner = qrScanner.value
-  if (!scanner || qrCameraList.value.length < 2 || qrSwitchingCamera.value) return
-  vibrate()
-  let nextIndex = (qrCameraIndex.value + 1) % qrCameraList.value.length
-  const currentId = qrVideoTrack()?.getSettings?.().deviceId
-  if (qrCameraList.value[nextIndex]?.id === currentId) {
-    nextIndex = (nextIndex + 1) % qrCameraList.value.length
-  }
-  qrSwitchingCamera.value = true
-  cameraReady.value = false
-  try {
-    qrZoomScale.value = 1
-    await scanner.setCamera(qrCameraList.value[nextIndex].id)
-    qrCameraIndex.value = nextIndex
-    qrRefreshZoomCapabilities()
-    qrUpdateScanRegion()
-    flashAvailable.value = await scanner.hasFlash()
-    flashOn.value = scanner.isFlashOn()
-  } catch (err) {
-    console.error('Switch camera failed:', err)
-    toast.error(t('config.scanFailed'))
-  } finally {
-    qrSwitchingCamera.value = false
-    cameraReady.value = true
-  }
-}
-
-
-const QR_ANDROID = /Android/i.test(navigator.userAgent)
-
-// Android WebView 默认只给 720p 左右的流，数码变焦裁剪后非常糊。
-// 先要一路高分辨率流，qr-scanner 检测到 srcObject 已存在时会直接复用。
-const qrAcquireHighResStream = async (deviceId) => {
-  if (!QR_ANDROID) return null
-  const base = deviceId
-    ? { deviceId: { exact: deviceId } }
-    : { facingMode: { ideal: 'environment' } }
-  const attempts = [
-    { ...base, width: { ideal: 3840 }, height: { ideal: 2160 } },
-    { ...base, width: { ideal: 1920 }, height: { ideal: 1080 } },
-    base,
-  ]
-  for (const video of attempts) {
-    try {
-      return await navigator.mediaDevices.getUserMedia({ audio: false, video })
-    } catch {
-      // 分辨率不被支持时继续降一档
-    }
-  }
-  return null
-}
-
-const qrLogStreamInfo = () => {
-  const settings = qrVideoTrack()?.getSettings?.() || {}
-  if (settings.width) {
-    console.info('[QR] stream:', `${settings.width}x${settings.height}@${settings.frameRate || '?'}`)
-  }
-}
-
-const onStartScan = async () => {
-  if (isScanning.value) {
-    await exitAddMode()
-    return
-  }
-  try {
-    const hasCamera = await QrScanner.hasCamera()
-    if (!hasCamera) {
-      toast.error(t('config.cameraNotSupported'))
-      await exitAddMode()
-      return
-    }
-    showQrScanner.value = true
-    isScanning.value = true
-    await nextTick()
-    const videoEl = document.getElementById('qr-reader')
-    if (!videoEl) {
-      await exitAddMode()
-      return
-    }
-    // 在 scanner.start() 之前挂高分辨率流，避免二次占用摄像头
-    const highResStream = await qrAcquireHighResStream()
-    if (highResStream) {
-      videoEl.srcObject = highResStream
-    }
-    const scanner = new QrScanner(
-      videoEl,
-      (result) => {
-        onQrScanSuccess(result.data)
-      },
-      {
-        // highlightScanRegion: true,
-        // highlightCodeOutline: true,
-        maxScansPerSecond: 5,
-        preferredCamera: 'environment',
-        calculateScanRegion: qrCalculateScanRegion,
-      }
-    )
-    qrScanner.value = scanner
-    await scanner.start()
-    cameraReady.value = true
-    qrLogStreamInfo()
-    qrRefreshZoomCapabilities()
-    qrUpdateScanRegion()
-    try {
-      flashAvailable.value = await scanner.hasFlash()
-    } catch {
-      flashAvailable.value = false
-    }
-    flashOn.value = scanner.isFlashOn()
-    await qrLoadCameras()
-  } catch (err) {
-    console.error('QR scan error:', err)
-    isScanning.value = false
-    showQrScanner.value = false
-    cameraReady.value = false
-    await exitAddMode()
-    if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
-      toast.error(t('config.cameraPermissionDenied'))
-    } else if (err?.name === 'NotFoundError') {
-      toast.error(t('config.cameraNotSupported'))
-    } else {
-      toast.error(t('config.scanFailed'))
-    }
-  }
-}
-
-const processTomlConfig = async (tomlText) => {
-  try {
-    const res = await api.configs.parseToml({ toml: tomlText })
-    const parsedData = res.data
-    if (parsedData && typeof parsedData === 'object') {
-      if (!newConfigName.value.trim()) {
-        const networkName = parsedData.network_identity?.network_name
-        if (networkName) {
-          newConfigName.value = networkName
-        } else {
-          newConfigName.value = t('config.tomlParseSuccess')
-        }
-      }
-      if (confirmCreateConfig()) {
-        config.value = formatBackendConfigToConfig(parsedData)
-        config.value._profile = selectedConfig.value
-        toast.success(t('config.scanSuccess'))
-        showCreateDialog.value = false
-        await nextTick()
-        await saveConfig()
-      }
-    }
-  } catch (err) {
-    toast.error(t('config.parseTomlFailed') + ': ' + (err.message || ''))
-    await exitAddMode()
-  }
-}
-
-const onQrScanSuccess = async (decodedText) => {
-  stopQrScanner()
-  await processTomlConfig(decodedText)
-}
-
-const onClipboardAdd = async () => {
-  try {
-    const text = await readFromClipboard()
-    if (!text || !text.trim()) {
-      toast.warning(t('config.clipboardEmpty'))
-      return
-    }
-    await processTomlConfig(text.trim())
-  } catch (err) {
-    if (err?.name === 'NotAllowedError') {
-      toast.error(t('config.clipboardPermissionDenied'))
-    } else {
-      toast.error(t('config.clipboardReadFailed'))
-    }
-  } finally {
-    await exitAddMode()
-  }
-}
-
-const toggleFlash = async () => {
-  if (qrScanner.value) {
-    try {
-      await qrScanner.value.toggleFlash()
-      flashOn.value = qrScanner.value.isFlashOn()
-      // turnFlashOff 会重建视频流，驱动侧的变焦会被重置，需要重新下发
-      qrRefreshZoomCapabilities()
-      if (qrHardwareZoom.value) {
-        qrApplyHardwareZoom()
-      } else {
-        qrUpdateScanRegion()
-      }
-    } catch {
-    }
-  }
-}
-
-const stopQrScanner = () => {
-  cameraReady.value = false
-  flashAvailable.value = false
-  flashOn.value = false
-  qrZoomScale.value = 1
-  qrHardwareZoom.value = false
-  qrZoomMax.value = 4
-  qrPinchStartDistance = 0
-  qrPinchStartScale = 1
-  qrZoomTarget = null
-  qrCameraList.value = []
-  qrCameraIndex.value = 0
-  qrSwitchingCamera.value = false
-  if (qrScanner.value) {
-    const scanner = qrScanner.value
-    qrScanner.value = null
-    isScanning.value = false
-    showQrScanner.value = false
-    scanner.stop()
-    scanner.destroy()
-  } else {
-    isScanning.value = false
-    showQrScanner.value = false
-  }
-}
 
 const confirmCreateConfig = () => {
   if (!newConfigName.value.trim()) {
@@ -3092,7 +2853,6 @@ const setupShowMode = async (mode) => {
 }
 
 const exitAddMode = async (showProfile) => {
-  stopQrScanner()
   showMode.value = 0
   showCreateDialog.value = false
   newConfigName.value = ''
@@ -3738,8 +3498,17 @@ html.dark .sk-breathe {
   margin: 0 0 8px;
 }
 
-.empty-quick-add {
-  width: 330px;
+.empty-actions {
+  width: 100%;
+  max-width: 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.empty-quick-add,
+.empty-custom-add {
+  width: 100%;
 }
 
 .empty-row {
@@ -3755,7 +3524,7 @@ html.dark .sk-breathe {
 }
 
 .empty-custom-add {
-  margin-top: 8px;
+  margin-top: 0;
   /*background-color: var(--color-surface-container);*/
 }
 
@@ -4180,6 +3949,22 @@ html.dark .sk-breathe {
   line-height: 1.4;
 }
 
+.check-highlight {
+  animation: check-target-pulse 1.8s ease;
+  border-radius: 12px;
+}
+
+@keyframes check-target-pulse {
+  0%, 40% {
+    box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb, 37, 99, 235), 0.5);
+    background-color: rgba(var(--color-primary-rgb, 37, 99, 235), 0.12);
+  }
+  100% {
+    box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb, 37, 99, 235), 0);
+    background-color: transparent;
+  }
+}
+
 .udp-fec-title {
   display: flex;
   align-items: center;
@@ -4228,6 +4013,20 @@ html.dark .sk-breathe {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
+}
+
+.input-row.single-column {
+  grid-template-columns: 1fr;
+}
+
+.subgroup-block {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.subgroup-block > .section-subtitle {
+  margin-bottom: 0;
 }
 
 .forward-content {
@@ -4793,136 +4592,6 @@ html.dark .port-forward-row {
   .port-forward-label {
     font-size: 11px;
   }
-}
-
-/* QR 全屏扫码遮罩 - 微信/支付宝风格 */
-.qr-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
-  background: #000;
-  touch-action: none;
-}
-
-.qr-scan-video {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  opacity: 0;
-  transition: opacity 0.3s ease;
-  transform-origin: center center;
-  will-change: transform;
-}
-
-.qr-scan-video.qr-camera-ready {
-  opacity: 1;
-}
-
-/* 摄像头加载中 */
-.qr-loading {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  background: #000;
-}
-
-.qr-loading-text {
-  margin-top: 16px;
-  font-size: 14px;
-  color: rgba(255, 255, 255, 0.6);
-}
-
-/* 半透明遮罩 + 透明扫描窗口 */
-.qr-mask-cutout {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 260px;
-  height: 260px;
-  transform: translate(-50%, -50%);
-  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 12px;
-  z-index: 1;
-  pointer-events: none;
-}
-
-/* 扫描线动画 */
-.qr-scan-line {
-  position: absolute;
-  left: 50%;
-  width: 240px;
-  height: 2px;
-  transform: translateX(-50%);
-  background: linear-gradient(90deg, transparent, rgba(64, 158, 255, 0.9), transparent);
-  z-index: 2;
-  pointer-events: none;
-  animation: qr-scan-line 2.5s ease-in-out infinite;
-}
-
-@keyframes qr-scan-line {
-  0%   { top: calc(50% - 130px); }
-  50%  { top: calc(50% + 130px); }
-  100% { top: calc(50% - 130px); }
-}
-
-.qr-overlay-header {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 3;
-  padding: calc(12px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px))) 16px 12px;
-  display: flex;
-  align-items: center;
-}
-
-.qr-back-btn {
-  color: #fff !important;
-  font-size: 18px !important;
-}
-
-.qr-camera-btn {
-  margin-left: auto;
-  color: #fff !important;
-}
-
-.qr-flash-btn {
-  position: absolute;
-  top: calc(50% + 160px);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 3;
-  color: #fff !important;
-}
-
-.qr-scan-hint {
-  position: absolute;
-  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
-  left: 0;
-  right: 0;
-  z-index: 3;
-  font-size: 14px;
-  color: rgba(255, 255, 255, 0.6);
-  text-align: center;
-}
-
-.qr-scan-zoom-hint {
-  position: absolute;
-  bottom: calc(56px + env(safe-area-inset-bottom, 0px));
-  left: 0;
-  right: 0;
-  z-index: 3;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.45);
-  text-align: center;
 }
 
 /* 分享配置二维码 */

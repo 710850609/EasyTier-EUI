@@ -368,10 +368,11 @@ class CoreForegroundAdapter(IEasyTierAdapter):
                 cost = route.get('cost', 0)
 
                 peer_uri = None
-                if route.get('feature_flag', {}).get('is_public_server', False):
-                    conns = peer_info.get('conns', [])
-                    if len(conns) > 0:
-                        peer_uri = conns[0].get('tunnel', {}).get('remote_addr', {}).get('url', {})
+                conns = peer_info.get('conns', [])
+                if len(conns) > 0:
+                    uri = conns[0].get('tunnel', {}).get('remote_addr', {}).get('url')
+                    if isinstance(uri, str) and uri:
+                        peer_uri = uri
 
                 if cost == 1:
                     lat_ms = et_util.get_latency_ms(peer_info)
