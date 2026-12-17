@@ -206,8 +206,17 @@ def _acquire_instance_lock() -> bool:
                         logging.warning(f"PID {existing_pid} 已被其他进程回收（cmdline={cmdline}），清理旧锁文件")
                         os.remove(pid_file)
                 else:
-                    # 其他平台，检查 PID 和 cmdline
-                    is_same_instance = (existing_pid == os.getpid() and 'EasyTier-EUI' in cmdline)
+                    # 其他平台，检查 PID 和 cmdline，防止 PID 被其他进程回收后误判为仍在运行
+                    is_same_instance = (existing_pid == os.getpid())
+                    cmdline_lower = cmdline.lower()
+                    eui_markers = (
+                        'easytier-eui', 'main_noui', 'main_desktop', 'main_ui',
+                        'http_dispatcher.http_server', 'http_dispatcher/http_server',
+                    )
+                    is_eui_process = any(m in cmdline_lower for m in eui_markers)
+                    if not is_same_instance and cmdline and not is_eui_process:
+                        logging.warning(f"PID {existing_pid} 已被其他进程回收（cmdline={cmdline}），清理旧锁文件")
+                        os.remove(pid_file)
                 if is_same_instance:
                     logging.info(f"服务 pid 未变，继续运行： 【{existing_pid}】")
                     return True

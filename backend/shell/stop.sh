@@ -69,4 +69,12 @@ else
     log "EasyTier-EUI 已停止"
 fi
 
-[ -t 0 ] && read -p "按 Enter 键关闭窗口..."
+# 交互终端下暂停等待回车（POSIX sh 不支持 read -p）
+pause() {
+    if [ -t 0 ]; then
+        printf '%s' "$1"
+        read -r _
+    fi
+}
+
+pause "按 Enter 键关闭窗口..."

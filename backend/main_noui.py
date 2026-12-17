@@ -40,6 +40,11 @@ def start_server(host: str = None, port: int = None) -> dict:
     # 1. 前置处理
     init_env()
 
+    # 先解析默认监听地址/端口：提权子进程模式下 handle._server 为 None，
+    # 必须在传入前解析并回传，否则调用方会拿到 None（导致 URL 变成 :None）
+    host = host or run_configs.EUI_RUN_HOST or '0.0.0.0'
+    port = port or run_configs.EUI_RUN_PORT or 5666
+
     # 2. 启动 HTTP 服务
     handle = _start_http(host, port, exit_on_failure=True)
     if handle is None:
@@ -216,6 +221,8 @@ def _start_http(host: str, port: int, exit_on_failure: bool = False) -> Optional
 
 def _stop_http(handle: ServerHandle, port: int):
     import urllib.request
+    if not port:
+        port = run_configs.EUI_RUN_PORT or 5666
     try:
         scheme = 'https' if _is_https_enabled() else 'http'
         url = f'{scheme}://127.0.0.1:{port}{BASE_URI}/api/settings/shutdown'
@@ -236,12 +243,14 @@ def _stop_http(handle: ServerHandle, port: int):
     except Exception as e:
         logger.exception(f"HTTP 关闭请求失败: {e}")
     finally:
-        if handle._server is not None:
+        # 无论句柄是本地 server 还是提权子进程，都在 HTTP 关闭失败时兜底停止，
+        # 避免遗留孤儿进程长期占用 server.pid 导致下次启动失败
+        if handle is not None:
             try:
                 handle.stop()
                 logger.info("已通过 handle.stop() 停止服务")
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug(f"handle.stop() 停止服务失败: {e}")
 
 
 

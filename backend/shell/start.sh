@@ -19,12 +19,20 @@ log() {
     echo "$msg" >> "$LOG_FILE"
 }
 
+# 交互终端下暂停等待回车（POSIX sh 不支持 read -p）
+pause() {
+    if [ -t 0 ]; then
+        printf '%s' "$1"
+        read -r _
+    fi
+}
+
 log "执行"
 
 # 检查文件是否存在
 if [ ! -f "$EXECUTABLE" ]; then
     log "错误：找不到可执行文件 $EXECUTABLE"
-    [ -t 0 ] && read -p "按 Enter 退出..."
+    pause "按 Enter 退出..."
     exit 1
 fi
 
@@ -32,19 +40,19 @@ chmod +x "$EXECUTABLE"
 
 # 检查是否已在运行
 if [ -f "$PID_FILE" ]; then
-    PID=$(cat "$PID_FILE")
-    if sudo kill -0 "$PID" 2>/dev/null; then
+    PID=$(tr -d '[:space:]' < "$PID_FILE" 2>/dev/null || true)
+    if [ -n "$PID" ] && ps -p "$PID" >/dev/null 2>&1; then
         # 进一步检查进程名，防止 PID 被其他进程回收导致误判
-        PROC_NAME=$(sudo ps -p "$PID" -o comm= 2>/dev/null || echo "")
+        PROC_NAME=$(ps -p "$PID" -o comm= 2>/dev/null | tr -d '[:space:]' || true)
         if [ "$PROC_NAME" = "$APP_NAME" ] || [ "$PROC_NAME" = "./$APP_NAME" ]; then
             log "EasyTier-EUI 已在运行 (PID: $PID)"
-            [ -t 0 ] && read -p "按 Enter 退出..."
+            pause "按 Enter 退出..."
             exit 1
         else
             log "PID $PID 已被其他进程回收（进程名=$PROC_NAME），清理旧锁文件"
         fi
     fi
-    sudo rm -f "$PID_FILE"
+    rm -f "$PID_FILE" 2>/dev/null || sudo rm -f "$PID_FILE"
 fi
 
 # 启动 EasyTier-EUI（前台等待密码确认后，再后台化）
@@ -55,7 +63,7 @@ LAUNCH_PID=$!
 # 等待 EasyTier-EUI 完成提权（内部弹密码框，确认后原进程退出，新进程写 PID 文件）
 log "等待 EasyTier-EUI 启动..."
 WAIT_SEC=0
-while [ $WAIT_SEC -lt 30 ]; do
+while [ $WAIT_SEC -lt 120 ]; do
     if [ -f "$PID_FILE" ]; then
         break
     fi
@@ -69,8 +77,8 @@ while [ $WAIT_SEC -lt 30 ]; do
 done
 
 if [ -f "$PID_FILE" ]; then
-    REAL_PID=$(cat "$PID_FILE")
-    if sudo kill -0 "$REAL_PID" 2>/dev/null; then
+    REAL_PID=$(tr -d '[:space:]' < "$PID_FILE" 2>/dev/null || true)
+    if [ -n "$REAL_PID" ] && ps -p "$REAL_PID" >/dev/null 2>&1; then
         log "EasyTier-EUI 已启动，PID: $REAL_PID"
     else
         log "警告：程序可能启动失败"
@@ -88,8 +96,8 @@ else
         echo "--- 启动日志 ---"
         tail -25 "$LOG_FILE" 2>/dev/null
         echo ""
-        read -p "按 Enter 键关闭窗口..."
     fi
+    pause "按 Enter 键关闭窗口..."
     exit 1
 fi
 
@@ -104,5 +112,5 @@ fi
 if [ -t 0 ]; then
     echo ""
     echo "程序已在后台运行，关闭此窗口不影响服务。关闭请运行 stop.sh"
-    read -p "按 Enter 键关闭窗口..."
 fi
+pause "按 Enter 键关闭窗口..."

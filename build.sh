@@ -81,7 +81,7 @@ ensure_build_info() {
   # 构建版本
   BUILD_VER="${PARAMS[build_ver]}"
   # 变更说明
-  CHANGE_NOTES="${PARAMS[change_notes]}"
+  CHANGE_NOTES="${CHANGE_NOTES:-${PARAMS[change_notes]}}"
   if [[ -z "${ET_VER}" || -z "${BUILD_VER}" ]]; then
       echo "没同时传入 et_ver, build_ver 立即获取构建信息"
      if [ -f "./build-info.sh" ]; then
@@ -213,6 +213,18 @@ build_fpk() {
     echo "设置 manifest 的 platform 为: ${platform}"
     sed -i "s|^[[:space:]]*os_min_version[[:space:]]*=.*|os_min_version=${os_min_version}|" "${app_name}/manifest"
     echo "设置 manifest 的 os_min_version 为: ${os_min_version}"
+
+    if [ -n "${CHANGE_NOTES}" ]; then
+      CHANGE_NOTES="$CHANGE_NOTES" awk '
+        /^changelog/ {
+          eq = index($0, "=")
+          print substr($0, 1, eq) " `" ENVIRON["CHANGE_NOTES"] "`"
+          next
+        }
+        { print }
+      ' "${app_name}/manifest" > "${app_name}/manifest.tmp" && mv "${app_name}/manifest.tmp" "${app_name}/manifest"
+      echo "设置 manifest 的 changelog 为更新说明"
+    fi
 
     echo "开始打包 fpk"
     # 检查签名证书与密钥文件是否存在，缺失则中止
