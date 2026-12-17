@@ -63,6 +63,17 @@ import { mdiFlashlight, mdiFlashlightOff, mdiCameraSwitchOutline } from '@mdi/js
 import toast from './toast.js'
 import { vibrate } from '../utils/haptic.js'
 
+const QR_ANDROID = /Android/i.test(navigator.userAgent)
+
+// 安卓 WebView 原生 BarcodeDetector 对屏幕上的密集二维码识别率偏低，强制使用 qr-scanner 自带 worker 解码器
+if (QR_ANDROID) {
+  try {
+    QrScanner._disableBarcodeDetector = true
+  } catch {
+    // 忽略：库内部字段不可写时保持默认引擎
+  }
+}
+
 const props = defineProps({
   show: { type: Boolean, default: false },
 })
@@ -86,6 +97,9 @@ let qrPinchStartDistance = 0
 let qrPinchStartScale = 1
 let qrZoomTarget = null
 let qrZoomLoopActive = false
+let qrScanRegionExpanded = false
+let qrScanRegionTimer = null
+const QR_REGION_SWITCH_INTERVAL = 2500
 
 const qrTouchDistance = (touches) => {
   if (!touches || touches.length < 2) return 0
@@ -128,6 +142,20 @@ const qrCalculateScanRegion = (video) => {
   if (!smallest) {
     return { x: 0, y: 0, width: 1, height: 1, downScaledWidth: 1, downScaledHeight: 1 }
   }
+  const cssZoomed = !qrHardwareZoom.value && qrZoomScale.value > 1.01
+  // 中心区域长时间未命中时，未放大画面下改用整帧扫描兜底
+  if (qrScanRegionExpanded && !cssZoomed) {
+    const longEdge = Math.max(width, height)
+    const scale = Math.min(1, 800 / longEdge)
+    return {
+      x: 0,
+      y: 0,
+      width,
+      height,
+      downScaledWidth: Math.max(1, Math.round(width * scale)),
+      downScaledHeight: Math.max(1, Math.round(height * scale))
+    }
+  }
   const zoom = qrHardwareZoom.value ? 1 : Math.max(1, qrZoomScale.value)
   const size = Math.min(smallest, Math.max(32, Math.round((2 / 3) * smallest / zoom)))
   const canvasSize = Math.min(800, Math.max(400, size))
@@ -146,6 +174,52 @@ const qrUpdateScanRegion = () => {
   const video = scanner?.$video
   if (!scanner || !video) return
   scanner._scanRegion = qrCalculateScanRegion(video)
+}
+
+const qrStopRegionFallback = () => {
+  if (qrScanRegionTimer !== null) {
+    clearInterval(qrScanRegionTimer)
+    qrScanRegionTimer = null
+  }
+  qrScanRegionExpanded = false
+}
+
+// 中心裁剪与整帧扫描交替尝试：密集小码靠中心区域保分辨率，偏位/大码靠整帧兜底
+const qrStartRegionFallback = () => {
+  qrStopRegionFallback()
+  qrScanRegionTimer = setInterval(() => {
+    if (!qrScanner.value) return
+    qrScanRegionExpanded = !qrScanRegionExpanded
+    qrUpdateScanRegion()
+    console.info('[QR] scan region:', qrScanRegionExpanded ? 'full-frame fallback' : 'center-2/3')
+  }, QR_REGION_SWITCH_INTERVAL)
+}
+
+const qrApplyContinuousFocus = async (track = qrVideoTrack()) => {
+  if (!track?.applyConstraints) return false
+  let modes = []
+  try {
+    const raw = track.getCapabilities?.().focusMode
+    modes = Array.isArray(raw) ? raw : raw ? [raw] : []
+  } catch {
+    // getCapabilities 不被支持
+  }
+  console.info('[QR] focus capability:', modes.length ? modes.join(',') : 'unsupported')
+  const focusMode = modes.includes('continuous')
+    ? 'continuous'
+    : modes.includes('continuous-video')
+      ? 'continuous-video'
+      : ''
+  if (!focusMode) return false
+  try {
+    await track.applyConstraints({ advanced: [{ focusMode }] })
+    const applied = track.getSettings?.().focusMode
+    console.info('[QR] focus applied:', applied || 'unknown')
+    return true
+  } catch (err) {
+    console.info('[QR] continuous focus apply failed:', err?.name || err?.message || err)
+    return false
+  }
 }
 
 const qrApplyHardwareZoom = async () => {
@@ -272,6 +346,8 @@ const switchQrCamera = async () => {
     qrCameraIndex.value = nextIndex
     qrRefreshZoomCapabilities()
     qrUpdateScanRegion()
+    qrStartRegionFallback()
+    await qrApplyContinuousFocus()
     flashAvailable.value = await scanner.hasFlash()
     flashOn.value = scanner.isFlashOn()
   } catch (err) {
@@ -283,22 +359,25 @@ const switchQrCamera = async () => {
   }
 }
 
-const QR_ANDROID = /Android/i.test(navigator.userAgent)
-
 const qrAcquireHighResStream = async (deviceId) => {
   if (!QR_ANDROID) return null
   const base = deviceId
     ? { deviceId: { exact: deviceId } }
     : { facingMode: { ideal: 'environment' } }
+  // 优先 1080p@30fps：4K 流在部分安卓机型上帧率/对焦更差，仅取流失败后再尝试；
+  // 60fps 单帧曝光更短，室内拍屏幕反而容易糊/噪点多
   const attempts = [
-    { ...base, width: { ideal: 3840 }, height: { ideal: 2160 } },
-    { ...base, width: { ideal: 1920 }, height: { ideal: 1080 } },
-    base,
+    { label: '1080p', video: { ...base, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } } },
+    { label: '4K', video: { ...base, width: { ideal: 3840 }, height: { ideal: 2160 }, frameRate: { ideal: 30 } } },
+    { label: 'default', video: base },
   ]
-  for (const video of attempts) {
+  for (const attempt of attempts) {
     try {
-      return await navigator.mediaDevices.getUserMedia({ audio: false, video })
-    } catch {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: attempt.video })
+      console.info('[QR] stream acquired:', attempt.label)
+      return stream
+    } catch (err) {
+      console.info('[QR] stream attempt failed:', attempt.label, err?.name || err?.message || err)
       // 分辨率不被支持时继续降一档
     }
   }
@@ -306,13 +385,25 @@ const qrAcquireHighResStream = async (deviceId) => {
 }
 
 const qrLogStreamInfo = () => {
-  const settings = qrVideoTrack()?.getSettings?.() || {}
+  const track = qrVideoTrack()
+  const settings = track?.getSettings?.() || {}
   if (settings.width) {
-    console.info('[QR] stream:', `${settings.width}x${settings.height}@${settings.frameRate || '?'}`)
+    console.info(
+      '[QR] stream:',
+      `${settings.width}x${settings.height}@${settings.frameRate || '?'}`,
+      {
+        deviceId: settings.deviceId,
+        facingMode: settings.facingMode,
+        focusMode: settings.focusMode,
+        zoom: settings.zoom,
+        label: track?.label || '',
+      }
+    )
   }
 }
 
 const stopQrScanner = () => {
+  qrStopRegionFallback()
   cameraReady.value = false
   flashAvailable.value = false
   flashOn.value = false
@@ -355,6 +446,7 @@ const toggleFlash = async () => {
       await qrScanner.value.toggleFlash()
       flashOn.value = qrScanner.value.isFlashOn()
       qrRefreshZoomCapabilities()
+      qrApplyContinuousFocus()
       if (qrHardwareZoom.value) {
         qrApplyHardwareZoom()
       } else {
@@ -391,7 +483,7 @@ const startScan = async () => {
       videoEl,
       (result) => onQrScanSuccess(result.data),
       {
-        maxScansPerSecond: 5,
+        maxScansPerSecond: 10,
         preferredCamera: 'environment',
         calculateScanRegion: qrCalculateScanRegion,
       }
@@ -399,9 +491,12 @@ const startScan = async () => {
     qrScanner.value = scanner
     await scanner.start()
     cameraReady.value = true
+    console.info('[QR] decoder engine:', QrScanner._disableBarcodeDetector ? 'worker' : 'auto')
+    await qrApplyContinuousFocus()
     qrLogStreamInfo()
     qrRefreshZoomCapabilities()
     qrUpdateScanRegion()
+    qrStartRegionFallback()
     try {
       flashAvailable.value = await scanner.hasFlash()
     } catch {

@@ -2564,7 +2564,7 @@ watch(showShareConfigType, async (newVal) => {
       const configStr = resp.data
       const svg = await QRCode.toString(configStr, {
         type: 'svg',
-        errorCorrectionLevel: 'L',
+        errorCorrectionLevel: 'M',
         margin: 4,
         color: { dark: '#000000', light: '#ffffff' },
       })

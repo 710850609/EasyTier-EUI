@@ -43,16 +43,31 @@
           <p class="wizard-desc">{{ t('config.wizard.chooseModeDesc') }}</p>
           <div class="role-grid">
             <button type="button" class="role-card" @click="chooseMode('create')">
-              <div class="role-title">{{ t('config.wizard.modeCreate') }}</div>
-              <div class="role-desc">{{ t('config.wizard.modeCreateDesc') }}</div>
+              <span class="role-icon">
+                <svg-icon type="mdi" :path="mdiPlusBoxOutline" size="24" color="var(--color-primary, #2563eb)" />
+              </span>
+              <div class="role-content">
+                <div class="role-title">{{ t('config.wizard.modeCreate') }}</div>
+                <div class="role-desc">{{ t('config.wizard.modeCreateDesc') }}</div>
+              </div>
             </button>
             <button type="button" class="role-card" :disabled="joinLoading" @click="joinByScan">
-              <div class="role-title">{{ t('config.wizard.modeScanJoin') }}</div>
-              <div class="role-desc">{{ t('config.wizard.modeScanJoinDesc') }}</div>
+              <span class="role-icon">
+                <svg-icon type="mdi" :path="mdiQrcodeScan" size="24" color="var(--color-primary, #2563eb)" />
+              </span>
+              <div class="role-content">
+                <div class="role-title">{{ t('config.wizard.modeScanJoin') }}</div>
+                <div class="role-desc">{{ t('config.wizard.modeScanJoinDesc') }}</div>
+              </div>
             </button>
             <button type="button" class="role-card" :disabled="joinLoading" @click="joinByClipboard">
-              <div class="role-title">{{ t('config.wizard.modeClipboardJoin') }}</div>
-              <div class="role-desc">{{ t('config.wizard.modeClipboardJoinDesc') }}</div>
+              <span class="role-icon">
+                <svg-icon type="mdi" :path="mdiClipboardTextOutline" size="24" color="var(--color-primary, #2563eb)" />
+              </span>
+              <div class="role-content">
+                <div class="role-title">{{ t('config.wizard.modeClipboardJoin') }}</div>
+                <div class="role-desc">{{ t('config.wizard.modeClipboardJoinDesc') }}</div>
+              </div>
             </button>
           </div>
           <div v-if="joinLoading" class="wizard-loading">
@@ -322,7 +337,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import QRCode from 'qrcode'
 import SvgIcon from '@jamescoyle/vue-icon'
-import { mdiEye, mdiEyeOff } from '@mdi/js'
+import { mdiEye, mdiEyeOff, mdiPlusBoxOutline, mdiQrcodeScan, mdiClipboardTextOutline } from '@mdi/js'
 import api from '../utils/api.js'
 import toast from './toast.js'
 import { copyToClipboard, readFromClipboard } from '../utils/clipboard.js'
@@ -696,7 +711,7 @@ const loadShareQr = async (profile) => {
     shareConfigStr.value = resp.data
     const svg = await QRCode.toString(resp.data, {
       type: 'svg',
-      errorCorrectionLevel: 'L',
+      errorCorrectionLevel: 'M',
       margin: 4,
       color: { dark: '#000000', light: '#ffffff' },
     })
@@ -931,6 +946,9 @@ onUnmounted(() => {
 }
 
 .role-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
   text-align: left;
   padding: 16px;
   border-radius: 12px;
@@ -940,6 +958,22 @@ onUnmounted(() => {
   transition: border-color 0.2s, background-color 0.2s, transform 0.15s;
   font: inherit;
   color: inherit;
+}
+
+.role-icon {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(var(--color-primary-rgb, 37, 99, 235), 0.10);
+}
+
+.role-content {
+  flex: 1;
+  min-width: 0;
 }
 
 .role-card:hover,
@@ -1288,8 +1322,8 @@ onUnmounted(() => {
 
 .share-qr,
 .share-qr-placeholder {
-  width: 220px;
-  height: 220px;
+  width: 240px;
+  height: 240px;
   border-radius: 10px;
   background: #fff;
   object-fit: contain;
