@@ -57,6 +57,13 @@
       "uri": "tcp://et.basd1.de:11010",
       "owner": "宇智波希(神の节点)",
       "dynamic": false
+    },
+    "tcp://easytier.weiai.org.cn:11010": {
+      "status": 1,
+      "updateTime": 1797903585,
+      "uri": "tcp://easytier.weiai.org.cn:11010",
+      "owner": "<a href=\"https://weiai.org.cn/\">唯爱</a>",
+      "dynamic": false
     }
   }
 }
