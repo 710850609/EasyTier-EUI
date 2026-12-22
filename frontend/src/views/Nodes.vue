@@ -1230,6 +1230,32 @@ const stopService = async () => {
 
 // 实际项目中这里调用 HTTP API
 onMounted(async () => {
+  // 屏幕大小变化时，更新模式并重新加载对应设置。
+  // 监听必须在异步加载之前注册：飞牛 App 切换桌面模式时可能先以移动端视口加载页面，
+  // 随后再调整为桌面宽度；若等 loadConfigs() 返回后才监听，就会漏掉这次 resize，
+  // 导致布局已切换为桌面侧栏，而节点页仍停留在移动端卡片模式。
+  let resizeTimer = null
+  const applyViewportMode = (newIsMobile) => {
+    if (newIsMobile === isMobile.value) return
+    isMobile.value = newIsMobile
+    // PC 强制表格，移动端按用户设置
+    useMobileList.value = newIsMobile ? (() => {
+      const raw = localStorage.getItem(NODES_SETTINGS_MOBILE_KEY)
+      let settings = {}
+      try { settings = JSON.parse(raw) || {} } catch {}
+      return settings.cardList ?? newIsMobile
+    })() : false
+    // 重新加载对应模式的设置
+    loadSettings()
+  }
+  resizeHandler = () => {
+    clearTimeout(resizeTimer)
+    resizeTimer = setTimeout(() => {
+      applyViewportMode(window.innerWidth < 768)
+    }, 200)
+  }
+  window.addEventListener('resize', resizeHandler)
+
   loadSettings()
   try {
     await loadConfigs()
@@ -1241,27 +1267,8 @@ onMounted(async () => {
     return
   }
   if (isUnmounted.value) return
-  // 屏幕大小变化时，更新模式并重新加载对应设置
-  let resizeTimer = null
-  resizeHandler = () => {
-    clearTimeout(resizeTimer)
-    resizeTimer = setTimeout(() => {
-      const newIsMobile = window.innerWidth < 768
-      if (newIsMobile !== isMobile.value) {
-        isMobile.value = newIsMobile
-        // PC 强制表格，移动端按用户设置
-        useMobileList.value = newIsMobile ? (() => {
-          const raw = localStorage.getItem(NODES_SETTINGS_MOBILE_KEY)
-          let settings = {}
-          try { settings = JSON.parse(raw) || {} } catch {}
-          return settings.cardList ?? newIsMobile
-        })() : false
-        // 重新加载对应模式的设置
-        loadSettings()
-      }
-    }, 200)
-  }
-  window.addEventListener('resize', resizeHandler)
+  // 异步加载期间视口可能已经切换（如飞牛桌面模式），补一次同步
+  applyViewportMode(window.innerWidth < 768)
   // 绑定滚动事件用于虚拟滚动
   if (tableWrapper.value) {
     tableScrollHandler = handleTableScroll

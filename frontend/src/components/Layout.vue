@@ -109,6 +109,10 @@ provide('quickSetupOpen', quickSetupOpen)
 
 // 仓库统计信息（下载量 + Stars），由 SideMenu / Settings 消费
 const repoStats = reactive({ stars: null, totalDownload: null })
+// 应用 release 信息（稳定版/预发布版），供设置页等直接复用，避免重复请求 GitHub
+const releaseInfo = ref({})
+// 基础版本信息（构建版本 / 内核版本），供设置页首屏直接复用
+const versionInfo = reactive({ buildVersion: '', etVersion: '' })
 const repoStatsLoading = ref(false)
 let repoStatsLoaded = false
 let repoStatsRetryTimer = null
@@ -127,10 +131,15 @@ const loadRepoStats = async (force = false) => {
       if (data.platform) {
         setCurrentPlatform(data.platform)
       }
+      if (data.build_version) versionInfo.buildVersion = data.build_version
+      if (data.et_version) versionInfo.etVersion = data.et_version
       const stars = data.repo_stars?.stars
       if (typeof stars === 'number') repoStats.stars = stars
       const totalDownload = data.release_info?.total_download
       if (typeof totalDownload === 'number') repoStats.totalDownload = totalDownload
+      if (data.release_info && (data.release_info.latest_release?.version || data.release_info.latest_prerelease?.version)) {
+        releaseInfo.value = data.release_info
+      }
       const hasData = (repoStats.stars ?? 0) > 0 || (repoStats.totalDownload ?? 0) > 0
       const releaseMissing = !data.release_info?.latest_release?.version && !data.release_info?.latest_prerelease?.version
       if (hasData && !releaseMissing) {
@@ -158,6 +167,8 @@ const loadRepoStats = async (force = false) => {
 }
 
 provide('repoStats', readonly(repoStats))
+provide('releaseInfo', readonly(releaseInfo))
+provide('versionInfo', readonly(versionInfo))
 provide('loadRepoStats', loadRepoStats)
 
 // 缓存已创建的异步组件，避免重复调用 defineAsyncComponent
@@ -441,21 +452,27 @@ html.fnos-custom-nav .layout.is-mobile .fnos-custom-header {
 html.fnos-custom-nav .layout.is-mobile .fnos-custom-header::before {
   content: '';
   position: absolute;
-  inset: 0;
+  inset: 0 0 -20px 0;
   z-index: -1;
-  background: rgba(var(--color-body-rgb, 244, 245, 248), 0.72);
+  background: rgba(var(--color-body-rgb, 244, 245, 248), 0.80);
   backdrop-filter: blur(24px) saturate(160%);
   -webkit-backdrop-filter: blur(24px) saturate(160%);
   -webkit-mask-image: linear-gradient(
     to bottom,
     rgba(0, 0, 0, 1) 0%,
-    rgba(0, 0, 0, 1) 68%,
+    rgba(0, 0, 0, 1) 70%,
+    rgba(0, 0, 0, 0.82) 80%,
+    rgba(0, 0, 0, 0.5) 89%,
+    rgba(0, 0, 0, 0.18) 95%,
     rgba(0, 0, 0, 0) 100%
   );
   mask-image: linear-gradient(
     to bottom,
     rgba(0, 0, 0, 1) 0%,
-    rgba(0, 0, 0, 1) 68%,
+    rgba(0, 0, 0, 1) 70%,
+    rgba(0, 0, 0, 0.82) 80%,
+    rgba(0, 0, 0, 0.5) 89%,
+    rgba(0, 0, 0, 0.18) 95%,
     rgba(0, 0, 0, 0) 100%
   );
   pointer-events: none;
@@ -475,21 +492,27 @@ html.fnos-custom-nav .layout.is-mobile .mobile-submenu-title {
 html.fnos-custom-nav .layout.is-mobile .mobile-submenu-title::before {
   content: '';
   position: absolute;
-  inset: 0;
+  inset: 0 0 -18px 0;
   z-index: -1;
-  background: rgba(var(--color-body-rgb, 244, 245, 248), 0.72);
+  background: rgba(var(--color-body-rgb, 244, 245, 248), 0.80);
   backdrop-filter: blur(24px) saturate(160%);
   -webkit-backdrop-filter: blur(24px) saturate(160%);
   -webkit-mask-image: linear-gradient(
     to bottom,
     rgba(0, 0, 0, 1) 0%,
-    rgba(0, 0, 0, 1) 74%,
+    rgba(0, 0, 0, 1) 78%,
+    rgba(0, 0, 0, 0.82) 86%,
+    rgba(0, 0, 0, 0.5) 93%,
+    rgba(0, 0, 0, 0.18) 97%,
     rgba(0, 0, 0, 0) 100%
   );
   mask-image: linear-gradient(
     to bottom,
     rgba(0, 0, 0, 1) 0%,
-    rgba(0, 0, 0, 1) 74%,
+    rgba(0, 0, 0, 1) 78%,
+    rgba(0, 0, 0, 0.82) 86%,
+    rgba(0, 0, 0, 0.5) 93%,
+    rgba(0, 0, 0, 0.18) 97%,
     rgba(0, 0, 0, 0) 100%
   );
   pointer-events: none;
@@ -506,22 +529,28 @@ html.fnos-custom-nav.no-glass .layout.is-mobile .mobile-submenu-title::before {
 }
 
 html.fnos-custom-nav.no-glass .layout.is-mobile .fnos-custom-header::before {
-  inset: 0 0 -14px 0;
+  inset: 0 0 -20px 0;
   background: linear-gradient(
     to bottom,
-    var(--color-body) 0%,
-    var(--color-body) 72%,
-    transparent 100%
+    rgba(var(--color-body-rgb, 244, 245, 248), 1) 0%,
+    rgba(var(--color-body-rgb, 244, 245, 248), 1) 70%,
+    rgba(var(--color-body-rgb, 244, 245, 248), 0.82) 80%,
+    rgba(var(--color-body-rgb, 244, 245, 248), 0.5) 89%,
+    rgba(var(--color-body-rgb, 244, 245, 248), 0.18) 95%,
+    rgba(var(--color-body-rgb, 244, 245, 248), 0) 100%
   );
 }
 
 html.fnos-custom-nav.no-glass .layout.is-mobile .mobile-submenu-title::before {
-  inset: 0 0 -12px 0;
+  inset: 0 0 -18px 0;
   background: linear-gradient(
     to bottom,
-    var(--color-body) 0%,
-    var(--color-body) 82%,
-    transparent 100%
+    rgba(var(--color-body-rgb, 244, 245, 248), 1) 0%,
+    rgba(var(--color-body-rgb, 244, 245, 248), 1) 78%,
+    rgba(var(--color-body-rgb, 244, 245, 248), 0.82) 86%,
+    rgba(var(--color-body-rgb, 244, 245, 248), 0.5) 93%,
+    rgba(var(--color-body-rgb, 244, 245, 248), 0.18) 97%,
+    rgba(var(--color-body-rgb, 244, 245, 248), 0) 100%
   );
 }
 </style>

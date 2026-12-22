@@ -209,10 +209,19 @@
                 <span class="setting-label">{{ $t('settings.currentVersion') }}</span>
                 <span class="version-value">{{ buildVersion }}</span>
               </div>
-              <var-button type="primary" size="small" @click="getEuiReleaseInfo(true, true)" auto-loading>
+              <var-button type="primary" size="small" @click="getEuiReleaseInfo(true, true)" auto-loading :loading="isFetchingEuiReleaseInfo">
                 <var-icon name="refresh" size="18" />
                 {{ $t('settings.checkUpdate') }}
               </var-button>
+            </div>
+            <div class="setting-row" v-if="isFetchingEuiReleaseInfo && !euiReleaseInfo?.latest_release?.version">
+              <div class="version-info-block">
+                <span class="setting-label">{{ $t('settings.stableVersion') }}</span>
+                <span class="version-value version-value--loading">
+                  <var-loading type="circle" size="small" />
+                  {{ $t('settings.toast.fetchingVersion') }}
+                </span>
+              </div>
             </div>
             <div class="setting-row" v-if="euiReleaseInfo?.latest_release?.version">
               <div class="version-info-block">
@@ -730,7 +739,7 @@ import {
 } from '../config/theme.js'
 import {
   kernelNotifyEnabled, kernelNotifySaving, appNotifyLevel, appNotifySavingLevel, appNotifyLevelSaving,
-  setKernelNotify, setAppNotifyLevel, applyUpdateNotifySettings,
+  setKernelNotify, setAppNotifyLevel, applyUpdateNotifySettings, checkUpdates,
 } from '../composables/useUpdateNotify.js'
 import { VCONSOLE_ENABLED_KEY } from '../config/storage-keys.js'
 import { isHapticEnabled, setHapticEnabled, isHapticSupported, vibrate } from '../utils/haptic.js'
@@ -779,6 +788,7 @@ const changingPeerSource = ref(false)
 const testPeerSourceEnabled = ref(false)
 const vConsoleInstance = ref(null)
 const isFetchingVersionList = ref(false)
+const isFetchingEuiReleaseInfo = ref(false)
 const isFetchingGithubMirrors = ref(false)
 const etVersion = ref({ version: '', raw_version: '', latest_version: '', selected_version: '' })
 const etVersionList = ref([])
@@ -795,6 +805,7 @@ const platform = ref('')
 const isMobile = ref(window.innerWidth < 768)
 const switchSize = computed(() => (isMobile.value ? 20 : 16))
 let resizeHandler = null
+let isUnmounted = false
 // 内核安装 / 应用更新任务：由全局任务中心持有（切页不中断），页面只读进度
 const etInstallTask = useTask(TASK_IDS.KERNEL_INSTALL)
 const updateTask = useTask(TASK_IDS.APP_UPDATE)
@@ -928,7 +939,34 @@ const hasNewVersion = computed(() => etVersion.value.version && etVersion.value.
 const currentThemeMode = computed(() => themeMode.value)
 
 const repoStats = inject('repoStats', null)
+const releaseInfo = inject('releaseInfo', null)
+const versionInfo = inject('versionInfo', null)
 const loadRepoStats = inject('loadRepoStats', null)
+
+// 复用 Layout 已拉取的 release_info / 版本号，进入设置页即可立即展示
+if (releaseInfo) {
+  watch(releaseInfo, (val) => {
+    if (!val) return
+    if (!val.latest_release?.version && !val.latest_prerelease?.version) return
+    const currentTime = euiReleaseInfo.value?.update_time || 0
+    if (!euiReleaseInfo.value?.latest_release?.version || (val.update_time || 0) >= currentTime) {
+      euiReleaseInfo.value = val
+    }
+  }, { immediate: true })
+}
+
+if (versionInfo) {
+  watch(versionInfo, (val) => {
+    if (!val) return
+    const fetchingText = t('settings.toast.fetchingVersion')
+    if (val.buildVersion && (!buildVersion.value || buildVersion.value === fetchingText)) {
+      buildVersion.value = val.buildVersion
+    }
+    if (val.etVersion && !etVersion.value.version) {
+      etVersion.value.version = val.etVersion
+    }
+  }, { immediate: true })
+}
 
 const LOCALE_TAG_MAP = {
   zh: 'zh-CN',
@@ -1237,6 +1275,9 @@ const getEtReleaseInfo = async (refresh = false, showTip = true) => {
     if (refresh && showTip) {      
       toast.success(t('settings.toast.versionRefreshed') + '\n' + formatDate(new Date(resp.data.update_time)))
     }
+    if (refresh) {
+      await checkUpdates(false)
+    }
   } catch (e) {
     console.error('获取版本列表失败:', e)
   } finally {
@@ -1333,10 +1374,12 @@ const jumpToUrl = () => {
 }
 
 const getSysInfo = async () => {
+  const fetchingText = t('settings.toast.fetchingVersion')
+  const hasInitialBuildVersion = !!buildVersion.value && buildVersion.value !== fetchingText
+  if (!buildVersion.value) buildVersion.value = fetchingText
   try {
-    buildVersion.value = t('settings.toast.fetchingVersion')
     const { data } = await api.settings.getSysInfo()
-    buildVersion.value = data.build_version
+    buildVersion.value = data.build_version || buildVersion.value
     installPath.value = data.install_path
     forUser.value = data.for_user
     platform.value = data.platform
@@ -1365,7 +1408,9 @@ const getSysInfo = async () => {
     }
   } catch (e) {
     console.error('获取版本号失败:', e)
-    buildVersion.value = t('settings.toast.fetchVersionFailed')
+    if (!hasInitialBuildVersion && (!buildVersion.value || buildVersion.value === fetchingText)) {
+      buildVersion.value = t('settings.toast.fetchVersionFailed')
+    }
   }
 }
 
@@ -1540,15 +1585,51 @@ const downloadLog = async () => {
   deliverDownloadUrl(finalUrl)
 }
 
+const EUI_RELEASE_RETRY_DELAYS = [3000, 8000, 15000]
+let euiReleaseRetryTimer = null
+let euiReleaseRetryCount = 0
+
+const clearEuiReleaseRetry = () => {
+  if (euiReleaseRetryTimer) {
+    clearTimeout(euiReleaseRetryTimer)
+    euiReleaseRetryTimer = null
+  }
+}
+
+const scheduleEuiReleaseRetry = () => {
+  if (euiReleaseRetryTimer || euiReleaseRetryCount >= EUI_RELEASE_RETRY_DELAYS.length) return
+  const delay = EUI_RELEASE_RETRY_DELAYS[euiReleaseRetryCount++]
+  euiReleaseRetryTimer = setTimeout(() => {
+    euiReleaseRetryTimer = null
+    if (isUnmounted) return
+    getEuiReleaseInfo(false, false)
+  }, delay)
+}
+
 const getEuiReleaseInfo = async (refresh = false, showTip = true) => {
+  if (refresh) clearEuiReleaseRetry()
+  isFetchingEuiReleaseInfo.value = true
   try {
     const { data } = await api.etEui.getReleaseInfo({ refresh, no_assets: true })
     euiReleaseInfo.value = data
+    const hasRelease = !!(data?.latest_release?.version || data?.latest_prerelease?.version)
+    if (hasRelease) {
+      euiReleaseRetryCount = 0
+      clearEuiReleaseRetry()
+    } else if (!refresh) {
+      // 后端无缓存时首次请求会立即返回空数据并在后台刷新，短延迟补查几次
+      scheduleEuiReleaseRetry()
+    }
     if (refresh && showTip) {
       toast.success(t('settings.versionRefreshed', { update_time: formatDate(data.update_time) }))
     }
+    if (refresh) {
+      await checkUpdates(false)
+    }
   } catch (e) {
     console.error('获取易组网版本信息失败:', e)
+  } finally {
+    isFetchingEuiReleaseInfo.value = false
   }
 }
 
@@ -1661,15 +1742,27 @@ onMounted(() => {
   }
 
   // 并行加载所有初始化数据（互不依赖，任一失败不影响其他）
-  Promise.allSettled([
+  // 版本列表/发布信息走缓存优先（refresh=false）：有缓存立即展示，过期由后端后台刷新；
+  // 手动点击「检查更新」/ 刷新按钮时才强制同步刷新 GitHub 数据
+  const initTasks = [
     getSysInfo(),
-    getEtReleaseInfo(true, false),
-    getEuiReleaseInfo(true, false),
-  ])
+    getEtReleaseInfo(false, false),
+  ]
+  // Layout 已经拉取过 release_info 时直接复用，缺失时才由设置页兜底请求
+  const hasLayoutReleaseInfo = !!(
+    euiReleaseInfo.value?.latest_release?.version ||
+    euiReleaseInfo.value?.latest_prerelease?.version
+  )
+  if (!hasLayoutReleaseInfo) {
+    initTasks.push(getEuiReleaseInfo(false, false))
+  }
+  Promise.allSettled(initTasks)
   loadRepoStats?.()
 })
 
 onUnmounted(() => {
+  isUnmounted = true
+  clearEuiReleaseRetry()
   if (resizeHandler) {
     window.removeEventListener('resize', resizeHandler)
     resizeHandler = null
@@ -2005,6 +2098,12 @@ onUnmounted(() => {
   font-size: 12px;
   font-weight: 400;
   color: var(--color-text-secondary);
+}
+
+.version-value--loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .setting-label {

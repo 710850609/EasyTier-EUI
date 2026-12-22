@@ -193,7 +193,7 @@ def get_release_info(params: dict, *args, **kwargs) -> dict:
 
     with _et_release_refresh_lock:
         cached = _read_et_release_cache(release_file)
-        if cached is not None:
+        if cached is not None and not refresh:
             cached_diff = int(time.time() * 1000) - cached.get('update_time', 0)
             if cached_diff < ET_RELEASE_CACHE_TTL:
                 return cached

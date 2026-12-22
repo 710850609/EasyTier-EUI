@@ -719,6 +719,21 @@ html.dark .var-popup__content.var-popup--left::before {
   margin: 10px 5px 10px 5px;
 }
 
+/* 飞牛 custom 容器：居中弹窗避开状态栏和右上角胶囊菜单 */
+html.fnos-custom-nav .var-popup--center {
+  margin-top: calc(
+    var(--safe-area-inset-top, 0px) + var(--fnos-custom-nav-extra-top, 0px) + 8px
+  ) !important;
+  margin-bottom: calc(var(--safe-area-inset-bottom, 0px) + 12px) !important;
+  max-height: calc(
+    var(--app-height, 100vh) -
+    var(--safe-area-inset-top, 0px) -
+    var(--fnos-custom-nav-extra-top, 0px) -
+    var(--safe-area-inset-bottom, 0px) -
+    20px
+  ) !important;
+}
+
 /* var-paper 基础面：实色卡片，默认无玻璃高光条、无内发光边框
  * 玻璃质感仅保留给弹窗类容器（var-popup / var-dialog / var-select），
  * 页面级卡片一律走扁平实阴影，避免视觉焦点被过多玻璃元素分散。
