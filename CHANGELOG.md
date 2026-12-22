@@ -1,4 +1,4 @@
-## 
+## 3.0
 - 新增：新增配置项：自动获取公网IPv6、共享公网IPv6子网、公网IPv6子网前缀
 - 优化：分享网络配置，支持识别混合自建stun节点或社区节点
 - 修复：win系统支持下载20261109版本 natmap
@@ -34,6 +34,8 @@
 - 优化：新快速组网向导
 - 优化：界面UI
 ----
+- 优化：界面UI
+----
 - New: Added config options: auto-acquire public IPv6, share public IPv6 subnet, and public IPv6 subnet prefix
 - Improved: Shared network config now supports identifying mixed self-hosted STUN nodes or community nodes
 - Fixed: Windows now supports downloading natmap version 20261109
@@ -67,6 +69,8 @@
 - Improved: QR code scanning recognition success rate
 - Improved: Feiniu app icon
 - Improved: New quick network setup wizard
+- Improved: UI
+----
 - Improved: UI
 ----
 
