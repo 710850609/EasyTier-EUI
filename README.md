@@ -140,32 +140,15 @@ Docker 镜像支持多架构：
 
 ### 大屏界面
 
-| 节点管理 | 配置管理 |
-|----------|----------|
-| ![节点管理](assets/nodes-pc1.png) | ![配置管理](assets/config-pc3.png) |
-| ![节点管理](assets/nodes-pc2.png) | ![配置管理](assets/config-pc1.png) |
-
-| 配置管理 | 应用下载 |
-|----------|----------|
-| ![配置管理](assets/config-pc2.png) | ![应用下载](assets/download-pc1.png) |
-
-| 设置 |
-|------|
-| ![设置](assets/setting-pc1.png) |
+| 快速组网 | 节点管理 | STUN 穿透 |
+|----------|----------|-----------|
+| ![快速组网](assets/pc/01-quick-setup.png) | ![节点管理](assets/pc/02-nodes.png) | ![STUN 穿透](assets/pc/03-stun.png) |
 
 ### 小屏界面
 
-| 节点管理 | 节点管理 | 配置管理 |
-|----------|----------|----------|
-| ![节点管理](assets/nodes-m1.png) | ![节点管理](assets/nodes-m2.png) | ![配置管理](assets/config-m1.png) |
-
-| 配置管理 | 配置管理 |
-|----------|----------|
-| ![配置管理](assets/config-m2.png) | ![配置管理](assets/config-m3.png) |
-
-| 应用下载                            | 设置 |
-|---------------------------------|------|
-| ![应用下载](assets/download-m1.png) | ![设置](assets/setting-m1.png) |
+| 节点管理 | 配置管理 | 网络体检 | 设置 |
+|----------|----------|----------|------|
+| ![节点管理](assets/mobile/01-nodes.png) | ![配置管理](assets/mobile/02-config.png) | ![网络体检](assets/mobile/03-network-check.png) | ![设置](assets/mobile/04-settings.png) |
 
 ## Android 版本说明
 
