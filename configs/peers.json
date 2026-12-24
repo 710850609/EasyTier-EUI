@@ -64,6 +64,13 @@
       "uri": "tcp://easytier.weiai.org.cn:11010",
       "owner": "唯爱 [https://weiai.org.cn]",
       "dynamic": false
+    },
+    "tcp://39.98.39.206:55599": {
+      "status": 1,
+      "updateTime": 1798097576,
+      "uri": "tcp://39.98.39.206:55599",
+      "owner": "佚名",
+      "dynamic": false
     }
   }
 }
