@@ -1,0 +1,76 @@
+# 11 — 验收清单（写完代码后逐项执行）
+
+> 使用方式：每项 `- [ ]` 打勾；标注【自动】= CI/`cargo test` 覆盖，【双跑】= Python vs Rust 对照，【真机】= 需虚拟机/真机/灰度。
+> 关联：`09-testing-ci.md`（测试矩阵/CI/门禁）、`10-implementation-contract.md`（契约）。
+
+## A. 行为等价（双跑对照）
+
+- [x] 【双跑】用 `tests/fixtures/legacy-data`（脱敏，来自 `temp/EasyTier-EUI`）跑同一批 API 用例，Python vs Rust 逐字段比对 `{code,data}`（`tools/compat-check/dual_run_legacy_api.py` 只读复制 legacy 数据到隔离临时目录，13 项 13/13 通过，结果见 `artifacts/verify-legacy-api-dualrun.json`；修复 `configs.get_toml` 换行归一化对齐 Python 通用换行）
+- [x] 【双跑】同一份 `setting.json`/`et_run.json`/`config/*.toml` 双读结果一致（`tools/compat-check`：`dump.py` + `golden/parity.json` + `eui-config/tests/parity.rs`，已建并通过）
+- [ ] 【自动】前端 `api.js` 全量接口响应字段一致（契约测试驱动）
+
+## B. 契约（`cargo test` + `rust-ci.yml`）
+
+- [x] 【自动】单元：domain/config/mapping/校验/错误码
+- [x] 【自动】HTTP / CGI / Unix-socket 三 transport 同一请求集响应一致（`three_transports.rs` 在 WSL Linux 实跑 `three_transports_return_identical_responses` 通过；`eui-http` `unix_socket_serves_http_and_cleans_up` 通过）
+- [x] 【自动】base_uri 三段路由 + 静态回退 + 下载 RFC5987
+- [x] 【自动】鉴权：登录/限流 `Retry-After`/一次性下载 token/CSRF/仅 HTTPS 下发 Secure Cookie
+- [x] 【自动】`check_peers` 双路径（假 `easytier-core` 桩 + mock cdylib）
+- [x] 【自动】FFI mock：符号缺失/可选能力位/`KeyValuePair`/panic 捕获/`free_string`（`ffi.rs` + `ffi_m5.rs` 6 项 + `eui-et-ffi` 同运行时 `catch_unwind` 单测 + `core_host_ipc.rs` 子进程崩溃隔离）
+- [x] 【自动】`FfiAdapter` 实现 `EtAdapter`（backend/tun/get_version/start/stop/status/get_peers/check_peers/change_log_level/get_logs）+ `TunFdInjection`，mock 冒烟通过
+- [x] 【自动】`eui-android` JNI cdylib 导出（init/startNetwork/stopNetwork/status/getPeers/checkPeers/getLogs/getVersion/setTunFdAll/detachTunFdAll），纯逻辑单测通过（JVM 集成测试走 D 真机）
+- [x] 【自动】`eui-http` server（TCP）与 cgi 两 transport 落地 + 测试；`apps/eui` `serve`/`cgi` 子命令接线
+- [x] 【自动】M9 CI：`rust-ci.yml`/`rust-build.yml`/`rust-android.yml`/`rust-fnos.yml`/`rust-mips.yml` 骨架（YAML 已校验，待真机/交叉编译回填实测）
+
+## C. 数据兼容
+
+- [x] 【自动】TOML 注释/未知字段保留，写回后 Python 版可读（`legacy.rs::toml_writeback_is_readable_by_python` 调用 Python 3.11+ `tomllib` 交叉读取校验）
+- [x] 【自动】`setting.json`/`et_run.json` 双向读写，未知字段保留
+- [x] 【自动】**PBKDF2 旧哈希可登录**（不换 Argon2id；`tools/compat-check/golden/pbkdf2_legacy.json` Python 3.12 golden + `eui-http/tests/auth.rs` 校验旧哈希与跨端自包含令牌）
+- [x] 【自动】带编号 `core/` 文件、未知缓存不被删（`et_core.rs::merge_core_preserves_numbered_and_unknown_files`：升级合并只覆盖同名 core/cli，保留带编号核心、wintun 与未知缓存）
+- [x] 【自动】任务中断状态恢复（`tasks/*.json`：`worker_pid` 记录 + `recover_interrupted_tasks`/懒惰恢复，无存活 worker 的 RUNNING 任务标记 FAILED；`download.rs::interrupted_tasks_are_marked_failed_and_allow_retry`）
+
+## D. 平台（虚拟机 / 真机）
+
+- [ ] 【真机】Win7 SP1 虚拟机：`eui-win7-x64` 托盘 + 浏览器 + 启动/停止核心 + Edge/Chromium 109 前端
+- [ ] 【真机】OpenWrt `mips_24kc`/`mipsel_24kc`：QEMU 冒烟 + 真机核心/TUN
+- [ ] 【真机】OpenWrt 其余架构：x86_64 / a53 / a7 / riscv64 / loongarch64 冒烟
+- [ ] 【真机】飞牛：CGI 同请求集 + 开机恢复 +（可选）socket 网关
+- [ ] 【真机】Android：`android/` vs `android-rust/` 灰度、VpnService 授权/撤销/磁贴/通知、`AndroidBridge`、APK 自升级
+- [ ] 【自动】Linux glibc 2.28 符号上限 + musl 静态产物无 GTK/glibc 依赖（已新增 `tools/ci/check_linux_binary.py` 并在 `rust-ci.yml` 对 musl 产物强制校验；本机 musl 产物通过，但本机 WSL Ubuntu 26 构建的 glibc 产物最高 `GLIBC_2.39` 未达 2.28 基线，需 2.28 基线容器/zig 构建环境或 CI 实跑补齐；2026-12-25 依赖升级重打 musl 产物复验：`smoke-linux-eui.sh` 通过、`check_linux_binary.py --libc musl` 输出 `ok=True needed=(none)`）
+
+## E. 性能 / 资源
+
+- [x] 【自动】内存：Rust `eui serve` 空闲 VmRSS **2.7 MB**（glibc 2.43 权威实测）≤ **17MB** ✅（`tools/ci/memory-baseline.md` 已回填）
+- [x] 【自动】内存（Windows 冒烟）：WorkingSet 5.41 MB / PrivateBytes 1.04 MB（`tools/ci/memory-baseline.md`）
+- [x] 【自动】体积（首个 target）：`eui.exe`（strip+lto+z）**422 KB**（记录 `tools/ci/memory-baseline.md`）
+- [ ] 【自动】体积：各 target 产物记录 + 超阈值告警（已实现 `checksums.txt`/`artifact-sizes.json`/`size-baseline.json` 与 `memory-baseline.md` 记录；尚缺 Windows 7/arm64/armv7/riscv64/OpenWrt 其余架构等 CI 产物回填）
+- [x] 【自动】压测：轮询并发 / `get_peers` 缓存 / 日志 tail / 下载流式，无锁竞争/内存泄漏（`eui-service/tests/stress.rs`：`concurrent_polling_and_log_tail_no_race` 8 线程并发调用配置/状态/节点/日志 tail、`download_streaming_multiple_connections` 4 连接 1MB 流式下载；全量 workspace 206 passed）
+
+## F. 灰度（发布前）
+
+- [ ] 【真机】Android Python 版 vs Rust 版同批灰度（崩溃率 / 关键路径）
+- [ ] 【真机】桌面 Win10/11 + macOS 内测：托盘 / 单实例 / 自启动 / 下载桥 / HTTPS
+
+## G. 验证夹具与测试桩清单（按里程碑补齐）
+
+> 后续里程碑「自动验证」所需的输入物，目前尚未建，须在对应里程碑内一并产出。已建的打 ✅。
+
+| 里程碑 | 需要的夹具 / 桩 | 状态 |
+|---|---|---|
+| M1 配置 | `tools/compat-check/dump.py` + `golden/parity.json` + `eui-config/tests/parity.rs`（Python `json`/`tomllib` 参考对照） | ✅ 已建 |
+| M3 映射 | `eui-et/tests/fixtures/`：`easytier-cli -o json route list` / `peer` 与 `collect_network_infos` 的**脱敏** JSON 样本，映射为同一 `PeerView` | ✅ 已建（`cli_route_list.json`/`peer`/`ffi_collect_network_infos.json` + `proxy`，4 个 fixture 测试通过） |
+| M4 check_peers | 假 `easytier-core`/`easytier-cli` 二进制桩（输出固定 JSON、模拟 RPC 延迟/永不监听/提前退出）+ `process_e2e.rs` 5 项端到端（含 `ProcessAdapter` 前台/系统服务 `--core-args` 全链路） | ✅ |
+| M5 FFI | mock cdylib crate（提供 REQUIRED/可选符号、可控返回值与 panic）+ `eui-et-ffi/tests/ffi_m5.rs`（TTL 缓存/失效/free 配对/TUN 聚合/check_peers RAII）+ `eui-core-host/tests/core_host_ipc.rs`（IPC 全链路/协议错误/子进程隔离） | ✅ 已建并通过 |
+| M6 控制面 | ① API 用例集（method+path+body → 期望 `{code,data}`），HTTP/CGI/socket 三 transport 跑同一份；② 鉴权 golden（PBKDF2 旧哈希样本 → 登录成功，脱敏）；③ base_uri 三段路由用例 | ✅ 本机可验证项已建：`three_transports.rs`（HTTP/CGI/内存 wire 同请求集一致；Unix socket 已在 WSL 实跑通过）、`auth.rs` Python 3.12 PBKDF2/令牌 golden、`m6_contracts.rs`（HTTPS 设置/证书生成、日志热重载、AttemptGuard 跨进程锁定、新端点契约、一次性下载 token 白名单、HTTP 200 vs 500 区分） |
+| M6 前端契约 | 用 `api.js` 接口清单驱动 + 响应字段断言 | 🟡 部分：`tools/compat-check/extract_api_manifest.py` 从 `api.js` 抽取 76 个端点生成 `eui-service/tests/fixtures/api_endpoints.json`；`actions.rs::api_manifest_routes_are_covered` 校验 74 个有效端点全部有路由（仅 `services.system_service`/`stun.test_push_txt` 两个 Python 参考后端同样缺失、前端未调用的遗留包装除外）；13 项 API 已做 Python vs Rust 全字段双跑；其余端点响应字段级断言待逐项补齐 |
+| M6 内存 | Rust `eui serve` 实测（`tools/ci/mem_baseline.py`，≤17MB） | ✅ 已实测并回填 Linux VmRSS 2.7 MB / Windows WorkingSet 5.41 MB（`tools/ci/memory-baseline.md`） |
+| M8/M9 | 真机 / 灰度（见 D/F）；CI 交叉编译矩阵（`09-testing-ci.md` §5） | 🟡 部分：JNI cdylib（含 `configurePaths` + `Layout::android` 映射）+ `android-rust/NativeBridge.kt` 契约 + Kotlin 编译通过；桌面壳托盘/自启/`eui serve` 端口解析/`window_open` 桥已实现（`cargo check` + 2 单测）；全平台统一打包脚本（`tools/package/package-{android,windows,linux,macos,fnos,openwrt}.py` + `.sh`/`.cmd`）与统一版本配置 `version.env` / `version_info.py` 已就绪，打包脚本写入 `BUILD_INFO.txt`、`checksums.txt`、`artifact-sizes.json`，体积告警规则 `tools/ci/size-baseline.json` + `artifact_size_report.py` 已建；OpenWrt/iStore 标准包源（`openwrt/eui`、`luci-app-easytier-eui` JS view、`easytier-core`、`istore/app-meta-easytier-eui`）与 `rust-openwrt.yml` 24.10 ipk / 25.12 apk SDK 矩阵、`check-openwrt-sources.py` 静态校验、`smoke-openwrt-ipk.sh` 三类 ipk 冒烟已落地；本机已产出并冒烟 Windows（后端/桌面壳）、Android 双 ABI release/debug APK、飞牛标准/用户版签名 `.fpk`、Linux 静态 musl tar.gz、OpenWrt x86_64 eui/LuCI `.ipk`（`artifacts/`，详见 `14-progress-report.md` §7/§9/§11）；真机 / 灰度 / CI 实跑 / Windows 桌面签名公证待补 |
+
+## 门禁
+
+- [ ] 【自动】PR：`fmt/clippy/test/audit/deny` + 契约 + 旧数据夹具 + MIPS 编译冒烟
+- [ ] 【自动】发布：功能/兼容/平台/质量四类全绿（`09-testing-ci.md` §4）
+- [ ] 【自动】资源：内存 ≤17MB + 体积告警（`check_eui_memory.py` + `artifact-sizes.json` 已接入 `rust-ci.yml`；待 CI 实跑确认全绿）
+
+> 发布判定：A/B/C/E + PR 门禁全绿，D/F 按平台覆盖（Win7/OpenWrt/飞牛/Android 为发布阻塞项，须真机/灰度通过）。

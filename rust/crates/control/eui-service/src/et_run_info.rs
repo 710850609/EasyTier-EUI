@@ -1,0 +1,122 @@
+//! `et_run.json` 读写助手（对齐 `backend/utils/et_run_info.py`）。
+
+use eui_config::et_run::{self, EtRunFile, EtRunInfo};
+use eui_config::Layout;
+use eui_domain::CoreError;
+
+pub fn load(layout: &Layout) -> EtRunFile {
+    et_run::load(&layout.et_run_file()).unwrap_or_default()
+}
+
+fn save_file(layout: &Layout, data: &EtRunFile) -> Result<(), CoreError> {
+    if let Some(parent) = layout.et_run_file().parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    et_run::save(&layout.et_run_file(), data)?;
+    Ok(())
+}
+
+/// 读取元数据；配置存在但元数据缺失时生成默认记录并落盘（对齐 `et_run_info.get`）。
+pub fn get(layout: &Layout, profile: &str) -> Option<EtRunInfo> {
+    if profile.is_empty() {
+        return None;
+    }
+    let mut data = load(layout);
+    if let Some(info) = data.get(profile) {
+        return Some(info.clone());
+    }
+    if layout.et_config_file(profile).exists() {
+        let info = EtRunInfo::new(profile);
+        data.insert(profile.to_string(), info.clone());
+        let _ = save_file(layout, &data);
+        return Some(info);
+    }
+    None
+}
+
+/// 对齐 `et_run_info.save`：`None` 表示保留原值；新记录使用默认值。
+pub fn save(
+    layout: &Layout,
+    profile: &str,
+    rpc_portal: Option<String>,
+    autostart: Option<bool>,
+    use_system_service: Option<bool>,
+    log_level: Option<&str>,
+) -> Result<(), CoreError> {
+    if profile.is_empty() {
+        return Err(CoreError::ProfileInvalid(
+            "profile cannot be None for save".into(),
+        ));
+    }
+    let mut data = load(layout);
+    match data.get_mut(profile) {
+        Some(info) => {
+            if let Some(p) = rpc_portal {
+                info.rpc_portal = Some(p);
+            }
+            if let Some(a) = autostart {
+                info.autostart = a;
+            }
+            if let Some(u) = use_system_service {
+                info.use_system_service = u;
+            }
+            if let Some(l) = log_level {
+                info.log_level = l.to_string();
+            }
+        }
+        None => {
+            let mut info = EtRunInfo::new(profile);
+            info.rpc_portal = rpc_portal;
+            info.autostart = autostart.unwrap_or(false);
+            info.use_system_service = use_system_service.unwrap_or(false);
+            if let Some(l) = log_level {
+                info.log_level = l.to_string();
+            }
+            data.insert(profile.to_string(), info);
+        }
+    }
+    save_file(layout, &data)
+}
+
+/// 完整覆盖保存一条记录（用于 auto_start 等需要同时更新多字段的场景）。
+pub fn put(layout: &Layout, info: EtRunInfo) -> Result<(), CoreError> {
+    let mut data = load(layout);
+    data.insert(info.profile.clone(), info);
+    save_file(layout, &data)
+}
+
+pub fn remove(layout: &Layout, profile: &str) {
+    if profile.is_empty() {
+        return;
+    }
+    let mut data = load(layout);
+    if data.remove(profile).is_some() {
+        let _ = save_file(layout, &data);
+    }
+}
+
+pub fn get_all(layout: &Layout) -> EtRunFile {
+    load(layout)
+}
+
+pub fn get_log_level(layout: &Layout) -> String {
+    let data = load(layout);
+    data.values()
+        .next()
+        .map(|info| {
+            if info.log_level.is_empty() {
+                "error".to_string()
+            } else {
+                info.log_level.clone()
+            }
+        })
+        .unwrap_or_else(|| "error".to_string())
+}
+
+pub fn set_log_level(layout: &Layout, level: &str) {
+    let mut data = load(layout);
+    for info in data.values_mut() {
+        info.log_level = level.to_string();
+    }
+    let _ = save_file(layout, &data);
+}

@@ -1,0 +1,14 @@
+[package]
+name = "eui-et-process"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[dependencies]
+eui-domain = { path = "../../foundation/eui-domain" }
+eui-config = { path = "../../foundation/eui-config" }
+eui-process = { path = "../../foundation/eui-process" }
+eui-et = { path = "../eui-et" }
+serde.workspace = true
+serde_json.workspace = true
+rand.workspace = true

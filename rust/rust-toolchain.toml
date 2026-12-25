@@ -1,0 +1,4 @@
+[toolchain]
+# 主线固定工具链（本机 MSVC）。MIPS/Win7 用独立 job 的 RUSTUP_TOOLCHAIN + build-std，不走此文件。
+channel = "1.100.1"
+profile = "minimal"

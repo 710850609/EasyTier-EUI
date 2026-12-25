@@ -1,0 +1,131 @@
+name: Rust MIPS build-std (OpenWrt)
+
+# OpenWrt mips/mipsel 一等构建目标：固定 nightly + build-std(panic_abort) + musl-cross；
+# 打包统一调用 tools/package/package-openwrt.py（本地与 CI 共用）。
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: false
+        default: ""
+      et_version:
+        type: string
+        required: false
+        default: ""
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "应用版本号（留空读取 version.env）"
+        required: false
+        default: ""
+      et_version:
+        description: "EasyTier 版本（留空读取 version.env）"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # MIPS 需 build-std：固定 nightly 工具链（主线 rust-toolchain.toml 不受影响）。
+  RUST_TOOLCHAIN: nightly-2024-06-01
+  RUSTC_BOOTSTRAP: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  mips-build:
+    name: ${{ matrix.arch }}
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: mips_24kc
+            target: mips-unknown-linux-musl
+          - arch: mipsel_24kc
+            target: mipsel-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build frontend (embedded into eui)
+        working-directory: frontend
+        run: |
+          npm install
+          npm run build
+
+      - name: Install musl-cross (mips/mipsel)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools gcc-mips-linux-gnu gcc-mipsel-linux-gnu
+
+      - name: Setup Rust (nightly, build-std)
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          target: ${{ matrix.target }}
+          components: rust-src
+
+      - name: Resolve unified versions
+        id: version-info
+        env:
+          INPUT_VERSION: ${{ inputs.version || '' }}
+          INPUT_ET_VERSION: ${{ inputs.et_version || '' }}
+        run: |
+          set -euo pipefail
+          ARGS=(--github-output)
+          if [ -n "${INPUT_VERSION:-}" ]; then ARGS+=(--version "$INPUT_VERSION"); fi
+          if [ -n "${INPUT_ET_VERSION:-}" ]; then ARGS+=(--et-version "$INPUT_ET_VERSION"); fi
+          python3 tools/package/version_info.py "${ARGS[@]}"
+
+      - name: Build eui (minimal, embedded frontend, no cgi/core-host/ffi)
+        working-directory: rust
+        env:
+          EUI_BUILD_VERSION: ${{ steps.version-info.outputs.version }}
+          EUI_ET_VERSION: ${{ steps.version-info.outputs.et_version }}
+          EUI_FRONTEND_DIST: ${{ github.workspace }}/frontend/dist
+          EUI_REQUIRE_FRONTEND_EMBED: "1"
+        run: |
+          cargo build --release -p eui --no-default-features \
+            --features serve,embed-frontend \
+            --target ${{ matrix.target }} \
+            -Z build-std=std,panic_abort
+
+      - name: Package ipk (eui + LuCI shell, unified script)
+        env:
+          VERSION: ${{ steps.version-info.outputs.version }}
+          ET_VERSION: ${{ steps.version-info.outputs.et_version }}
+        run: |
+          set -euo pipefail
+          bash tools/package/package-openwrt.sh \
+            --eui-bin "rust/target/${{ matrix.target }}/release/eui" \
+            --version "$VERSION" \
+            --et-version "$ET_VERSION" \
+            --arch "${{ matrix.arch }}" \
+            --target "${{ matrix.target }}" \
+            --features serve,embed-frontend \
+            --skip-frontend \
+            --out-dir "artifacts/ipk-${{ matrix.arch }}"
+
+      - name: QEMU smoke
+        if: false # 真机/TUN 冒烟在发布前由专用 runner 执行，此处占位
+        run: |
+          echo "QEMU smoke: to be wired with dedicated mips runner"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: eui-${{ matrix.arch }}
+          path: artifacts/ipk-${{ matrix.arch }}
+          if-no-files-found: error

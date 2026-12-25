@@ -74,7 +74,12 @@ jobs:
               # source 会直接覆盖当前 shell 的同名变量，所以必须先备份入参再取值
               source build-info.sh "unknown" "unknown" "unknown" "unknown"
               SCRIPT_ET_VER="${ET_VER}"
-              SCRIPT_BUILD_VER="${BUILD_VER}-dev"  # 自动解析的版本视为开发版，追加 dev 标识
+              if [ -n "${EUI_BUILD_VERSION:-}" ] && [ "${BUILD_VER}" = "${EUI_BUILD_VERSION}" ]; then
+                # version.env 统一版本配置视为最终发布版本，不再追加 -dev
+                SCRIPT_BUILD_VER="${BUILD_VER}"
+              else
+                SCRIPT_BUILD_VER="${BUILD_VER}-dev"  # 自动解析的版本视为开发版，追加 dev 标识
+              fi
             else
               echo "错误：build-info.sh 或 version-util.sh 不存在" >&2
               exit 1

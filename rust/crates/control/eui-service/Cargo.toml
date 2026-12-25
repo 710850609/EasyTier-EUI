@@ -1,0 +1,28 @@
+[package]
+name = "eui-service"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[dependencies]
+eui-domain = { path = "../../foundation/eui-domain" }
+eui-config = { path = "../../foundation/eui-config" }
+eui-platform = { path = "../../foundation/eui-platform" }
+eui-process = { path = "../../foundation/eui-process" }
+eui-et = { path = "../../et/eui-et" }
+eui-http = { path = "../eui-http", default-features = false }
+serde = { workspace = true }
+serde_json.workspace = true
+toml_edit.workspace = true
+rand.workspace = true
+flate2.workspace = true
+ureq.workspace = true
+rustls.workspace = true
+socket2.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+eui-http = { path = "../eui-http", features = ["server", "cgi"] }
+tracing.workspace = true

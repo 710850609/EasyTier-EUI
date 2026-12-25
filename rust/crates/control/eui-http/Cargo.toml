@@ -1,0 +1,22 @@
+[package]
+name = "eui-http"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[features]
+default = ["server"]
+server = ["dep:rustls"]
+cgi = []
+embed-frontend = []
+
+[dependencies]
+eui-domain = { path = "../../foundation/eui-domain" }
+serde_json.workspace = true
+pbkdf2.workspace = true
+sha2.workspace = true
+hmac.workspace = true
+base64.workspace = true
+rand.workspace = true
+ring.workspace = true
+rustls = { workspace = true, optional = true }

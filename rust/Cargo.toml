@@ -1,0 +1,70 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/foundation/*",
+    "crates/et/*",
+    "crates/control/*",
+    "apps/*",
+]
+# 桌面壳（Tauri 2）是独立 workspace（重依赖），不并入主线门禁。
+exclude = [
+    "apps/eui-desktop",
+]
+
+[workspace.dependencies]
+# 基础（M0/M1 起用到）
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+toml_edit = "0.22"
+
+# 日志（M2 eui-platform）
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# 进程/系统（M2 eui-process / eui-platform）
+libc = "0.2"
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_IO",
+    "Win32_System_JobObjects",
+    "Win32_System_Pipes",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+] }
+# 随机（M4 check_peers 临时实例名/密钥，M6 鉴权 token）
+rand = "0.8"
+# ZIP 解压（deflate；M7 下载/升级/打包）
+flate2 = "1"
+# HTTP 客户端（M7 主动下载/GitHub API；ureq 3 + rustls 0.23，避开 0.21/旧根证书安全公告）
+# rustls-no-provider：由本仓库显式安装 ring CryptoProvider，避免引入 aws-lc 构建链
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip", "json"] }
+# FFI（M5 eui-et-ffi）
+libloading = "0.8"
+# JNI（M8 eui-android）
+jni = "0.21"
+# 加密/鉴权（M6 eui-http）
+pbkdf2 = "0.12"
+sha2 = "0.10"
+hmac = "0.12"
+base64 = "0.22"
+# TLS/自签证书（M6 eui-http server + https_cert；rustls 0.23 + ring provider）
+ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "logging", "ring"] }
+# 原始 socket 绑定源端口（M6 STUN NAT 探测）
+socket2 = "0.6"
+
+# 后续按里程碑再补：
+#   M5 FFI：libloading
+#   M6 鉴权：pbkdf2 / sha2 / hmac / rand
+#   M6 HTTP/TLS：tiny_http / ureq / rustls / rcgen
+
+[profile.release]
+strip = true
+lto = "thin"
+opt-level = "z"
+# 注：panic 保持默认 unwind（eui-et-ffi 依赖 catch_unwind）；体积优化另议

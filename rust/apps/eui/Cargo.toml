@@ -1,0 +1,31 @@
+[package]
+name = "eui"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[features]
+default = ["serve"]
+serve = ["dep:eui-http", "eui-http/server", "dep:eui-service"]
+cgi = ["dep:eui-http", "eui-http/cgi", "dep:eui-service"]
+core-host = ["dep:eui-core-host", "dep:eui-et-ffi"]
+win7 = []
+embed-frontend = ["eui-http?/embed-frontend"]
+
+[dependencies]
+eui-domain = { path = "../../crates/foundation/eui-domain" }
+eui-config = { path = "../../crates/foundation/eui-config" }
+eui-platform = { path = "../../crates/foundation/eui-platform" }
+eui-et = { path = "../../crates/et/eui-et" }
+eui-et-process = { path = "../../crates/et/eui-et-process" }
+eui-et-ffi = { path = "../../crates/et/eui-et-ffi", optional = true }
+eui-core-host = { path = "../../crates/et/eui-core-host", optional = true }
+eui-http = { path = "../../crates/control/eui-http", default-features = false, optional = true }
+eui-service = { path = "../../crates/control/eui-service", optional = true }
+toml_edit.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[target.'cfg(unix)'.dev-dependencies]
+libc.workspace = true

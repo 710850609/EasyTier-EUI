@@ -1,0 +1,11 @@
+# EasyTier 组网配置
+instance_name = "default"
+network_name = "mynet"
+network_secret = "secret"
+
+[[peer]]
+uri = "tcp://1.2.3.4:11010"
+
+[flags]
+enable_ipv6 = true
+unknown_flag = "keep"

@@ -4,18 +4,26 @@ on:
   workflow_dispatch:
     inputs:
       source_ref:
-        description: "EasyTier git ref, e.g. main, develop, v2.6.4"
-        required: true
-        default: "main"
+        description: "EasyTier git ref（留空读取 version.env 的 EUI_ET_REF，如 v2.7.1）"
+        required: false
+        default: ""
+      et_version:
+        description: "期望 EasyTier 版本（留空读取 version.env 的 EUI_ET_VERSION）"
+        required: false
+        default: ""
   workflow_call:
     inputs:
       source_ref:
         type: string
         required: false
-        default: "main"
+        default: ""
+      et_version:
+        type: string
+        required: false
+        default: ""
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -65,8 +73,37 @@ jobs:
             os: ubuntu-22.04
             target: aarch64-linux-android
             ffi_lib: libeasytier_ffi.so
+            ndk_target: arm64-v8a
+
+          - artifact_name: android-x86_64
+            os: ubuntu-22.04
+            target: x86_64-linux-android
+            ffi_lib: libeasytier_ffi.so
+            ndk_target: x86_64
 
     steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve FFI source ref
+        id: version-info
+        env:
+          INPUT_SOURCE_REF: ${{ inputs.source_ref || '' }}
+          INPUT_ET_VERSION: ${{ inputs.et_version || '' }}
+        run: |
+          set -euo pipefail
+          REF="$INPUT_SOURCE_REF"
+          if [ -z "$REF" ]; then
+            REF="$(python3 tools/package/version_info.py --et-version "$INPUT_ET_VERSION" --get et_ref)"
+          fi
+          VERSION="$INPUT_ET_VERSION"
+          if [ -z "$VERSION" ]; then
+            VERSION="$(python3 tools/package/version_info.py --get et_version)"
+          fi
+          test -n "$REF"
+          echo "source_ref=$REF" >> "$GITHUB_OUTPUT"
+          echo "et_version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Resolved EasyTier FFI source_ref=$REF et_version=$VERSION"
+
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
         run: |
@@ -74,20 +111,20 @@ jobs:
           sudo apt-get install -y build-essential pkg-config clang llvm lld mold
 
       - name: Setup JDK 17
-        if: matrix.target == 'aarch64-linux-android'
+        if: contains(matrix.target, 'android')
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
 
       - name: Setup Android SDK + NDK
-        if: matrix.target == 'aarch64-linux-android'
+        if: contains(matrix.target, 'android')
         uses: android-actions/setup-android@v3
         with:
           packages: 'ndk;26.1.10909125'
 
       - name: Install cargo-ndk (Android)
-        if: matrix.target == 'aarch64-linux-android'
+        if: contains(matrix.target, 'android')
         run: cargo install cargo-ndk
 
       - name: Setup protoc
@@ -109,7 +146,7 @@ jobs:
           git init "$EASYTIER_DIR"
           cd "$EASYTIER_DIR"
           git remote add origin "$EASYTIER_REPO"
-          git fetch --depth=1 origin "${{ inputs.source_ref }}"
+          git fetch --depth=1 origin "${{ steps.version-info.outputs.source_ref }}"
           git checkout --detach FETCH_HEAD
           git rev-parse HEAD
 
@@ -117,8 +154,14 @@ jobs:
         id: source-info
         working-directory: ${{ env.EASYTIER_DIR }}
         run: |
+          set -euo pipefail
           VERSION=$(sed -n 's/^version = "\([^"]*\)"/\1/p' easytier/Cargo.toml | head -n 1)
           COMMIT=$(git rev-parse HEAD)
+          EXPECTED="${{ steps.version-info.outputs.et_version }}"
+          if [ -n "$EXPECTED" ] && [ "$VERSION" != "$EXPECTED" ]; then
+            echo "ERROR: EasyTier 源码版本 $VERSION 与统一配置 ET 版本 $EXPECTED 不一致" >&2
+            exit 1
+          fi
           echo "source_version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "source_commit=$COMMIT" >> "$GITHUB_OUTPUT"
           echo "EasyTier version: $VERSION"
@@ -126,16 +169,16 @@ jobs:
 
       - name: Build FFI cdylib
         working-directory: ${{ env.EASYTIER_DIR }}
-        if: matrix.target != 'aarch64-linux-android'
+        if: ${{ !contains(matrix.target, 'android') }}
         run: |
           cargo build --release --target ${{ matrix.target }} --package easytier-ffi
 
       - name: Build Android FFI
         working-directory: ${{ env.EASYTIER_DIR }}
-        if: matrix.target == 'aarch64-linux-android'
+        if: contains(matrix.target, 'android')
         run: |
           cd easytier-contrib/easytier-ffi
-          cargo ndk -t arm64-v8a build --release
+          cargo ndk -t ${{ matrix.ndk_target }} build --release
 
       - name: Package artifact
         working-directory: ${{ env.EASYTIER_DIR }}
@@ -146,7 +189,8 @@ jobs:
           cp "$BUILD_DIR/${{ matrix.ffi_lib }}" "$OUT_DIR/"
           {
             echo "source_repo=$EASYTIER_REPO"
-            echo "source_ref=${{ inputs.source_ref }}"
+            echo "source_ref=${{ steps.version-info.outputs.source_ref }}"
+            echo "et_version=${{ steps.version-info.outputs.et_version }}"
             echo "source_version=${{ steps.source-info.outputs.source_version }}"
             echo "source_commit=${{ steps.source-info.outputs.source_commit }}"
             echo "target=${{ matrix.target }}"

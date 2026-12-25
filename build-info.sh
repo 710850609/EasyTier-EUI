@@ -1,5 +1,35 @@
 #!/bin/bash
 
+# 统一版本配置：优先读取环境变量，其次读取仓库根目录 version.env；
+# 未提供时仍沿用原有自动解析逻辑（build.sh / 旧版工作流兼容）。
+load_unified_version_defaults() {
+    local key value
+    if [ -f "./version.env" ]; then
+        while IFS='=' read -r key value || [ -n "${key:-}" ]; do
+            case "$key" in
+                ''|\#*) continue ;;
+            esac
+            key="${key//[[:space:]]/}"
+            value="${value%\"}"
+            value="${value#\"}"
+            value="${value%\'}"
+            value="${value#\'}"
+            case "$key" in
+                EUI_ET_VERSION)
+                    if [ -z "${EUI_ET_VERSION:-}" ]; then EUI_ET_VERSION="$value"; fi
+                    ;;
+                EUI_BUILD_VERSION)
+                    if [ -z "${EUI_BUILD_VERSION:-}" ]; then EUI_BUILD_VERSION="$value"; fi
+                    ;;
+                EUI_ET_REF)
+                    if [ -z "${EUI_ET_REF:-}" ]; then EUI_ET_REF="$value"; fi
+                    ;;
+            esac
+        done < ./version.env
+    fi
+}
+
+load_unified_version_defaults
 
 et_version() {
     local github_api_proxy="https://gh.felicity.ac.cn/"
@@ -81,14 +111,20 @@ app_info() {
   fi
 
   prerelease='true'
-  version="${CHANGE_VER}.${et_version_raw}"
   if git ls-remote --tags origin "refs/tags/$CHANGE_VER*" | grep -q .; then
     echo "存在 $CHANGE_VER 开头的 tag"
-    # 追加修订号 r：分钟级时间戳取后 6 位（实测 999999 可过、8 位报错，保守限制在 6 位内）
-    version="${version}-$(( $(date +%s) / 60 % 1000000 ))"
   else
     echo "不存在 $CHANGE_VER 开头的 tag"
     prerelease='false'
+  fi
+  if [ -n "${FIXED_BUILD_VER:-}" ]; then
+    version="$FIXED_BUILD_VER"
+  else
+    version="${CHANGE_VER}.${et_version_raw}"
+    if [ "$prerelease" = "true" ]; then
+      # 追加修订号 r：分钟级时间戳取后 6 位（实测 999999 可过、8 位报错，保守限制在 6 位内）
+      version="${version}-$(( $(date +%s) / 60 % 1000000 ))"
+    fi
   fi
 
 #    awk -v ver="$CHANGE_VER" '
@@ -113,6 +149,25 @@ CHANGE_NOTES="$3"
 # 是否稳定版本
 PRE_RELEASE="$4"
 
-# 获取 et 版本号，转义版本号
-et_version
+if [ -z "${ET_VER:-}" ] || [ "${ET_VER}" = "unknown" ]; then
+    if [ -n "${EUI_ET_VERSION:-}" ]; then
+        ET_VER="$EUI_ET_VERSION"
+        echo "使用统一 ET 版本配置: ${ET_VER}"
+    else
+        # 获取 et 版本号
+        et_version
+    fi
+fi
+
+FIXED_BUILD_VER=""
+if [ -z "${BUILD_VER:-}" ] || [ "${BUILD_VER}" = "unknown" ]; then
+    if [ -n "${EUI_BUILD_VERSION:-}" ]; then
+        FIXED_BUILD_VER="$EUI_BUILD_VERSION"
+        echo "使用统一应用版本配置: ${FIXED_BUILD_VER}"
+    fi
+else
+    FIXED_BUILD_VER="$BUILD_VER"
+fi
+
+# 解析发布说明并生成最终版本
 app_info

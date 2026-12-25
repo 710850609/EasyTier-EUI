@@ -1,0 +1,256 @@
+name: Rust build (release)
+
+# 统一发布构建入口：版本号与 EasyTier 版本读取仓库根目录 version.env，
+# 也可通过 workflow_dispatch 的 version / et_version 覆盖。
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "应用版本号（留空读取 version.env 的 EUI_BUILD_VERSION）"
+        required: false
+        default: ""
+      et_version:
+        description: "EasyTier 版本（留空读取 version.env 的 EUI_ET_VERSION）"
+        required: false
+        default: ""
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version-info:
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      et_version: ${{ steps.resolve.outputs.et_version }}
+      et_ref: ${{ steps.resolve.outputs.et_ref }}
+      ffi_version: ${{ steps.resolve.outputs.ffi_version }}
+      version_code: ${{ steps.resolve.outputs.version_code }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve unified versions
+        id: resolve
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version || '' }}
+          INPUT_ET_VERSION: ${{ github.event.inputs.et_version || '' }}
+        run: |
+          set -euo pipefail
+          ARGS=(--github-output)
+          if [ -n "${INPUT_VERSION:-}" ]; then ARGS+=(--version "$INPUT_VERSION"); fi
+          if [ -n "${INPUT_ET_VERSION:-}" ]; then ARGS+=(--et-version "$INPUT_ET_VERSION"); fi
+          python3 tools/package/version_info.py "${ARGS[@]}"
+
+  build-frontend:
+    needs: [version-info]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm install
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+      - name: Upload frontend artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          if-no-files-found: error
+
+  build-eui:
+    name: ${{ matrix.name }}
+    needs: [version-info, build-frontend]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: eui-windows-x64
+            os: windows-2022
+            target: x86_64-pc-windows-msvc
+            artifact: eui-windows-x64.zip
+            kind: windows
+          - name: eui-macos-x64
+            os: macos-14
+            target: x86_64-apple-darwin
+            artifact: eui-macos-x64.tar.gz
+            kind: macos
+            arch: x64
+          - name: eui-macos-arm64
+            os: macos-14
+            target: aarch64-apple-darwin
+            artifact: eui-macos-arm64.tar.gz
+            kind: macos
+            arch: arm64
+          - name: eui-linux-x64-glibc
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            artifact: eui-linux-x64-glibc.tar.gz
+            kind: linux
+            arch: x86_64
+            libc: glibc
+          - name: eui-linux-arm64-glibc
+            os: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+            artifact: eui-linux-arm64-glibc.tar.gz
+            kind: linux
+            arch: aarch64
+            libc: glibc
+          - name: eui-linux-x64-musl
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-musl
+            artifact: eui-linux-x64-musl.tar.gz
+            kind: linux
+            arch: x86_64
+            libc: musl
+          - name: eui-linux-arm64-musl
+            os: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-musl
+            artifact: eui-linux-arm64-musl.tar.gz
+            kind: linux
+            arch: aarch64
+            libc: musl
+          - name: eui-linux-armv7-musl
+            os: ubuntu-22.04
+            target: armv7-unknown-linux-musleabihf
+            artifact: eui-linux-armv7-musl.tar.gz
+            kind: linux
+            arch: armv7
+            libc: musl
+          - name: eui-linux-riscv64-musl
+            os: ubuntu-22.04
+            target: riscv64gc-unknown-linux-musl
+            artifact: eui-linux-riscv64-musl.tar.gz
+            kind: linux
+            arch: riscv64
+            libc: musl
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download frontend artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+
+      - name: Install musl tools (musl targets)
+        if: contains(matrix.target, 'musl')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          target: ${{ matrix.target }}
+
+      - name: Setup Python (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Package Windows (unified script)
+        if: matrix.kind == 'windows'
+        env:
+          VERSION: ${{ needs.version-info.outputs.version }}
+          ET_VERSION: ${{ needs.version-info.outputs.et_version }}
+        run: |
+          set -euo pipefail
+          python tools/package/package-windows.py \
+            --version "$VERSION" \
+            --et-version "$ET_VERSION" \
+            --target "${{ matrix.target }}" \
+            --out-dir "artifacts/${{ matrix.name }}" \
+            --skip-desktop
+
+      - name: Package Linux (unified script)
+        if: matrix.kind == 'linux'
+        env:
+          VERSION: ${{ needs.version-info.outputs.version }}
+          ET_VERSION: ${{ needs.version-info.outputs.et_version }}
+        run: |
+          set -euo pipefail
+          bash tools/package/package-linux.sh \
+            --arch "${{ matrix.arch }}" \
+            --libc "${{ matrix.libc }}" \
+            --target "${{ matrix.target }}" \
+            --version "$VERSION" \
+            --et-version "$ET_VERSION" \
+            --out-dir "artifacts/${{ matrix.name }}"
+
+      - name: Package macOS (unified script)
+        if: matrix.kind == 'macos'
+        env:
+          VERSION: ${{ needs.version-info.outputs.version }}
+          ET_VERSION: ${{ needs.version-info.outputs.et_version }}
+        run: |
+          set -euo pipefail
+          bash tools/package/package-macos.sh \
+            --arch "${{ matrix.arch }}" \
+            --target "${{ matrix.target }}" \
+            --version "$VERSION" \
+            --et-version "$ET_VERSION" \
+            --out-dir "artifacts/${{ matrix.name }}"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            artifacts/${{ matrix.name }}/${{ matrix.artifact }}
+            artifacts/${{ matrix.name }}/BUILD_INFO.txt
+            artifacts/${{ matrix.name }}/checksums.txt
+            artifacts/${{ matrix.name }}/artifact-sizes.json
+          if-no-files-found: error
+
+  call-mips:
+    needs: [version-info]
+    uses: ./.github/workflows/rust-mips.yml
+    with:
+      version: ${{ needs.version-info.outputs.version }}
+      et_version: ${{ needs.version-info.outputs.et_version }}
+
+  call-openwrt:
+    needs: [version-info]
+    uses: ./.github/workflows/rust-openwrt.yml
+    with:
+      version: ${{ needs.version-info.outputs.version }}
+      et_version: ${{ needs.version-info.outputs.et_version }}
+
+  call-fnos:
+    needs: [version-info]
+    uses: ./.github/workflows/rust-fnos.yml
+    with:
+      version: ${{ needs.version-info.outputs.version }}
+      et_version: ${{ needs.version-info.outputs.et_version }}
+    secrets: inherit
+
+  call-android:
+    needs: [version-info]
+    uses: ./.github/workflows/rust-android.yml
+    with:
+      version: ${{ needs.version-info.outputs.version }}
+      et_version: ${{ needs.version-info.outputs.et_version }}
+      et_ref: ${{ needs.version-info.outputs.et_ref }}
+      ffi_version: ${{ needs.version-info.outputs.ffi_version }}
+      version_code: ${{ needs.version-info.outputs.version_code }}
+      build_type: release
+    secrets: inherit

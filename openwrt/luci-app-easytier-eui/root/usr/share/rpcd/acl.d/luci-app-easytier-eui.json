@@ -1,0 +1,14 @@
+{
+	"luci-app-easytier-eui": {
+		"description": "Grant read access to EasyTier-EUI UCI config and init script status",
+		"read": {
+			"ubus": {
+				"file": [ "read", "exec" ]
+			},
+			"file": {
+				"/etc/config/easytier-eui": [ "read" ],
+				"/etc/init.d/easytier-eui": [ "list", "exec" ]
+			}
+		}
+	}
+}

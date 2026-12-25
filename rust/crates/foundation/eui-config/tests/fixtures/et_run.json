@@ -1,0 +1,16 @@
+{
+    "linbo.toml": {
+        "profile": "linbo.toml",
+        "rpc_portal": "127.0.0.1:16888",
+        "autostart": false,
+        "use_system_service": false,
+        "log_level": "error"
+    },
+    "linbo-1.toml": {
+        "profile": "linbo-1.toml",
+        "rpc_portal": "127.0.0.1:16888",
+        "autostart": false,
+        "use_system_service": false,
+        "log_level": "error"
+    }
+}

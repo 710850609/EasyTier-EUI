@@ -1,0 +1,685 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""EasyTier-EUI 打包脚本公共函数（Python 3.7+，Windows/Linux/macOS 通用）。
+
+所有 `package-*.py` 通过本模块共享：
+- 读取根目录 `version.env`，统一解析应用版本 / ET 版本 / FFI 版本 / versionCode；
+- 前端 dist 构建与同步；
+- cargo 构建、命令执行与错误输出；
+- EasyTier core release zip 下载与解压；
+- tar.gz / BUILD_INFO 等归档辅助。
+
+版本优先级：命令行参数 > 环境变量 > version.env > Rust settings_service.rs。
+"""
+
+import fnmatch
+import hashlib
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tarfile
+import urllib.request
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+RUST_DIR = ROOT / "rust"
+VERSION_ENV = ROOT / "version.env"
+SETTINGS_SERVICE = (
+    RUST_DIR / "crates" / "control" / "eui-service" / "src" / "settings_service.rs"
+)
+
+FFI_VERSION_RE = re.compile(
+    rb"(\d+\.\d+\.\d+-[0-9a-fA-F]{6,40}(?:-\d{8})?)"
+)
+
+
+def out(prefix, msg):
+    print("[%s] %s" % (prefix, msg), flush=True)
+
+
+def fail(prefix, msg):
+    print("[%s] ERROR: %s" % (prefix, msg), file=sys.stderr, flush=True)
+    raise SystemExit(1)
+
+
+def parse_env_file(path):
+    values = {}
+    path = Path(path)
+    if not path.is_file():
+        return values
+    for line in path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        if key:
+            values[key] = value
+    return values
+
+
+def load_version_defaults():
+    """把 version.env 中尚未通过环境变量指定的 EUI_* 注入 os.environ。
+
+    若用户通过别名环境变量（如 BUILD_VER / ET_VER）覆盖，则不再注入对应 EUI_*，
+    避免 version.env 默认值遮蔽环境变量的更高优先级。
+    """
+    values = parse_env_file(VERSION_ENV)
+    alias_groups = {
+        "EUI_BUILD_VERSION": ("EUI_BUILD_VERSION", "EUI_APP_VERSION", "BUILD_VER"),
+        "EUI_ET_VERSION": ("EUI_ET_VERSION", "ET_VER"),
+        "EUI_VERSION_CODE": ("EUI_VERSION_CODE", "ANDROID_VERSION_CODE"),
+        "EUI_FFI_VERSION": ("EUI_FFI_VERSION", "FFI_VERSION"),
+    }
+    for key, value in values.items():
+        if key == "EUI_ET_REF":
+            # 不注入 EUI_ET_REF：保留「用户环境变量」与 version.env 的区分，
+            # 便于 --et-version 覆盖时自动推导 v<et_version>。
+            continue
+        if not key.startswith("EUI_"):
+            continue
+        aliases = alias_groups.get(key, (key,))
+        if any(os.environ.get(alias, "").strip() for alias in aliases):
+            continue
+        os.environ[key] = value
+    return values
+
+
+def default_build_version():
+    if not SETTINGS_SERVICE.is_file():
+        return ""
+    text = SETTINGS_SERVICE.read_text(encoding="utf-8", errors="replace")
+    m = re.search(r'pub const BUILD_VERSION: &str = "([^"]+)"', text)
+    return m.group(1) if m else ""
+
+
+def _first_value(cli_value, env_keys, config_value=None, fallback=""):
+    if cli_value is not None and str(cli_value).strip():
+        return str(cli_value).strip()
+    for key in env_keys:
+        value = os.environ.get(key, "").strip()
+        if value:
+            return value
+    if config_value is not None and str(config_value).strip():
+        return str(config_value).strip()
+    return fallback
+
+
+def resolve_build_version(cli_value=None, prefix="package", required=True):
+    load_version_defaults()
+    value = _first_value(
+        cli_value,
+        ("EUI_BUILD_VERSION", "EUI_APP_VERSION", "BUILD_VER"),
+        fallback="",
+    )
+    if not value:
+        value = default_build_version()
+    if not value and required:
+        fail(prefix, "无法确定应用版本号；请传 --version 或设置 version.env 的 EUI_BUILD_VERSION")
+    return value
+
+
+def resolve_et_version(cli_value=None, fallback="2.7.1"):
+    load_version_defaults()
+    return _first_value(
+        cli_value,
+        ("EUI_ET_VERSION", "ET_VER"),
+        fallback=fallback,
+    )
+
+
+def resolve_et_ref(cli_value=None, et_version=None):
+    config = parse_env_file(VERSION_ENV)
+    if cli_value is not None and str(cli_value).strip():
+        return str(cli_value).strip()
+    env_ref = os.environ.get("EUI_ET_REF", "").strip()
+    if env_ref:
+        return env_ref
+    version = (et_version or resolve_et_version(None)).strip()
+    cfg_version = str(config.get("EUI_ET_VERSION", "")).strip()
+    cfg_ref = str(config.get("EUI_ET_REF", "")).strip()
+    if cfg_ref and version.lstrip("vV") == cfg_version.lstrip("vV"):
+        return cfg_ref
+    if version.startswith("v"):
+        return version
+    return "v" + version
+
+
+def resolve_ffi_version(cli_value=None):
+    load_version_defaults()
+    return _first_value(
+        cli_value,
+        ("EUI_FFI_VERSION", "FFI_VERSION"),
+        fallback="",
+    )
+
+
+def resolve_version_code(cli_value=None):
+    load_version_defaults()
+    value = _first_value(
+        cli_value,
+        ("EUI_VERSION_CODE", "ANDROID_VERSION_CODE"),
+        fallback="1",
+    )
+    try:
+        code = int(str(value).strip())
+    except ValueError:
+        fail("package", "--version-code 必须为整数: %s" % value)
+    if code <= 0:
+        fail("package", "--version-code 必须大于 0")
+    return code
+
+
+def build_env(build_version, et_version=None, ffi_version=None):
+    env = os.environ.copy()
+    env["EUI_BUILD_VERSION"] = build_version
+    if et_version:
+        env["EUI_ET_VERSION"] = et_version
+    if ffi_version:
+        env["EUI_FFI_VERSION"] = ffi_version
+    return env
+
+
+def run_cmd(prefix, cmd, cwd=None, env=None):
+    cmd = [str(c) for c in cmd]
+    out(prefix, "cwd=%s" % (cwd or os.getcwd()))
+    out(prefix, "$ " + " ".join(cmd))
+    try:
+        subprocess.run(cmd, cwd=str(cwd) if cwd else None, env=env, check=True)
+    except subprocess.CalledProcessError as exc:
+        fail(prefix, "命令失败 (exit %s): %s" % (exc.returncode, " ".join(cmd)))
+    except OSError as exc:
+        fail(prefix, "无法执行命令 %s: %s" % (cmd[0], exc))
+
+
+def ensure_frontend(prefix, frontend_dist_arg, force_build, skip_frontend, env):
+    if skip_frontend:
+        out(prefix, "跳过前端资源")
+        return None
+    dist = Path(frontend_dist_arg or (ROOT / "frontend" / "dist"))
+    if not dist.is_absolute():
+        dist = ROOT / dist
+    if force_build or not (dist / "index.html").is_file():
+        npm = "npm.cmd" if os.name == "nt" else "npm"
+        out(prefix, "构建前端: npm install && npm run build")
+        run_cmd(prefix, [npm, "install"], ROOT / "frontend", env)
+        run_cmd(prefix, [npm, "run", "build"], ROOT / "frontend", env)
+    if not (dist / "index.html").is_file():
+        fail(prefix, "前端构建产物不存在: %s/index.html" % dist)
+    return dist
+
+
+def feature_enabled(features, name):
+    return name in [item.strip() for item in str(features or "").split(",") if item.strip()]
+
+
+def apply_frontend_embed_env(prefix, env, frontend, features, building):
+    """为 `embed-frontend` 构建注入前端目录并要求必须成功内嵌。"""
+    if not feature_enabled(features, "embed-frontend"):
+        return env
+    if frontend is None:
+        if building:
+            fail(
+                prefix,
+                "features 含 embed-frontend，但缺少前端构建产物（不能跳过前端构建或使用 --skip-frontend）",
+            )
+        return env
+    env["EUI_FRONTEND_DIST"] = str(Path(frontend).resolve())
+    env["EUI_REQUIRE_FRONTEND_EMBED"] = "1"
+    return env
+
+
+def copy_tree(src, dst):
+    src = Path(src)
+    dst = Path(dst)
+    dst.mkdir(parents=True, exist_ok=True)
+    for dirpath, _dirnames, filenames in os.walk(str(src)):
+        rel = Path(dirpath).relative_to(src)
+        target_dir = dst / rel
+        target_dir.mkdir(parents=True, exist_ok=True)
+        for name in sorted(filenames):
+            shutil.copy2(os.path.join(dirpath, name), str(target_dir / name))
+
+
+def read_ffi_meta_version(lib_path):
+    lib_path = Path(lib_path)
+    for meta_name in ("BUILD_INFO.txt", "ffi-version.txt"):
+        meta = lib_path.parent / meta_name
+        if not meta.is_file():
+            continue
+        kv = {}
+        for line in meta.read_text(encoding="utf-8", errors="replace").splitlines():
+            if "=" in line:
+                key, value = line.split("=", 1)
+                kv[key.strip()] = value.strip()
+        if meta_name == "ffi-version.txt" and kv.get("ffi_version"):
+            return kv["ffi_version"].lstrip("v")
+        source_version = kv.get("source_version") or kv.get("version")
+        source_commit = kv.get("source_commit") or kv.get("commit")
+        if source_version:
+            source_version = source_version.lstrip("v")
+            if source_commit:
+                return "%s-%s" % (source_version, source_commit[:8])
+            return source_version
+    return None
+
+
+def detect_ffi_version_from_file(path):
+    path = Path(path)
+    if not path.is_file():
+        return None
+    try:
+        data = path.read_bytes()
+    except OSError:
+        data = b""
+    m = FFI_VERSION_RE.search(data)
+    if m:
+        return m.group(1).decode("ascii", errors="replace")
+    return read_ffi_meta_version(path)
+
+
+def detect_ffi_version(paths):
+    for path in paths:
+        version = detect_ffi_version_from_file(path)
+        if version:
+            return version
+    return ""
+
+
+def normalize_semver_base(version):
+    value = str(version or "").strip().lstrip("vV")
+    return value
+
+
+def et_versions_compatible(et_version, ffi_version):
+    et = normalize_semver_base(et_version)
+    ffi = normalize_semver_base(ffi_version)
+    if not et or not ffi:
+        return True
+    if ffi == et:
+        return True
+    if ffi.startswith(et + "-") or ffi.startswith(et + "+"):
+        return True
+    return False
+
+
+def cargo_binary_path(bin_name, target=None, profile="release"):
+    base = RUST_DIR / "target"
+    if target:
+        base = base / target
+    return base / profile / bin_name
+
+
+def cargo_build(
+    prefix,
+    package,
+    features,
+    target=None,
+    profile="release",
+    offline=False,
+    env=None,
+    extra_args=None,
+    bin_name="eui",
+):
+    cmd = ["cargo", "build"]
+    if profile == "release":
+        cmd.append("--release")
+    cmd.extend(["-p", package, "--no-default-features"])
+    if features:
+        cmd.extend(["--features", features])
+    if target:
+        cmd.extend(["--target", target])
+    if offline:
+        cmd.append("--offline")
+    if extra_args:
+        cmd.extend(extra_args)
+    run_cmd(prefix, cmd, RUST_DIR, env)
+    return cargo_binary_path(bin_name, target=target, profile=profile)
+
+
+def et_arch_for_arch(arch):
+    value = str(arch).strip().lower()
+    mapping = {
+        "x86_64": "x86_64",
+        "amd64": "x86_64",
+        "aarch64": "aarch64",
+        "arm64": "aarch64",
+        "armv7": "armv7",
+        "armv7l": "armv7",
+        "riscv64": "riscv64",
+    }
+    if value in mapping:
+        return mapping[value]
+    if value.startswith("aarch64") or value.startswith("arm64"):
+        return "aarch64"
+    if value.startswith("armv7") or value.startswith("arm_cortex"):
+        return "armv7"
+    if value.startswith("riscv64"):
+        return "riscv64"
+    if value.startswith("x86_64"):
+        return "x86_64"
+    return value
+
+
+def download_file(prefix, url, dest):
+    dest = Path(dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    out(prefix, "下载: %s" % url)
+    try:
+        with urllib.request.urlopen(url, timeout=180) as resp:
+            with open(str(dest), "wb") as fh:
+                shutil.copyfileobj(resp, fh)
+    except Exception as exc:
+        fail(prefix, "下载失败 %s: %s" % (url, exc))
+    if not dest.is_file() or dest.stat().st_size <= 0:
+        fail(prefix, "下载产物为空: %s" % dest)
+    return dest
+
+
+def prepare_et_core(
+    prefix,
+    et_version,
+    et_arch,
+    et_core_dir,
+    et_zip,
+    work_dir,
+    allow_download=True,
+    skip=False,
+):
+    """定位/下载 EasyTier release 中的 easytier-core 与 easytier-cli。"""
+    if et_core_dir:
+        core_dir = Path(et_core_dir)
+        if not core_dir.is_absolute():
+            core_dir = ROOT / core_dir
+        core = core_dir / "easytier-core"
+        cli = core_dir / "easytier-cli"
+        if not core.is_file() or not cli.is_file():
+            fail(prefix, "ET_CORE_DIR 缺少 easytier-core / easytier-cli: %s" % core_dir)
+        out(prefix, "使用已有 EasyTier core: %s (version=%s)" % (core_dir, et_version))
+        return core_dir
+    if skip:
+        out(prefix, "跳过内置 EasyTier core")
+        return None
+
+    zpath = None
+    if et_zip:
+        zpath = Path(et_zip)
+        if not zpath.is_absolute():
+            zpath = ROOT / zpath
+        if not zpath.is_file():
+            fail(prefix, "--et-zip 不存在: %s" % zpath)
+    else:
+        zpath = ROOT / ("easytier-linux-%s-%s.zip" % (et_arch, et_version))
+        if not zpath.is_file():
+            if not allow_download:
+                fail(prefix, "缺少 EasyTier release 缓存: %s" % zpath)
+            url = (
+                "https://github.com/EasyTier/EasyTier/releases/download/"
+                "v%s/easytier-linux-%s-v%s.zip" % (et_version, et_arch, et_version)
+            )
+            proxy = (os.environ.get("GITHUB_PROXY") or "").strip()
+            if proxy:
+                url = proxy.rstrip("/") + "/" + url
+            zpath = download_file(prefix, url, zpath)
+
+    extract_root = Path(work_dir) / "et-core"
+    extract_root.mkdir(parents=True, exist_ok=True)
+    out(prefix, "解压 EasyTier core: %s" % zpath)
+    try:
+        with zipfile.ZipFile(str(zpath), "r") as zf:
+            zf.extractall(str(extract_root))
+    except Exception as exc:
+        fail(prefix, "解压 EasyTier zip 失败: %s" % exc)
+    core = None
+    cli = None
+    for found in extract_root.rglob("easytier-core"):
+        if found.is_file():
+            core = found
+            break
+    if core is not None:
+        candidate = core.parent / "easytier-cli"
+        if candidate.is_file():
+            cli = candidate
+    if core is None or cli is None:
+        fail(prefix, "EasyTier zip 中未找到 easytier-core / easytier-cli: %s" % zpath)
+    for path in (core, cli):
+        try:
+            os.chmod(str(path), 0o755)
+        except OSError:
+            pass
+    out(prefix, "EasyTier core 就绪: %s (version=%s)" % (core.parent, et_version))
+    return core.parent
+
+
+def write_build_info(path, values):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = []
+    for key, value in values.items():
+        if value is None:
+            continue
+        lines.append("%s=%s" % (key, value))
+    data = ("\n".join(lines) + "\n").encode("utf-8")
+    path.write_bytes(data)
+    return path
+
+
+def write_text_lf(path, text):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(str(text).replace("\r\n", "\n").encode("utf-8"))
+
+
+def load_size_baseline():
+    path = ROOT / "tools" / "ci" / "size-baseline.json"
+    if not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+        rules = data.get("rules", [])
+        return rules if isinstance(rules, list) else []
+    except Exception:
+        return []
+
+
+def write_artifact_manifest(prefix, out_dir, files=None):
+    """写入 checksums.txt + artifact-sizes.json（记录体积，超阈值仅告警）。"""
+    out_dir = Path(out_dir)
+    if not out_dir.is_dir():
+        return
+    manifest_names = {"checksums.txt", "artifact-sizes.json"}
+    if files is None:
+        candidates = [
+            p for p in sorted(out_dir.iterdir())
+            if p.is_file() and p.name not in manifest_names
+        ]
+    else:
+        candidates = [Path(p) for p in files if Path(p).is_file()]
+    entries = []
+    warnings = []
+    rules = load_size_baseline()
+    for path in candidates:
+        size = path.stat().st_size
+        sha = hashlib.sha256(path.read_bytes()).hexdigest()
+        entries.append({"name": path.name, "size": size, "sha256": sha})
+        for rule in rules:
+            pattern = str(rule.get("match", ""))
+            max_mb = rule.get("max_mb")
+            if not pattern or not max_mb:
+                continue
+            if fnmatch.fnmatch(path.name, pattern) and size > float(max_mb) * 1024 * 1024:
+                msg = "%s 体积 %.1f MB 超过阈值 %s MB (%s)" % (
+                    path.name,
+                    size / (1024.0 * 1024.0),
+                    max_mb,
+                    rule.get("note", ""),
+                )
+                warnings.append(msg)
+                out(prefix, "WARNING: " + msg)
+    checksums = out_dir / "checksums.txt"
+    checksums.write_bytes(
+        "".join("%s  %s\n" % (e["sha256"], e["name"]) for e in entries).encode("utf-8")
+    )
+    report = {
+        "generated_by": "tools/package/package_common.py",
+        "files": entries,
+        "total_bytes": sum(e["size"] for e in entries),
+        "warnings": warnings,
+    }
+    (out_dir / "artifact-sizes.json").write_bytes(
+        (json.dumps(report, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    )
+
+
+def add_tar_file(tar, src, arcname, mode=0o644, mtime=None):
+    src = Path(src)
+    info = tarfile.TarInfo(arcname)
+    info.size = src.stat().st_size
+    info.mtime = int(mtime if mtime is not None else src.stat().st_mtime)
+    info.mode = mode
+    info.uid = 0
+    info.gid = 0
+    info.uname = ""
+    info.gname = ""
+    with open(str(src), "rb") as fh:
+        tar.addfile(info, fh)
+
+
+def add_tar_dir(tar, arcname, mode=0o755, mtime=0):
+    info = tarfile.TarInfo(arcname)
+    info.type = tarfile.DIRTYPE
+    info.size = 0
+    info.mtime = int(mtime)
+    info.mode = mode
+    info.uid = 0
+    info.gid = 0
+    info.uname = ""
+    info.gname = ""
+    tar.addfile(info)
+
+
+def add_tar_bytes(tar, arcname, data, mode=0o644, mtime=0):
+    import io
+
+    info = tarfile.TarInfo(arcname)
+    info.size = len(data)
+    info.mtime = int(mtime)
+    info.mode = mode
+    info.uid = 0
+    info.gid = 0
+    info.uname = ""
+    info.gname = ""
+    tar.addfile(info, io.BytesIO(data))
+
+
+def add_tree_to_tar(tar, src_root, arc_prefix=".", file_modes=None, default_mode=0o644):
+    """将目录树加入 tar；目录 0755、普通文件 0644，可通过 file_modes 覆盖。
+
+    file_modes 的 key 使用相对 src_root 的 posix 路径（如 bin/eui）。
+    """
+    src_root = Path(src_root)
+    file_modes = file_modes or {}
+    prefix = arc_prefix.rstrip("/")
+    if prefix:
+        add_tar_dir(tar, prefix, mtime=int(src_root.stat().st_mtime))
+    for dirpath, dirnames, filenames in os.walk(str(src_root)):
+        dirnames.sort()
+        filenames.sort()
+        current = Path(dirpath)
+        rel_dir = current.relative_to(src_root)
+        if str(rel_dir) == ".":
+            arc_dir = prefix if prefix else "."
+        else:
+            rel_posix = rel_dir.as_posix()
+            arc_dir = ("%s/%s" % (prefix, rel_posix)) if prefix else ("./" + rel_posix)
+            if not arc_dir.startswith("."):
+                arc_dir = arc_dir
+            add_tar_dir(tar, arc_dir, mtime=int(current.stat().st_mtime))
+        for name in filenames:
+            fpath = current / name
+            rel_file = (rel_dir / name).as_posix()
+            if str(rel_dir) == ".":
+                rel_file = name
+            mode = file_modes.get(rel_file, default_mode)
+            if prefix:
+                arc_file = "%s/%s" % (prefix, rel_file)
+            else:
+                arc_file = "./" + rel_file
+            add_tar_file(tar, fpath, arc_file, mode=mode)
+
+
+def write_unix_bundle(
+    prefix,
+    package_root,
+    bundle_dir_name,
+    tarball_path,
+    eui_bin,
+    version,
+    et_version,
+    extra_info=None,
+):
+    """构建 Linux/macOS tar.gz 发行包（eui（内嵌前端）+ 示例配置 + BUILD_INFO）。"""
+    package_root = Path(package_root)
+    package_root.mkdir(parents=True, exist_ok=True)
+    stage = package_root / bundle_dir_name
+    if stage.exists():
+        shutil.rmtree(str(stage))
+    stage.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(str(eui_bin), str(stage / "eui"))
+    try:
+        os.chmod(str(stage / "eui"), 0o755)
+    except OSError:
+        pass
+    write_text_lf(
+        stage / "eui.toml.example",
+        """# 复制为 eui.toml 后按需修改（环境变量 EUI_* 优先于 eui.toml）
+[server]
+host = "0.0.0.0"
+port = 5666
+base_uri = "/"
+# https = true
+# socket = "/tmp/easytier-eui.sock"
+""",
+    )
+    info = {
+        "name": bundle_dir_name,
+        "version": version,
+        "et_version": et_version,
+    }
+    if extra_info:
+        info.update(extra_info)
+    write_build_info(stage / "BUILD_INFO.txt", info)
+    write_text_lf(
+        stage / "README.txt",
+        """EasyTier-EUI %s (%s)
+
+用法:
+  cd %s && ./eui serve
+  浏览器访问: http://127.0.0.1:5666/
+  前端已内嵌到 eui 可执行文件；EUI_FRONTEND_DIR 可显式覆盖为外部目录
+环境变量: EUI_HOST / EUI_PORT / EUI_BASE_URI / EUI_HOME / EUI_FRONTEND_DIR
+内置 EasyTier 版本: %s
+"""
+        % (version, bundle_dir_name, bundle_dir_name, et_version),
+    )
+    tarball_path = Path(tarball_path)
+    tarball_path.parent.mkdir(parents=True, exist_ok=True)
+    if tarball_path.exists():
+        tarball_path.unlink()
+    with tarfile.open(str(tarball_path), "w:gz", format=tarfile.GNU_FORMAT) as tar:
+        add_tree_to_tar(
+            tar,
+            stage,
+            arc_prefix=bundle_dir_name,
+            file_modes={"eui": 0o755},
+        )
+    out(prefix, "已生成: %s (%d B)" % (tarball_path, tarball_path.stat().st_size))
+    return tarball_path

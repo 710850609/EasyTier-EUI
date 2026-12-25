@@ -51,6 +51,9 @@ frontend/lerna-debug.log*
 frontend/node_modules
 frontend/dist
 frontend/dist-ssr
+# 桌面壳 Tauri 占位 dist（frontendDist 需要目录存在；运行时仍加载 eui 本地 HTTP）
+!rust/apps/eui-desktop/dist/
+!rust/apps/eui-desktop/dist/**
 frontend/.env
 frontend/.env.local
 frontend/auto-imports.d.ts
@@ -82,7 +85,20 @@ android/release.keystore
 android/app/src/main/jniLibs/
 developer.*
 
-tools
+# 仅打包脚本与 CI 冒烟脚本入库，其余本地工具忽略
+tools/*
+!tools/package/
+!tools/package/**
+tools/package/__pycache__/
+tools/package/*.pyc
+!tools/ci/
+!tools/ci/**
+tools/ci/__pycache__/
+tools/ci/*.pyc
+!tools/compat-check/
+!tools/compat-check/**
+tools/compat-check/__pycache__/
+tools/compat-check/*.pyc
 easytier
 EasyTier-main
 EasyTier-2.6.4
@@ -101,6 +117,22 @@ EasyTier-2.*/
 # 构建缓存与工具探测目录
 android/.gradle/
 .trae-probe/
+
+# Rust Android 本地构建产物与签名（不要提交）
+android-rust/release.keystore
+android-rust/local.properties
+android-rust/.gradle/
+android-rust/.kotlin/
+android-rust/app/src/main/jniLibs/
+android-rust/app/src/main/assets/frontend/
+
+# Rust 本地运行数据 / 打包产物 / 敏感文件
+/artifacts/
+/data/
+/config/
+/eui.toml
+/access_password.txt
+/.EasyTier-EUI.fpk-*/
 
 # 打包工具二进制
 fnpack

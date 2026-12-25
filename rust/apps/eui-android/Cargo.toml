@@ -1,0 +1,19 @@
+[package]
+name = "eui-android"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+eui-domain = { path = "../../crates/foundation/eui-domain" }
+eui-config = { path = "../../crates/foundation/eui-config" }
+eui-et = { path = "../../crates/et/eui-et" }
+eui-et-ffi = { path = "../../crates/et/eui-et-ffi" }
+eui-http = { path = "../../crates/control/eui-http", features = ["server"] }
+eui-service = { path = "../../crates/control/eui-service" }
+serde_json.workspace = true
+jni.workspace = true
+toml_edit.workspace = true

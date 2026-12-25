@@ -1,0 +1,345 @@
+# 14 — 进度汇总（开发 / 测试 / 验收范围）
+
+> 更新时间：2026-12-25（本地实测数据）
+> 配套文档：`11-acceptance-checklist.md`（逐项验收勾选）、`12-implementation-plan.md`（M0–M9 里程碑）、`09-testing-ci.md`（测试矩阵 / CI 门禁）。
+> 使用方式：每次里程碑推进或跑完验证后更新本文件与 `11` 的勾选，避免只靠口头同步。
+
+## 1. 总览
+
+| 项目 | 当前状态 |
+|---|---|
+| 当前阶段 | **M0–M9 本地实现与自动化验证闭环 ✅（206 tests + 桌面壳独立 2 单测 + Kotlin `compileDebugKotlin`；Windows 离线与 WSL Linux 均通过，含 Unix Socket 运行时、`cargo audit` 0 漏洞、`cargo deny` 通过、api.js 清单契约与 legacy 双跑 13/13）；各 target 交叉编译、真机（Win7/OpenWrt/飞牛/Android/桌面）/灰度/签名与 CI 实跑待外部环境** |
+| 代码规模 | workspace 13 个 member（11 crate + `eui` + `eui-android`）；另含独立 Tauri 2 工程 `rust/apps/eui-desktop`；workspace 共 **86 个 `.rs` / 13,500 行**（不含 `target/` 与桌面壳） |
+| 本地测试 | `cargo test --workspace --all-features --offline`：**206 passed / 0 failed**（Windows 2026-12-25 复跑）；WSL Linux `cargo test --workspace --all-features --offline`：**206 passed / 0 failed**（含 `three_transports` Unix Socket 实跑、rustls 0.23/ureq 3 升级后首次 Linux 全量验证）；桌面壳独立 workspace `cargo test --lib`：2 passed；`android-rust` APK 重新打包成功（统一脚本 `--offline --build-type both`） |
+| 代码门禁 | `cargo fmt --all -- --check` 通过；Windows/Linux 均 `cargo clippy --workspace --all-targets --all-features -- -D warnings` 0 警告；`cargo audit` 0 漏洞（rustls 0.23.49 + ureq 3.6.0 + rustls-webpki 0.103.17 + webpki-roots 1.0.12），`cargo deny check bans licenses sources` 全部通过；`eui` 各 feature 独立 `cargo check --no-default-features --features serve/cgi/core-host/win7` 及 `serve,win7` 通过；新增 `tools/ci/check_linux_binary.py` 并接入 `rust-ci.yml`；workflow YAML 已校验 |
+| 验收清单 | `11` 共 34 项，已勾选 **21 / 34**（A 2/3、B 10/10、C 5/5、D 0/6、E 4/5、F 0/2、门禁 0/3；见 §4/§13） |
+| 本机构建产物 | 最新一轮（TLS 升级后，`2.7.020701-957009`）：Windows headless zip 2,751,837 B / desktop zip 5,536,847 B；Android release APK 12,660,229 B（arm64-v8a）/ 13,323,215 B（x86_64），debug 19,204,609 / 20,313,593 B；Linux musl tar.gz 2,982,424 B；fnOS 标准/用户版 fpk 12,913,682 / 12,914,215 B；OpenWrt eui ipk 12,863,903 B + LuCI ipk 1,511 B（详见 §13；`SIZE_REPORT.md` 已刷新） |
+| 内存指标 | Linux(glibc) 空闲 `eui serve` VmRSS **2.7 MB**（目标 ≤17 MB，Python 基线 34.0 MB）；Windows 空闲 WorkingSet **5.41 MB**（记录见 `tools/ci/memory-baseline.md`） |
+| Git 状态 | **全部 Rust 相关改动尚未提交**：`rust/`、`android-rust/`、`.github/workflows/rust-*.yml`、`docs/plans/rust/`、`docs/rules/*`、`AGENTS.md` 等为修改/未跟踪 |
+
+## 2. 开发进度（按里程碑）
+
+| 里程碑 | 范围 | 状态 | 已完成（证据） | 还缺什么 |
+|---|---|---|---|---|
+| 步骤 0 | 工具链 | ✅ | Rust 1.100.1（cargo/rustfmt/clippy）、Android targets、cargo-ndk 4.1.2、JDK17、SDK/NDK 26.1.10909125、Gradle 8.14.3；WSL2 `Ubuntu-26.04`（26.04.1 LTS）已重装到 `D:\wsl\Ubuntu-26.04` | WSL 旧数据不可恢复；新 WSL 尚未装 Rust/Node 等开发依赖 |
+| M0 | workspace 骨架 | ✅ | 13 member + 排除 `eui-desktop`；`cargo fmt/clippy/test` 本地通过 | CI 未真实跑过 |
+| M1 | `eui-domain` + `eui-config` | ✅ | 路径/安全校验；`Layout`/settings/et_run/tasks/TOML/原子写；与 Python 双读 parity（`tools/compat-check/dump.py` + `eui-config/tests/parity.rs`）；真实脱敏样本 `legacy.rs`（8 tests） | 与 Python 版写回交叉读已在 legacy 数据上完成：`tools/compat-check/dual_run_legacy_api.py`（隔离副本 + 临时 `eui-pydeps`）同一批只读/解析 API 双跑 13/13 通过（§13），TOML 写回由 `tomllib` 校验 |
+| M2 | `eui-platform` + `eui-process` | ✅ | `env`/`paths`/`privilege`（UAC/pkexec/sudo/osascript）/`single_instance`/`autostart`（注册表/desktop/plist）/`net`（LAN IP + 默认网关）/`logging`（5MB×5 滚动 + 热调级）/`alloc`/`fs`（原子写/安全拼接）；`eui-process` `spawn`（detached + Job Object）/`pid`（启动时间 + exe + argv_hash 校验）/`status`（stale 清理 + 端口探活）/`stop`（TERM→KILL/进程树）/`lock`（内核锁）+ `fake-proc` 假进程桩集成测试（30 tests，含跨进程强杀释放锁/Job Object 关闭杀子进程） | 真机 UAC/pkexec 弹窗与 macOS/Linux 实机自启留待 D 真机 |
+| M3 | `eui-et` | ✅ | `EtAdapter`/`SystemServiceControl`/`TunFdInjection`、`EtFacade`、`CoreBackend` resolve、`models`（补全 §2.4 原始模型）、`mapping`（CLI/FFI 共用 `peers_from_route_list`/`peers_from_collect_info`/`pair_to_view`/`relay_path`/`proxy_info` CIDR 匹配）、`state`、`ipc.rs`（§5 信封 + 4B BE 长度前缀帧）；4 份脱敏 fixtures（`cli_route_list`/`cli_peer`/`cli_proxy`/`ffi_collect_network_infos`）映射为同一 `PeerView` | 无（本里程碑编码与夹具验证已闭环） |
+| M4 | `eui-et-process` | ✅ | `cli.rs`（原 `cmd.rs` 迁移+别名）、`service.rs`（`service install` 含 2.7.0/Nightly `--core-args`、跳过缺失配置、写 `et_run.json`；服务分流 `start/stop/status`）、`get_peers` 双分支（`peer` vs `route list`+`proxy`）与 `portal` 缺失/`failed to connect` 兜底、`command::run_cmd_timeout`（带超时 CLI 查询与 CREATE_NO_WINDOW）、`check_peers`（TCP `connect_timeout` RPC 就绪 + 提前退出快速失败 + CLI 轮询 + RAII 零宽限回收）、`fake-easytier-core`/`fake-easytier-cli` 二进制桩 + `process_e2e.rs` 5 项端到端测试全绿 | 无（本里程碑编码与桩测试已闭环） |
+| M5 | `eui-et-ffi` + `eui-core-host` | ✅ | FFI：`symbols.rs`（`C-unwind` 符号表 + 能力位）、`metadata.rs`（`{version,source,checksum,abi_caps}` 落盘/加载 + 布局）、`actor.rs`（单线程串行 + shutdown）、`FfiAdapter`（1s TTL `_ffi_cache` 与 run/retain 失效、`collect_network_infos_raw`、`check_peers` RAII `TempRetainGuard` 排除临时实例、`free_string` 配对、同运行时 `catch_unwind` 接住 panic → `CoreError`）、mock cdylib（状态化实例/计数器/可控错误/`mock_reset_state`）；`eui-core-host`：`ipc.rs`（Windows named pipe 预创建下一实例 + 连接重试；Unix socket 0600 + stale 清理）、`host.rs`（6 个 `HostOp` 分发、未知 op/坏 JSON 返回 `InvalidRequest` 且不断连、`shutdown` 自连接唤醒 accept）、`client.rs`（`RpcFfiClient` 实现 `EtAdapter`、错误码还原 `CoreError` 变体）；测试：`ffi_m5.rs` 6 项 + 库内 panic 捕获单测 + `core_host_ipc.rs` 3 项（真实 mock DLL 全链路/并发/大帧/协议错误/子进程 FFI 崩溃隔离）全绿 | Windows/Unix 两侧测试均已通过（WSL 实跑 `cfg(unix)` Unix Socket 分支；修复 Linux PIE 无法 dlopen 的单测、改用系统 libc 验证缺符号）；真实 `easytier_ffi` 动态库已在本机真实栈验证，`examples/verify_real.rs` 待实机复核 |
+| M6 | `eui-http` + `eui-service` | ✅ | 统一 `Dispatcher`（HTTP/CGI/wire 共用）；`ActionRouter` 已接入 `auth`/`configs`/`services`/`monitor`/`settings`/`et_core`/`peers`/`et_app`/`et_eui`/`windows`/`stun`；**传输**：`http_wire.rs` 轻量 HTTP/1.1（keep-alive/chunked/64KB 文件流式）、`server.rs` 自管 TCP accept + rustls 同端口协议嗅探（首字节 `0x16` 走 TLS，明文 301 到 https，发送 close_notify）、`UnixHttpServer`（`cfg(unix)` 0600 socket + 清理）；**HTTPS**：`https_cert.rs` 用 `ring` ECDSA P-256 手写 X.509 v3 PEM（离线无 `rcgen`；路径 `data/https/server.crt|server.key`、0600、SAN 对齐 Python、`force` 重签，`set_https_enabled(true)` 写盘+持久化）；**鉴权/日志**：`AttemptGuard` 落盘 `data/attempt_guard.json`（墙钟毫秒，CGI 跨进程锁定生效）、PBKDF2/令牌 Python 3.12 golden（`tools/compat-check/golden/pbkdf2_legacy.json`）、`settings.set_log_level` 热重载 tracing EnvFilter；**NAT**：`nat_check.rs` 移植 NatterCheck TCP/UDP STUN 探测（mock STUN 服务器本地分类测试），`StunService::nat_check_with` 可离线注入；**parity 修复**：`et_app.get_download_url` 缺失资产返回 `platform_arch_not_found`、`sys_info.et_version` 优先 `setting.json.et_version`（FFI/Nightly）、清理 `et_eui.rs`/`stun.rs` 乱码注释；测试：`eui-http` 31（WSL 含 Unix socket）、`eui-service` 39（含 `m6_contracts.rs` 5 + `three_transports.rs` 1）全绿；新增 `api.js` 清单契约（76 端点 → 74 有效路由全覆盖 + 2 个历史死接口白名单）与 Python/Rust 双跑 13/13；修复 `configs.get_toml` 换行归一化；`ureq`/`rustls` 升级至 rustls 0.23.49 + ureq 3.6.0 | WSL Linux 已实跑 Unix Socket（`three_transports_return_identical_responses` 与 `unix_socket_serves_http_and_cleans_up` 通过）；`stun.nat_check` 公网真实结果待 D 真机；HTTPS 证书为 ECDSA P-256（离线无 `rcgen`，功能等价，若需严格 RSA 待可联网后替换）；剩余端点响应字段级断言待逐项补齐 |
+| M7 | `apps/eui` 组合根 | ✅ | **配置**：`config.rs` 读取 `eui.toml` `[server]`（host/port/base_uri/https/socket，`toml_edit` 忽略未知字段），`EUI_*` 环境变量优先；**组合根**：`compose_auto` 读取 `setting.json.et_mode=="ffi"` → `core-host` feature 下用 `RpcFfiClient`（`endpoint_available` 探活，不可用回退 Process），无 `core-host` 时进程内 `FfiAdapter` 兜底，仅 `win7` 构建 FFI 返回 `Unsupported`；**进程生命周期**：`eui-platform::signal`（Unix SIGINT/SIGTERM、Windows `SetConsoleCtrlHandler`）+ `SingleInstanceGuard` 全局单实例锁（serve 用 `data/eui-single-instance.lock`、core-host 用 `core-host.lock`）；**子命令**：`serve`（TCP/HTTPS/UDS 模式、日志初始化、优雅退出）、`cgi`（`eui.toml`/env base_uri、日志）、`core-host`（`FfiAdapter::load_first` 候选直装/版本目录、`EUI_FFI_LIB`/`EUI_CORE_HOST_ENDPOINT` 覆盖、信号唤醒退出）；**feature 裁剪**：`serve`/`cgi`/`core-host`/`win7` 可选依赖（win7 不含 FFI/core-host/eui-http/eui-service），四者独立 `cargo check` 通过；测试：`eui` 10（config/compose 7 + `m7.rs` 3 二进制集成：serve 单实例+TCP+退出后锁释放、cgi 响应、core-host 子进程 IPC 往返+shutdown） | 真实 Win7 托盘/浏览器界面归 M8/M9 真机；Unix SIGTERM 实跑用例 `cfg(unix)` 待 Linux CI/WSL；`eui.toml` 目前只读（尚未提供保存 API）；桌面壳仍待 M8 |
+| M8 | 桌面壳 + Android | ✅（本地） | Android：`eui-android` 13 个 JNI 导出（新增 `configurePaths(filesDir, externalFilesDir)`；`Layout::with_dirs`/`Layout::android` 映射 `filesDir/data/setting.json`、`external/config`、`external/logs`、`filesDir/libs`、`filesDir/frontend`）、Kotlin `NativeBridge.kt`/`App.kt`/`MainActivity.kt` 已接线、`gradlew :app:compileDebugKotlin --offline` 通过、`eui-android` 6 tests；桌面壳：`eui-desktop` spawn `eui serve` 解析 `listening on <addr>` 并加载本地 HTTP、托盘菜单（显示窗口/停止组网并退出/开机自启动/退出 UI）、关闭窗口隐藏到托盘、退出回收子进程、`window.pywebview.api.window_open` 初始化脚本注入（http/https 校验）、Windows 注册表/macOS LaunchAgent/Linux `.desktop` 自启动、`cargo check` + 2 单测通过 | 真机/模拟器回归：VpnService 授权/撤销、磁贴、通知、自升级、灰度；桌面真实 Tauri 交互托盘/WebView2/WKWebView、打包签名/公证 |
+| M9 | 交叉编译 + CI | 🟡（本地脚本/门禁已闭环，CI 待实跑） | 全平台统一打包脚本 `tools/package/package-{android,windows,linux,macos,fnos,openwrt}.py` + `.sh`/`.cmd` 与统一版本配置 `version.env`/`version_info.py`；产物写 `BUILD_INFO.txt`/`checksums.txt`/`artifact-sizes.json`，`size-baseline.json` 超阈值告警；`rust-build.yml` 版本解析 + 前后端/桌面/移动矩阵与 `rust-fnos`/`rust-mips`/`rust-android` 接线；`rust-ci.yml` 加 Python 3.12 TOML 交叉验证、`serve,win7` feature check、`check_eui_memory.py` 内存门禁、`check_linux_binary.py` musl 静态依赖检查；`rust/deny.toml` 许可证基线补齐 GPL-3.0-only；本地已完成 Windows/Linux/Android/飞牛/OpenWrt 产物打包与冒烟（TLS 升级后已重打并复验） | GitHub Actions 未实跑；MIPS/QEMU/glibc 2.28/Win7 真机/OpenWrt 真机 TUN、fnOS 真机开机恢复、Android 真机灰度未验证；`cargo audit` 0 漏洞、`cargo deny` 通过已在本机（WSL）执行；Windows 7/桌面 Tauri 签名公证与 OpenWrt 全架构 CI 矩阵待补 |
+
+## 3. 测试进度
+
+### 3.1 命令与结果（2026-12-24 本机快照；最新门禁见 §13）
+
+| 命令 / 项目 | 结果 |
+|---|---|
+| `cargo test --workspace --all-features --offline` | ✅ 173 passed，0 failed |
+| `eui-desktop` `cargo test --lib` / `cargo check`（独立 workspace） | ✅ 2 passed / check 通过 |
+| `android-rust` `gradlew :app:compileDebugKotlin --offline` | ✅ BUILD SUCCESSFUL |
+| `cargo fmt --all -- --check` | ✅ 通过 |
+| `cargo clippy --workspace --all-targets --all-features --offline -- -D warnings` | ✅ 0 警告（待每次提交前复跑） |
+| `android-rust`: `gradlew assembleDebug` | ✅ 产出双 ABI debug APK（`splits.abi`，非 fat APK） |
+| `eui-desktop`: `cargo build` | ✅ debug 可执行文件产出（运行时窗口/托盘未验） |
+| `tools/compat-check`（Python 参考双读） | ✅ `dump.py` 生成的 `golden/parity.json` 与 `eui-config/tests/parity.rs` 通过 |
+| `tools/ci/mem_baseline.py` | ✅ 基线已记录（Linux 2.7 MB / Windows 5.41 MB） |
+
+### 3.2 测试分布（2026-12-24 快照 173 个 + 桌面壳 2 个独立单测；最新 206 tests，见 §13）
+
+| 模块 | 测试数 | 覆盖重点 |
+|---|---:|---|
+| `eui-config` | 9 | settings/et_run/tasks/TOML 注释与未知字段保留、与 Python parity、Android `Layout::android` 映射 |
+| `eui-http` | 29 | 路由/base_uri、静态文件、RFC5987 下载、PBKDF2/HMAC token/CSRF/一次性下载 token、参数合并、CGI 输出；M6：`http_wire` 解析/响应/文件流/301、自签证书生成/PEM/SAN/强制重签、HTTPS 真实 rustls 握手 + 明文 301、Python PBKDF2/令牌 golden、Unix socket `cfg(unix)` 用例 |
+| `eui-et-ffi` | 18 | mock cdylib 加载/符号缺失/能力位/`collect_network_infos`/`parse_config`/TUN 冒烟；M5：TTL 缓存与失效、free_string 配对、TUN 错误聚合、check_peers RAII 清理、FfiActor 串行、同运行时 `C-unwind` panic 捕获、元数据落盘 |
+| `eui-et` | 14 | 后端解析、facade、映射助手与 4 份 CLI/FFI fixture、IPC 分帧/信封、状态 |
+| `eui-et-process` | 14 | 命令/服务/端口/解析单测 + 假 core/cli 桩 `process_e2e` 5 项（check_peers 4 场景 + 前台/系统服务全链路） |
+| `eui-service` | 39 | 配置 CRUD/share/rollback、实例启停/重启/自启、鉴权全链路、HTTP/CGI 一致性、前端字段契约、zip（STORED/DEFLATE）、任务状态缓存、peers/stun；M6：HTTPS 设置+证书落盘、日志热重载、AttemptGuard 跨进程锁定、迁移 P1 端点契约/200 vs 500、下载 token 白名单、STUN NAT 类型 TCP/UDP 本地 mock 分类、三 transport 一致（HTTP/CGI/wire + Unix socket `cfg(unix)`） |
+| `eui-core-host` | 3 | 真实 mock FFI 经 named pipe 全链路（start/status/snapshot/check_peers/stop）、并发客户端、1MB+ 大帧、未知 op/坏 JSON/缺参不断连、错误码映射、shutdown 干净退出、子进程 FFI 崩溃隔离 |
+| `eui-android` | 6 | mock facade 下 start/stop/status、peers JSON、version、profile 校验、Android 布局映射（filesDir/external）与 `configurePaths` 空值校验 |
+| `eui-desktop`（独立） | 2 | `eui serve` 监听行解析/URL 构建、`window_open` URL 校验 |
+| `apps/eui` | 10 | 组合根 Process/FFI(RpcFfiClient)/自动回退、`eui.toml`/env 配置优先级、`serve` 单实例+TCP+锁释放、`cgi` 输出、`core-host` 子进程端到端（mock DLL + IPC + shutdown） |
+| `eui-domain` | 2 | 安全/密码原语 |
+| `eui-platform` | 17 | 环境/LAN IP/日志热调级/轮转、路径、自启注册表、单实例锁、原子写、zip slip、特权、退出信号标志 |
+| `eui-process` | 12 | 文件锁、进程命令、Job Object、跨进程强杀释放锁、stale PID 清理、端口探活、进程树清理 |
+| `mock-easytier-ffi` / `eui-desktop` | 0 | 桩库与桌面壳无单测 |
+
+### 3.3 尚未建立的验证夹具（对应 `11` §G）
+
+- M6：`api.js` 端点清单已建（`eui-service/tests/fixtures/api_endpoints.json`，76 端点 → 74 有效路由覆盖 + 2 个 `known_dead` 白名单，`actions.rs::api_manifest_routes_are_covered`），13 项 API 已完成 Python/Rust 全字段双跑；其余端点的响应字段级断言仍待逐项补齐（A 第 3 项保持未勾选）。
+- M8：Android 真机/模拟器 VpnService/通知/磁贴/自升级、桌面壳 Tauri 托盘/WebView 运行时验证（本机无真机/桌面交互环境）。
+- M9：MIPS/QEMU、fnOS 真机开机恢复、OpenWrt 真机 TUN、glibc 2.28 基线容器、Win7 真机、GitHub Actions 实跑；MIPS 以外的其余 OpenWrt 架构体积记录。（`cargo audit`/`cargo deny`、压测、musl 符号检查、统一打包脚本与产物校验已在本地完成，见 §13。）
+- E：未构建平台（Win7/arm64/armv7/riscv64/OpenWrt 其余架构）的体积记录。
+
+## 4. 验收范围与结果（对应 `11-acceptance-checklist.md`）
+
+> 勾选项以 `11` 原文为准，本表只做范围汇总。当前 **21 / 34** 通过（门禁 3 项未勾选）。
+
+| 范围 | 项数 | 已通过 | 状态说明 |
+|---|---:|---:|---|
+| A. 行为等价（双跑） | 3 | 2 | ✅ 配置/TOML 双读 parity；✅ legacy-data 整批只读/解析 API 双跑 13/13（`dual_run_legacy_api.py`，结果 `artifacts/verify-legacy-api-dualrun.json`）；❌ 其余端点的 `api.js` 响应字段级断言仍待逐项补齐（端点清单/路由覆盖已 ✅） |
+| B. 契约（`cargo test` + CI） | 10 | 10 | ✅ 全部通过；WSL Linux 实跑 `three_transports_return_identical_responses` 与 `unix_socket_serves_http_and_cleans_up` |
+| C. 数据兼容 | 5 | 5 | ✅ `setting.json`/`et_run.json` 往返 + 未知字段保留、PBKDF2 旧哈希可登录、TOML 写回 Python `tomllib` 可读、带编号 `core/`/未知缓存保留、`tasks/*.json` 中断恢复 |
+| D. 平台（运行态） | 6 | 0 | 5 项待真机/虚拟机/QEMU；Linux 项已新增 `check_linux_binary.py` 且本机 musl 产物通过（`ok=True needed=(none)`），但 glibc 2.28 需基线容器/CI 验证（本机最高 `GLIBC_2.39`） |
+| E. 性能 / 资源 | 5 | 4 | ✅ Linux VmRSS 2.7 MB（`check_eui_memory.py` 最新实测 2.2 MB）、Windows WorkingSet 5.41 MB、`eui.exe` 422 KB、压测（`tests/stress.rs` 并发轮询/日志 tail/流式下载，206 tests）；❌ 其余 target 体积记录待 CI 回填 |
+| F. 灰度（发布前） | 2 | 0 | Android Python vs Rust 灰度、桌面 Win10/11 + macOS 内测均未开始 |
+
+**整体验收结论**：当前通过的是**本地可自动化的核心库与构建冒烟**；业务 API 全量等价、真机/平台矩阵、灰度仍未达到发布判定条件。
+
+## 5. 未提交改动与风险提示
+
+- **未提交**：`rust/`（含桌面壳）、`android-rust/`、`.github/workflows/rust-*.yml`、`docs/plans/rust/`、`docs/rules/shell-safety.md`、`docs/rules/project_rules.md`、`AGENTS.md` 等；建议在完成一轮本地门禁后尽快分批提交，避免再次丢失。
+- **数据安全约束**：见 `docs/rules/shell-safety.md`（禁止 `$home` 等自动变量、递归删除白名单校验、WSL 备份等）。
+- **WSL 环境**：新 `Ubuntu-26.04` 已装在 D 盘，但旧 `ext4.vhdx` 不可恢复；WSL 内开发依赖尚未重装。
+- **待清理**（需确认）：`D:\eui-recovery\` 恢复产物（约 15 GB）、Gradle 损坏包 `D:\x64\gradle-dist\gradle-8.14.3-bin.zip.corrupt.bak`、安装镜像 `D:\wsl\download\ubuntu-26.04.1-wsl-amd64.wsl`。
+
+## 6. 下一阶段优先级与断点（2026-12-24 重启前收尾）
+
+> 门禁基线：`cargo fmt --all`、`cargo clippy --workspace --all-targets --all-features --offline -- -D warnings`、`cargo test --workspace --all-features --offline` **全部通过**；Windows + WSL Linux 均通过（最新 206 tests passed）；桌面壳 `cargo check`/`cargo test --lib` 通过；Android Kotlin 编译通过；`cargo audit`/`cargo deny` 通过；验收清单 **21 / 34**（详见 §13）。
+
+1. **P0 — CI 实跑**：GitHub Actions 实跑 `rust-ci.yml`/`rust-build.yml`/`rust-fnos.yml`/`rust-mips.yml`/`rust-android.yml`，验证各 target 交叉编译、MIPS/QEMU、打包脚本与 artifact 上传；WSL 已实跑 `cargo test --workspace --all-features`（含 Unix Socket 用例）。
+2. **P0 — 真机/灰度**：Win7 SP1（`win7` feature + 托盘/浏览器）、OpenWrt mips/mipsel QEMU/真机 TUN、飞牛 fnOS CGI + `.fpk` 开机恢复 + 可选 socket 网关、Android `android-rust` 真机/模拟器（VpnService/磁贴/通知/自升级/灰度）、桌面 Tauri 托盘/WebView2/WKWebView 与签名公证。
+3. **P1 — 剩余验收夹具与 B/C 范围补齐**：~~`api.js` 清单驱动路由契约、legacy-data API Python vs Rust 双跑；`cargo audit`/`cargo deny` 执行~~（已在 §13 完成）；余下 `api.js` 其余端点响应字段级断言。
+4. **P1 — 打包完善**：补齐 Win7/桌面 Tauri/OpenWrt 其余架构 CI 矩阵与产物、各 target 体积回填、glibc 2.28 基线容器验证（musl 依赖检查与压测已在 §13 完成）。
+5. **提交**：按里程碑拆分 commit，确保 `cargo fmt/clippy/test` 全绿后入库。
+
+### 断点注意事项
+
+- **死锁已修复**：`download.rs` 三个任务构造函数曾在结构体字面量内先 `state.lock().clone()`（`MutexGuard` 临时变量活到语句结束）再调 `task_id()`（二次加锁），导致 `cache_state_roundtrip` 死锁；已改为先取 `base` 局部变量，单测 0.06s 通过。
+- **编码注意**：`et_eui.rs`/`stun.rs` 内少量**注释**曾被 PowerShell 5.1 `Get-Content`/`Set-Content` 错误转码为 mojibake（仅在注释内，不影响代码、测试与 clippy；后续用 `edit` 工具顺手改回中文）。**严禁再用 PowerShell 文本命令改写 UTF-8 源文件**，一律用 `edit`/`write` 工具或 Python `encoding='utf-8'`。
+- **测试耗时提示**：`frontend_field_contracts` 跑 `settings.sys_info?keys=...,release_info,repo_stars` 时若缓存不存在会后台拉 GitHub（约 19s）；后续可注入 mock 或预置新鲜缓存避免测试依赖外网速度。
+
+## 7. 本机全平台构建与冒烟（2026-12-24 晚）
+
+### 7.1 构建前调整
+
+- **feature 进一步裁剪**（`rust/apps/eui/Cargo.toml`、`src/compose.rs`）：`serve`/`cgi` 不再依赖 `eui-et-ffi`；仅 `core-host` feature 引入 `eui-core-host`/`eui-et-ffi`。无 `core-host` 构建（飞牛/OpenWrt/Linux 包、Win7 方案）不提供 FFI 子进程，`compose_auto` 在无宿主时回退 Process 适配器。
+- **跨目标修复**：`eui-platform::alloc::tune_allocator` 的 `mallopt` 限定 `target_os="linux", target_env="gnu"`（musl/Android bionic 无 `mallopt`）；`signal.rs` 函数指针转换补 `as *const ()` 消除警告；`privilege.rs` 仅 Windows/test 保留 `quote_cmdline_only`，消除跨目标 dead_code。
+- **飞牛脚本**：新增根目录 `build-rust.sh`（对应原 `build.sh`），默认构建 `x86_64-unknown-linux-musl` 静态 `eui`（`--no-default-features --features cgi`），复用 `EasyTier-EUI`/`EasyTier-EUI.User` 模板、ET `2.7.1`（优先本地 `easytier-linux-x86_64-2.7.1.zip`，缺失下载）、`frontend/dist`，走官方 `fnpack cert import` + `fnpack build` 签名；支持环境变量 `APP_NAME`/`BUILD_VER`/`ET_VER`/`OUT_DIR`/`EUI_BIN`/`EUI_TARGET`。CGI wrapper 以 `APPDEST="$DIR/.."` 执行 `$APPDEST/bin/eui cgi`。
+- **OpenWrt 结论**：`tools/package/package-openwrt.sh` 已参数化 `arch`、可选前端与 ET core 目录，不内置多架构分支；`a53/a7/mips/mipsel/riscv64` 由 CI 矩阵按 target 传入（交叉工具链/`-Z build-std` 在 CI 准备）。ipk 为 opkg/ipkg 兼容外层 gzip tar（`./debian-binary` + `./control.tar.gz` + `./data.tar.gz`）。
+- **Linux 包脚本**：新增 `tools/package/package-linux.sh`，输出 `eui-linux-<x64|arm64|armv7|riscv64>-<libc>.tar.gz`。
+- **冒烟脚本**：新增 `tools/ci/smoke-linux-eui.sh`、`smoke-fnos-fpk.sh`、`smoke-openwrt-ipk.sh`，覆盖 serve/API/静态资源、fpk 签名目录与 CGI 调用、ipk 结构与脚本语法。
+
+### 7.2 本机产物与验证结果
+
+| 产品 | 产物路径（相对仓库根） | 大小 | 本机验证 |
+|---|---|---:|---|
+| 飞牛标准版 `.fpk` | `artifacts/fnos/EasyTier-EUI-fnos-x86_64-2.7.020701-957009.fpk` | 12,709,718 B | `fnpack` 签名成功；`smoke-fnos-fpk.sh` 通过（CGI 返回 200 / `build_version`） |
+| 飞牛用户版 `.fpk` | `artifacts/fnos/EasyTier-EUI.User-fnos-x86_64-2.7.020701-957009.fpk` | 12,710,151 B | 同上（appname=`EasyTier-EUI.User`） |
+| Linux 静态 musl 包 | `artifacts/linux/eui-linux-x64-musl.tar.gz` | 2,803,110 B | `file`/`ldd` 确认 `static-pie` statically linked；`smoke-linux-eui.sh` 通过 |
+| OpenWrt `eui` ipk | `artifacts/openwrt/eui_2.7.020701-957009_x86_64.ipk` | 12,686,474 B | `smoke-openwrt-ipk.sh` 通过（结构/init 语法/serve API） |
+| OpenWrt LuCI 壳 ipk | `artifacts/openwrt/luci-app-easytier-eui_2.7.020701-957009-1_all.ipk` | 1,568 B | ipkg 结构校验 |
+| Windows 后端包 | `artifacts/windows/eui-windows-x64.zip` | 2,584,818 B | 内置最新 `eui.exe`；解包结构校验 |
+| Windows 桌面壳包 | `artifacts/windows/eui-desktop-windows-x64.zip` | 5,237,757 B | `eui-desktop.exe` release + 最新 `eui.exe` + `frontend` 结构校验 |
+| Android release APK | `artifacts/android/release/EasyTier-EUI-arm64-v8a-release.apk` | 12,466,145 B | 含最新 `libeui_android.so`（含 `AndroidHooks`/新 JNI 方法）与 `libeasytier_ffi.so` |
+| Android release APK | `artifacts/android/release/EasyTier-EUI-x86_64-release.apk` | 13,119,719 B | 同上 |
+| Android debug APK | `artifacts/android/debug/EasyTier-EUI-{arm64-v8a,x86_64}-debug.apk` | 17,798,162 / 18,806,788 B | 同上（含最新 JNI） |
+
+说明：
+
+- Android release APK 因本机离线缺 `lint-gradle`，需跳过 `lintVitalAnalyzeRelease`/`lintVitalReportRelease`/`lintVitalRelease` 任务；编译、R8/资源与签名均已完成（`assembleDebug` 正常）。Android 真机 VpnService/磁贴/自升级等仍未验证。
+- WSL `Ubuntu-26.04` 中 musl target 需对 `rust-toolchain.toml` 固定的 `1.100.1` 工具链执行 `rustup target add --toolchain 1.100.1-x86_64-unknown-linux-gnu x86_64-unknown-linux-musl`（stable 与 1.100.1 两份工具链并存，缺少前者会导致 `can't find crate for core`）。
+- Windows 桌面壳 `eui-desktop.exe` 尚未跑交互式托盘/WebView 与签名公证；飞牛/OpenWrt 仍缺真机安装与开机恢复验证。
+- `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --all-features --offline -- -D warnings`、`cargo test --workspace --all-features --offline`（**173 passed**）在本轮构建改动后全部复跑通过；桌面壳 2 单测此前通过。
+
+## 8. Android 按钮/接口联调与缺陷修复（2026-12-24 晚）
+
+- **验证清单**：`docs/plans/rust/15-android-frontend-verification.md` 覆盖页面-模块-操作场景-期望-结果，分别列出 FFI 与 Core 结果。
+- **本地联调脚本**：新增 `tools/ci/verify-android-frontend.mjs`。FFI 模式以 `ANDROID_ROOT`/`ANDROID_DATA_DIR`/`ANDROID_EXTERNAL_DIR` 构造 Android 布局，启动 `eui core-host` + `eui serve`；Core 模式启动 `eui serve`。支持 `--core-dir` 指向真实 `temp/EasyTier-EUI/core`（真实 `easytier_ffi.dll`、真实 `easytier-core.exe`/`easytier-cli.exe`），不传时使用 mock/fake 桩快速回归。两种模式均按前端真实 API 路径/payload 请求，并以 Chrome headless + CDP 真实点击（配置保存、节点启动、设置操作、导航、`AndroidBridge` stub）。结果：真实 FFI + 真实 Core **118/118 通过**（记录 `artifacts/verify-android-frontend-real.json`；另用 `7easytier_ffi.dll` 复跑 FFI 59/59 通过），mock/fake 回归 **118/118 通过**（`artifacts/verify-android-frontend.json`）。
+- **修复 1（任务状态被覆盖）**：`AsyncTask` 将裸 `TaskState` 写到与包装任务相同的 `tasks/<kind>/<id>.json`，后台进度更新会覆盖完整 `DownloadTaskState`/`UpdateTaskState`/`InstallCoreTaskState`，前端轮询下载/更新/内核安装进度随机报“任务不存在”。改为 `AsyncTask` 仅维护内存状态，由包装类型原子落盘完整结构；新增并发回归测试 `download::tests::wrapper_task_state_not_overwritten_by_inner_updates`。
+- **修复 2（Core 自启后节点为空）**：`InstanceService::auto_start`/`rename_profile` 覆盖了 `ProcessAdapter::install` 写入的新 `rpc_portal`，系统服务模式下 `monitor.list` 返回空数组。现保留 install 生成/落盘的 `rpc_portal`；新增回归测试 `service::tests::auto_start_preserves_rpc_portal_written_by_system_service_install`。
+- **修复 3（Android FFI 内核安装依赖外部 `tar`）**：`et_core.rs` 原调用 `tar -xzf` 解包 FFI 发布包，Android 无该命令；改为纯 Rust gzip+tar 解析（支持 ustar prefix 与 GNU longname），新增单测 `et_core::tests::extract_tar_gz_entry_handles_nested_and_longname`。
+- **修复 4（FFI `collect_network_infos` 返回条数被当成错误，真机 `ffi call failed: unknown ffi error` 根因）**：真实 FFI 成功返回写入实例条数（`>=0`）、失败返回负数；Rust 原按 `ret != 0` 判错，加载真实 `easytier_ffi.dll` 后 `monitor.list` 必现 `unknown ffi error`（`get_error_msg` 无消息）。现按 `ret < 0` 判错、按返回 `count` 读取并释放条目；mock 同步改为返回真实 count 作为回归保护。
+- **修复 5（Core 停止实例后设置内核日志级别报 500）**：`ProcessAdapter.change_log_level` 对历史 `et_run.json` 中已停止实例的旧 `rpc_portal` 调用 CLI 失败；现对齐 Python 仅对运行中的前台实例调用；新增回归测试 `process_e2e::change_log_level_skips_stopped_instances`。
+- **门禁复跑**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --all-features --offline -- -D warnings`、`cargo test --workspace --all-features --offline` 全部通过（**177 passed**，较上轮 +4 回归测试）。
+
+## 9. Android 7 项运行问题修复与全平台重打包（2026-12-24 晚二）
+
+本轮按用户反馈的 7 个问题继续修复，全部使用本地真实 `temp/EasyTier-EUI/core`（`easytier_ffi.dll`/`easytier-core.exe`/`easytier-cli.exe`）联调，并重新构建全部平台产物：
+
+1. **FFI 下载内核版本报 `.dylib` 未找到**：`eui-service/src/et_core.rs` 与 `apps/eui/src/compose.rs` 统一改为按平台解析 FFI 库名（Android/Linux → `libeasytier_ffi.so`、Windows → `easytier_ffi.dll`、macOS → `libeasytier_ffi.dylib`）；Android 仍用纯 Rust gzip+tar 解包提取 `libeasytier_ffi.so` 到 `filesDir/libs/`。
+2. **GitHub 加速检测无检测时间/延迟**：新增 `eui-service/src/github_mirror.rs`（DNS TXT 发现、并发 HEAD 延迟/64KB 吞吐/API 探测、缓存 `github_proxy.json` 与排序）；`api/settings/github_mirrors`（含 `refresh=true`）返回真实 `delay`（秒）、`throughput`（B/s）、`status`、`supports_api`、`supports_range`、`file_size`、`label`。真实网络实测 S21 `delay0=0.22s throughput0≈846KB/s`、S21b 刷新后 `delay0=0.17s throughput0≈1.1MB/s`。
+3. **`check_peers` 延迟全为 1ms**：真实 FFI pbjson 把 `uint64`（`latency_us`/`path_latency_latency_first`/`rx_bytes`/`tx_bytes`）序列化为 JSON 字符串；`eui-et/src/mapping.rs::value_as_f64` 兼容数字/字符串并接入延迟/丢包统计与 `check_peers`。真实公网节点 `check_peers` 实测 `status=1 latency=42ms`（修复前回落 `max(1)` 为 1ms），并新增 `pbjson_uint64_string_stats_are_parsed` 单测与联调断言（mock 12~15ms / 真实 >1ms）。
+4. **节点列表无上传/下载数据**：`sum_stat`/`get_rx_bytes`/`get_tx_bytes` 改为 `value_as_f64` 解析真实字符串字节数；真实公网节点 `monitor.list` 实测远端节点 `lat_ms=38.53ms rx=513.00 B tx=564.00 B`，联调脚本新增 `--probe-peer` 校验非本地节点流量/延迟字段。
+5. **Android VPN 启动/阻断撤销通知/快捷磁贴**：新增 `apps/eui-android/src/{adapter,vpn,jni_bridge}.rs` 与 Kotlin `AndroidHooks.kt`：`AndroidFfiAdapter` 包装 `FfiAdapter`（`supports_multi_instance=true`、多实例虚拟 IP/路由/魔法 DNS/流量/MTU 聚合、监控线程 60s 周期通知与路由变化同步、`stopVpn` 清理），通过 JNI 静态回调 `startVpn/showNotification/stopVpn` 驱动 `EasyTierManager`/`EasyTierVpnService` 启动通知、系统撤销（`onRevoke` 通知保留并通过 `stopAllNetworks` 清理）、`NativeBridge.startAutoNetworks/isAnyNetworkRunning/stopAllNetworks` 接入磁贴与 `VpnCoordinatorService`（不再盲目遍历所有 toml）。
+6. **Android 开启 HTTPS 后“重启 Web 服务”无法访问/端口不是 15666**：`eui-http::HttpServer::start_managed`/`ServerShutdown` 支持停止并释放监听；新增 `apps/eui-android/src/http_runtime.rs`（`ManagedHttp` 固定 `0.0.0.0:15666`、读 `setting.json.https_enabled` 构证书启用同端口 HTTP/HTTPS 协议嗅探、同端口停止重建并重试绑定）；`ActionRouter` 增加 `restart_web` 回调与设置变更 hook（同步 Kotlin 日志级别/WebView 调试/忽略 SSL 错误/HTTPS 状态）；新增同端口 HTTP↔HTTPS 切换单测与 `build_android_http_server_honors_https_setting` 单测。
+7. **Android 开启“启动重连”后打开应用不自动组网**：`eui-android` HTTP 启动成功后按进程一次启动后台线程执行 `InstanceService::start_all()`（尊重 `et_run.json` 的 `autostart`）与 `StunService::start_enable()`；磁贴启动改用 `startAutoNetworks`；新增 `service::tests::start_all_only_starts_autostart_profiles_and_stop_all_clears` 回归测试。
+
+验证结果：
+
+- **Rust 门禁**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --all-features --offline -- -D warnings`、`cargo test --workspace --all-features --offline` 全部通过（**198 passed**，本轮 +21 单测/回归）。
+- **Android Kotlin**：`gradlew :app:compileDebugKotlin --offline` 通过；release/debug 重新打包（跳过离线缺失的 3 个 lintVital 任务），APK 内含新 `libeui_android.so` 与 R8 保留的 `AndroidHooks`。
+- **本地联调（mock/fake）**：`node tools/ci/verify-android-frontend.mjs --modes ffi,core --json artifacts/verify-android-frontend.json` → **120/120 通过**（新增 S21b `refresh=true` 真测、C15 延迟 >1ms 断言）。
+- **本地真实栈**：`--core-dir temp/EasyTier-EUI/core --modes ffi,core` → **120/120 通过**（`artifacts/verify-android-frontend-real.json`）；另 `--modes ffi --core-dir ... --probe-peer tcp://39.98.39.206:55599` → **60/60 通过**（`artifacts/verify-android-frontend-real-probe.json`：`check_peers status=1 latency=42`，节点 `rx=513.00 B tx=564.00 B lat=38.53`）。
+- **全平台重打包**（最新产物，版本 `2.7.020701-957009`）：
+  - Android：`artifacts/android/release/EasyTier-EUI-{arm64-v8a,x86_64}-release.apk`、`artifacts/android/debug/EasyTier-EUI-{arm64-v8a,x86_64}-debug.apk`
+  - Windows：`artifacts/windows/eui-windows-x64.zip`、`eui-desktop-windows-x64.zip`（内置最新 `eui.exe`）
+  - 飞牛：`artifacts/fnos/EasyTier-EUI-fnos-x86_64-2.7.020701-957009.fpk`、`EasyTier-EUI.User-...fpk`（`fnpack` 签名 + `smoke-fnos-fpk.sh` 通过）
+  - Linux：`artifacts/linux/eui-linux-x64-musl.tar.gz`（`static-pie` + `smoke-linux-eui.sh` 通过）
+  - OpenWrt：`artifacts/openwrt/eui_2.7.020701-957009_x86_64.ipk`、`luci-app-easytier-eui_2.7.020701-957009-1_all.ipk`（`smoke-openwrt-ipk.sh` 通过）
+- **对照 Python FFI→Kotlin 调用清单补齐遗漏（后续补充）**：
+  - `manager.getDeviceName()`：新增 `AndroidHooks.getDeviceName()` / `jni_bridge::get_device_name()` / `VpnBridge::get_device_name()`；`AndroidFfiAdapter::start_network` 在 `hostname` 为空时注入设备名后再 `FfiAdapter::start_network_content` 启动（保留 TOML 注释/字段），对齐 Python `ffi_adapter.start_network`。
+  - 其余 Python 调用逐一对应：`showNotification`、`startVpn`、`stopVpn`、`setLogLevel`、`setWebviewDebug`、`setIgnoreSslErrors` 均通过 `AndroidHooks` 静态方法与 Rust `jni_bridge` 接通（`getEasyTierManager` 对应 `App.easyTierManager`/`MainActivity.easyTierManager`）。
+  - **JNI 类加载关键修复**：Android 上 Rust 工作线程/JNI 新附着线程直接 `FindClass` 找不到应用类；改为在 Kotlin 进入的 `NativeBridge.init` 线程缓存 `AndroidHooks` GlobalRef，后台回调复用并清理异常。已用桌面 JVM + 假 `AndroidHooks` + mock FFI 实跑验证 `getDeviceName`/`showNotification`/`startVpn`/`stopVpn` 全部命中。
+  - 启动失败检查 `error_msg` 并回收实例/停 VPN；多实例启动时通知文案走聚合；Android APK 已再次重打（`arm64-v8a` 12,470,265 B / `x86_64` 13,123,071 B；debug 17,802,080 / 18,810,983 B）。
+
+## 10. Android 统一打包脚本与版本注入（2026-12-25）
+
+对照旧 `.github/workflows/build-android.yml` 的打包步骤，新增本地/CI 共用的统一脚本：
+
+- **统一脚本**：
+  - `tools/package/package-android.py`：核心实现（Python 3.7+，Windows/Linux/macOS 均可运行）
+  - `tools/package/package-android.sh`：Linux / macOS / WSL / Git Bash 入口
+  - `tools/package/package-android.cmd`：Windows cmd 入口
+- **旧 Action 行为对照**：
+  | 旧 `build-android.yml` | 新统一脚本 |
+  |---|---|
+  | `easytier_ref` 构建/缓存 `libeasytier_ffi.so` | CI `build-ffi.yml` 生成 `android-aarch64` + `android-x86_64`；脚本 `--ffi-dir ffi-libs` 集成，本地直接使用 `jniLibs/<abi>/libeasytier_ffi.so` |
+  | `npm install && npm run build`、复制 `frontend/dist` 到 Android assets | 脚本自动检测 `frontend/dist`，缺失时执行 `npm install && npm run build`，同步到 `android-rust/app/src/main/assets/frontend` |
+  | `sed` 写 `run_configs.py BUILD_VERSION` | Rust 构建期 `EUI_BUILD_VERSION` 注入 `settings_service::build_version()` 并同步 Gradle `versionName`（不再修改受控源码） |
+  | `sed` 写 `android/app/build.gradle versionName` | Gradle `build.gradle` 读取 `EUI_BUILD_VERSION`/`EUI_VERSION_CODE` 环境变量；`aapt dump badging` 已验 `versionName=2.7.020701-957009` |
+  | `sed` 写 `ffi_adapter.py _FFI_LIB_VERSION` | 从 `libeasytier_ffi.so` 自动识别（或 `--ffi-version`）并通过 `EUI_FFI_VERSION` 注入 `eui-et-ffi::builtin_version()`；APK 内 `libeui_android.so` 已验包含 `2.7.1-0d9c52b1-20261115` |
+  | 单 ABI `abiFilters` + 多 job | `--abis arm64-v8a,x86_64` / `EUI_ABIS` 单次 cargo ndk 多 ABI + Gradle splits |
+  | `APK_KEYSTORE_BASE64` 解码 | 脚本支持 `APK_KEYSTORE_BASE64`（CI secret）或本地 `android-rust/release.keystore` |
+  | `assembleRelease/Debug`、按 arch+version 重命名 APK | `--build-type release/debug/both`；输出 `EasyTier-EUI-android-{aarch64|x86_64}-{version}.apk` 及兼容别名，写入 `BUILD_INFO.txt` |
+- **内置 FFI 版本语义**：`FfiAdapter::get_version()` 返回 `EUI_FFI_VERSION`；`et_core::install_ffi` 对齐 Python：请求版本与内置 FFI 归一化版本一致时删除手动 FFI 覆盖并清空 `setting.json.et_version` 直接使用内置库（新增 `builtin_ffi_version_matches_only_same_normalized_version` 单测）。
+- **本地验证**：`cmd /c tools\package\package-android.cmd --offline --build-type both` 通过；产出：
+  - `artifacts/android/release/EasyTier-EUI-android-aarch64-2.7.020701-957009.apk`（12,471,377 B）
+  - `artifacts/android/release/EasyTier-EUI-android-x86_64-2.7.020701-957009.apk`（13,126,343 B）
+  - debug 版本同名规则（16,920,969 / 17,905,811 B）；兼容别名同步更新
+  - `aapt dump badging`：`versionName='2.7.020701-957009'`；`BUILD_INFO.txt`：`ffi_version=2.7.1-0d9c52b1-20261115`
+- **GitHub Actions 复用**：`rust-android.yml` 改为 `build-ffi`（复用 `build-ffi.yml` 两个 ABI）→ `build-apk`（下载 FFI、调用 `bash tools/package/package-android.sh`、上传带版本号 APK）；`rust-build.yml` 补 `secrets: inherit` 以传递 keystore secret。`package-android.sh`/`.py` 语法检查与 workflow YAML 解析通过；Rust workspace **199 passed**。
+
+## 11. 全平台统一打包脚本与统一版本配置（2026-12-25）
+
+在 Android 统一脚本基础上，把 Windows / Linux / macOS / fnOS / OpenWrt 的打包逻辑全部收口为
+「Python 核心 + `.sh` / `.cmd` 薄入口」，并由根目录统一版本配置驱动：
+
+- **统一版本配置**：
+  - 新增 `version.env`：`EUI_BUILD_VERSION`（应用版本）、`EUI_ET_VERSION`（EasyTier 版本）、
+    `EUI_ET_REF`（FFI 源码 ref，默认 `v<EUI_ET_VERSION>`）、`EUI_VERSION_CODE`（Android versionCode）。
+  - 新增 `tools/package/version_info.py` + `package_common.py`，统一解析优先级为
+    **命令行参数 > 环境变量 > `version.env` > Rust `settings_service.rs`**，并输出到 GitHub Actions outputs。
+  - `rust-build.yml` 新增 `version-info` job，Windows/Linux/macOS 矩阵、`rust-fnos.yml`、`rust-mips.yml`、
+    `rust-android.yml`、`build-ffi.yml` 全部消费同一组输出；`build-ffi.yml` 默认按 `EUI_ET_REF` 拉取源码并校验
+    `easytier/Cargo.toml` 版本与 `EUI_ET_VERSION` 一致。
+  - `build-info.sh` 也优先读取 `version.env`，旧版 Python 构建脚本/工作流保持同一套版本语义。
+- **统一脚本**：
+  - `package-android.py`（已存在，增加 `--et-version` 与 FFI/ET 版本一致性校验、BUILD_INFO 写 et_version）
+  - `package-windows.py/.sh/.cmd`：构建/复用 `eui.exe`、同步前端、输出 `eui-windows-x64.zip`（可选桌面壳）、
+    `BUILD_INFO.txt`；
+  - `package-linux.py/.sh/.cmd`：输出 `eui-linux-{x64|arm64|armv7|riscv64}-{musl|glibc}.tar.gz`；
+  - `package-macos.py/.sh/.cmd`：输出 `eui-macos-{x64|arm64}.tar.gz`；
+  - `package-fnos.py/.sh/.cmd`：构建 `eui cgi`、自动下载/复用统一 ET 版本的 `easytier-core/easytier-cli`、
+    支持 `--appname both`、签名自动检测与 base64 secrets 解码、`manifest`/`index.cgi`/`app/ui/config` 生成；
+  - `package-openwrt.py/.sh/.cmd`：生成 `eui_*.ipk` + `luci-app-easytier-eui_*.ipk`，可选
+    `--include-et-core/--et-core-dir/--et-zip` 内置统一 ET 版本 core；
+  - `package.sh` / `package.cmd`：统一分发器；`build-rust.sh` 改为薄入口转发 `package-fnos.sh`。
+- **Workflow 对齐**：
+  - `rust-build.yml`：版本解析 → 前端一次构建并上传 artifact → 各平台矩阵统一调用脚本；
+    Windows 调用 `package-windows.py`，Linux/macOS 调用 `package-linux.sh`/`package-macos.sh`；
+  - `rust-fnos.yml`：删除内联裁剪/打包逻辑，统一调用 `package-fnos.sh --appname both` 并注入签名 secrets；
+  - `rust-mips.yml`：保留 `-Z build-std` 编译，打包统一调用 `package-openwrt.sh`；
+  - `rust-android.yml`：新增 `version-info`，按统一 ET ref 调 `build-ffi.yml`，APK 打包传 version/et_version/version_code；
+  - `rust-build.yml` 调 `rust-fnos`/`rust-android` 均 `secrets: inherit`。
+- **本地验证**：
+  - 全部 Python 脚本 `py_compile` 通过；全部 shell 脚本 `bash -n` 通过；5 份 Rust workflow YAML 解析通过；
+  - Windows 本地生成 `eui-windows-x64.zip`、Linux/macOS `tar.gz`、无签名双版 `.fpk`、含内置 core 的双 `.ipk`；
+    结构/权限/`manifest`/`index.cgi`/`BUILD_INFO` 校验通过；
+  - WSL 使用统一脚本真实构建 `eui cgi`（x86_64 musl）+ 自动签名生成双版 `.fpk`，`smoke-fnos-fpk.sh` 通过；
+  - WSL `smoke-openwrt-ipk.sh` 与 `smoke-linux-eui.sh` 对统一脚本产物校验通过（`build_version=2.7.020701-957009`）。
+
+## 12. 验收缺口补齐（2026-12-25 晚）
+
+本轮继续补齐 `11-acceptance-checklist.md` 中可在本机自动验证的缺口：
+
+1. **C 数据兼容 3 项闭合**：
+   - **TOML 写回 Python 可读**：`eui-config/tests/legacy.rs::toml_writeback_is_readable_by_python`，写回后调用带 `tomllib` 的 Python（`backend/.venv` / `EUI_PYTHON` / CI Python 3.12）解析并校验字段、注释与未知字段；`rust-ci.yml` 增加 `setup-python 3.12`。
+   - **带编号 core 与未知缓存保留**：`et_core.rs::merge_core_preserves_numbered_and_unknown_files`，验证安装新 core 仅覆盖同名 `easytier-core/easytier-cli`，保留 `easytier-core-2.6.4`、`easytier-web-*.exe`、`wintun.dll`、`unknown.cache`。
+   - **任务中断恢复**：`TaskState` 增加可选 `worker_pid`（序列化不暴露到 API），`AsyncTask` 记录 worker PID；`download::recover_interrupted_tasks` 在 `serve` 启动时扫描并在读取进度时懒惰恢复，将无存活 worker 的 RUNNING 任务标记 FAILED 且允许新任务重试；`download.rs::interrupted_tasks_are_marked_failed_and_allow_retry` 覆盖三类任务与活跃 worker 误伤保护。
+2. **B 契约 3 transport 闭合**：
+   - WSL Linux 实跑 `cargo test --workspace --all-features`：`three_transports_return_identical_responses`、`unix_socket_serves_http_and_cleans_up` 通过；
+   - 顺带修复 Linux 侧测试兼容：`FfiAdapter._lib` 改为 `Option<Library>` 避免测试 dlopen PIE 测试进程、缺符号测试改用系统 libc、`quote_cmdline_only` 仅 Windows 编译、Unix 下未使用变量清理、`write_atomic` 临时文件名增加原子序号避免并发同纳秒碰撞。
+3. **打包产物校验与体积门禁**：
+   - 所有 `package-*.py` 输出目录新增 `checksums.txt`（SHA256）与 `artifact-sizes.json`，按 `tools/ci/size-baseline.json` 超阈值告警；
+   - 新增 `tools/ci/artifact_size_report.py` 汇总生成 `artifacts/SIZE_REPORT.md`；`tools/ci/memory-baseline.md` 回填各 target 现有体积记录；
+   - 新增 `tools/ci/check_eui_memory.py`（Linux `/proc` 实测 VmRSS + 阈值门禁），`rust-ci.yml` 增加 `resource-gate` job（≤17MB），并在 `eui feature builds` 增加 `serve,win7`。
+4. **当前门禁结果**：
+   - Windows：`cargo test --workspace --all-features --offline` **202 passed / 0 failed**；`cargo fmt` / `clippy -D warnings` 通过；
+   - WSL Linux：`cargo test --workspace --all-features --offline` **202 passed / 0 failed**；`clippy -D warnings` 通过；
+   - 内存门禁脚本对 Linux musl 产物最新实测 `VmRSS=2.2 MB ≤ 17 MB`（另一次测量 1.86 MB）；
+   - `11` 验收清单更新为 **19 / 34**（A 1/3、B 10/10、C 5/5、D 0/6、E 3/5、F 0/2、门禁 0/3）。
+5. **仍未完成**：见 `14` §3.3 / §6，主要是 GitHub Actions 实跑、真机/模拟器（Win7/OpenWrt/飞牛/Android/桌面 Tauri）、MIPS/QEMU、`api.js` 全量契约、legacy-data 整批双跑、压测、`cargo audit/deny` 与未构建 target 体积回填。
+
+## 13. 自动化缺口闭合与依赖安全升级（2026-12-25 晚）
+
+本轮把剩余可在本机自动验证的项闭合，并重打受依赖升级影响的全部产物：
+
+1. **前端契约与旧数据双跑**：
+   - 新增 `tools/compat-check/extract_api_manifest.py`，从 `frontend/src/utils/api.js` 提取 **76** 个端点到 `eui-service/tests/fixtures/api_endpoints.json`；
+   - `actions.rs::api_manifest_routes_are_covered` 校验 **74** 个有效端点全部有路由覆盖；`services.system_service`、`stun.test_push_txt` 两个 Python 参考后端与前端视图均未实现/未调用的历史死接口记入 `known_dead` 白名单并断言白名单不变；
+   - 新增 `tools/compat-check/dual_run_legacy_api.py`：把 `temp/EasyTier-EUI` 旧数据只读复制到隔离临时目录，同一批只读/解析 API 分别调用 Python 参考后端（临时 `eui-pydeps` 注入 tomlkit/psutil/dnspython 等，不污染 venv）与 Rust `eui serve`，逐字段比对 `{code,data}`，**13/13 PASS**（输出 `artifacts/verify-legacy-api-dualrun.json`）；
+   - 双跑发现并修复 `configs.get_toml` 换行差异：新增 `normalize_universal_newlines` 对齐 Python 文本模式（`\r\n`/`\r` → `\n`），单测 `normalize_universal_newlines_matches_python_text_mode`；移除 Python 侧不存在的 `et_core.get_log_level` 用例、修正 `et_app.get_download_url` 参数。
+2. **依赖安全与许可证门禁**：
+   - `cargo audit`（WSL cargo-audit 0.23.0）修复 7 个公告：升级 `rustls 0.23.49`（`rustls-no-provider` + `ring`）、`ureq 3.6.0`（`webpki-roots` + gzip/json）、`rustls-webpki 0.103.17`、`webpki-roots 1.0.12`；显式安装 ring `CryptoProvider`，避开 aws-lc 构建链；Cargo.lock 170 个依赖扫描 **0 漏洞**；
+   - `cargo deny check bans licenses sources`（WSL cargo-deny 0.22.3）：**bans ok / licenses ok / sources ok**；`rust/deny.toml` 允许列表加入 `GPL-3.0-only`，所有 workspace crate 显式声明 `license = "GPL-3.0-only"`；
+   - rustls 0.23 API 适配：`CertificateDer`/`PrivateKeyDer`、`ServerConfig::builder_with_provider(...).with_safe_default_protocol_versions()`、`ServerCertVerifier` 的 TLS1.2/1.3 签名校验；ureq 3 `Agent::config_builder` / `resp.body_mut().read_json()` / `ureq::Error::StatusCode` 适配。
+3. **Linux 二进制门禁、压测与桌面壳测试**：
+   - 新增 `tools/ci/check_linux_binary.py`（glibc 符号上限/依赖检查、musl 静态检查、禁止 GTK/WebKit 等依赖）并接入 `rust-ci.yml` musl 构建步骤；本机 WSL 构建的 glibc 产物最高 `GLIBC_2.39`（本机 glibc 2.43），2.28 基线仍需 2.28 容器/CI；musl 产物实测 `libc=musl ok=True needed=(none)`；
+   - 新增 `eui-service/tests/stress.rs`：`concurrent_polling_and_log_tail_no_race`（8 线程并发配置/状态/节点/日志 tail）与 `download_streaming_multiple_connections`（4 连接 1MB 流式下载），通过；
+   - 桌面壳独立 workspace `cargo test --lib` 2 passed。
+4. **门禁复跑**：
+   - Windows：`cargo fmt --all -- --check` 通过、`cargo clippy --workspace --all-targets --all-features --offline -- -D warnings` 0 警告、`cargo test --workspace --all-features --offline` **206 passed / 0 failed**；
+   - WSL Linux（rustls/ureq 升级后首次）：`cargo fmt --check`、`cargo clippy -D warnings`、`cargo test --workspace --all-features --offline` **206 passed / 0 failed**（含 `three_transports` Unix Socket 实跑）；
+   - `py_compile`、全部 shell `bash -n`、Rust workflow YAML 解析、`git diff --check` 通过。
+5. **依赖升级后全平台重打包与复验（`2.7.020701-957009`）**：
+
+   | 产物 | 路径 | 大小 | 复验 |
+   |---|---|---:|---|
+   | Windows headless zip | `artifacts/windows/eui-windows-x64.zip` | 2,751,837 B | 统一脚本 `package-windows.cmd --offline` 重打，结构/版本校验 |
+   | Windows desktop zip | `artifacts/windows/eui-desktop-windows-x64.zip` | 5,536,847 B | 同上（`eui-desktop.exe` + 最新 `eui.exe` + frontend） |
+   | Android release APK | `artifacts/android/release/EasyTier-EUI-android-{aarch64,x86_64}-2.7.020701-957009.apk` | 12,660,229 / 13,323,215 B | `package-android.cmd --offline --build-type both` 重打；`verify-android-frontend.mjs --modes ffi,core` 120/120 通过 |
+   | Android debug APK | `artifacts/android/debug/EasyTier-EUI-android-{aarch64,x86_64}-2.7.020701-957009.apk` | 19,204,609 / 20,313,593 B | 同上 |
+   | Linux musl tar.gz | `artifacts/linux/eui-linux-x64-musl.tar.gz` | 2,982,424 B | WSL 统一脚本重打；`static-pie`；`smoke-linux-eui.sh` 通过；`check_linux_binary.py --libc musl` 通过 |
+   | fnOS 标准版 fpk | `artifacts/fnos/EasyTier-EUI-fnos-x86_64-2.7.020701-957009.fpk` | 12,913,682 B | 签名成功；`smoke-fnos-fpk.sh` 通过（CGI 200 / build_version） |
+   | fnOS 用户版 fpk | `artifacts/fnos/EasyTier-EUI.User-fnos-x86_64-2.7.020701-957009.fpk` | 12,914,215 B | 同上 |
+   | OpenWrt eui ipk | `artifacts/openwrt/eui_2.7.020701-957009_x86_64.ipk` | 12,863,903 B | `smoke-openwrt-ipk.sh` 通过（结构/脚本语法/serve API） |
+   | OpenWrt LuCI ipk | `artifacts/openwrt/luci-app-easytier-eui_2.7.020701-957009-1_all.ipk` | 1,511 B | ipkg 结构校验 |
+
+   - `artifacts/SIZE_REPORT.md` 已按最新产物刷新（`tools/ci/artifact_size_report.py`）；各目录 `checksums.txt`/`artifact-sizes.json`/`BUILD_INFO.txt` 已由打包脚本重写；
+   - 验收清单 `11` 更新为 **21 / 34**（A 2/3、B 10/10、C 5/5、D 0/6、E 4/5、F 0/2、门禁 0/3）。
+6. **仍需外部环境补齐**：
+   - GitHub Actions 实际触发运行与各交叉编译/上传路径；
+   - 真机/模拟器：Android（VpnService 授权/撤销/TUN/通知/磁贴/`AndroidBridge`/自升级/灰度）、Win7 SP1 虚拟机、OpenWrt MIPS/mipsel QEMU 与真机 TUN 及其他架构、飞牛真机安装/开机恢复/可选 socket 网关、macOS 真机 `.app`/`.dmg`/codesign/notarize、Windows Tauri 真实托盘交互与 NSIS/MSI 签名安装器；
+   - Linux glibc 2.28 符号上限需在 2.28 基线容器或 CI 中验证；
+   - `api.js` 其余端点响应字段级断言、未构建 target 体积记录（Win7/arm64/armv7/riscv64/OpenWrt 其余架构）。
+
+## 14. OpenWrt / iStore 标准包源、嵌入前端与 24.10/25.12 方案落地（2026-12-25）
+
+按 `17-openwrt-istore-packaging.md` 完成 OpenWrt / ImmortalWrt / iStoreOS 标准包源与本地/CI 闭环：
+
+1. **标准包源码（同一份源码供 SDK 与本地打包复用）**：
+   - `openwrt/eui/`：`Makefile`（`RUST_PKG_FEATURES:=serve,embed-frontend`、`CARGO_PKG_ARGS+=--no-default-features` 保留 `--locked`、`CARGO_PKG_VARS` 注入 `EUI_FRONTEND_DIST`/`EUI_REQUIRE_FRONTEND_EMBED=1`，支持 `EUI_LOCAL_SOURCE_DIR` 本地 SDK 构建且跳过源码下载）、procd `easytier-eui.init`（启动前在 `/opt/easytier-eui/core/` 链接 `/usr/bin/easytier-core`/`easytier-cli`，不设置 `EUI_FRONTEND_DIR`）、UCI 默认配置；
+   - `openwrt/luci-app-easytier-eui/`：客户端 JS view（`view.extend`/`ui`/`fs`/`poll`，无 Lua/`luci-compat`）+ `menu.d` + `acl.d`，`LUCI_DEPENDS:=+luci-base +eui`、`LUCI_PKGARCH:=all`；
+   - `openwrt/easytier-core/Makefile`：按统一 ET 版本从上游源码构建 `/usr/bin/easytier-core` 与 `easytier-cli`（`rust/host` + `protobuf/host`）；
+   - `openwrt/istore/app-meta-easytier-eui/`：`META_*` + `include ../../meta.mk`、`config.sh`、`logo.png`（不装应用清单/注册链接）；`openwrt/meta.mk` 随仓库携带供本地/SDK 构建元包。
+   - `eui serve`/`cgi`/`core-host` 日志级别支持 `EUI_LOG_LEVEL` 覆盖（对齐 OpenWrt UCI `log_level`），新增单测。
+2. **本地 `package-openwrt.py` 与冒烟**：
+   - 默认 `--features serve,embed-frontend` + `apply_frontend_embed_env`，包内不再复制 `data/frontend`，init/config 直接复用 `openwrt/eui/files/`，LuCI 包直接复用 `openwrt/luci-app-easytier-eui`（无 Lua/无重复 config/无 `luci-compat`），`--include-meta` 可选生成 `app-meta-easytier-eui` ipk；
+   - `smoke-openwrt-ipk.sh <eui-ipk> [luci-ipk] [meta-ipk]` 校验三类包结构/权限/脚本语法/LuCI JS/JSON/嵌入前端 `eui serve` API；`smoke-linux-eui.sh` 第二参数可选（无外置前端时验证内嵌）；
+   - 本机用 WSL 构建 `serve,embed-frontend` musl `eui`，重新生成并冒烟：
+     - `artifacts/openwrt/eui_2.7.020701-957009_x86_64.ipk`（2,982,437 B，不含 `data/frontend`，serve API `build_version=2.7.020701-957009` 通过）；
+     - `artifacts/openwrt/luci-app-easytier-eui_2.7.020701-957009-1_all.ipk`（2,378 B）；
+     - `artifacts/openwrt/app-meta-easytier-eui_2.7.020701-957009-1_all.ipk`（12,753 B）。
+3. **CI 与静态校验**：
+   - 新增 `tools/ci/check-openwrt-sources.py`（68 项检查：eui 内嵌前端/无 FFI/init/config 归属、LuCI JS view + `node --check` + JSON、meta 包边界、easytier-core 源码包、打包脚本默认内嵌前端等），本机通过；
+   - `rust-ci.yml` 新增 `openwrt-static` 与 `openwrt-package-smoke`（真实 musl 内嵌前端构建 → 三类 ipk → 冒烟），并加入 `openwrt/**` 触发路径；
+   - 新增 `rust-openwrt.yml`（24.10.8 ipk / 25.12.7 apk × x86_64 / aarch64_generic SDK 矩阵，构建 eui/LuCI/meta），`rust-build.yml` 已接入 `call-openwrt`；`rust-mips.yml` 改为先构建前端并以 `serve,embed-frontend` 编译、打包传 `--skip-frontend`。
+4. **验证结果**：
+   - 修复前端内嵌改动带来的 `eui-http` 测试导入缺失（`dispatcher.rs` 补 `use crate::Body`）并修正 `serve` 集成测试端点；`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --all-features --offline -- -D warnings`、`cargo test --workspace --all-features --offline` **215 passed / 0 failed**（Windows；含内嵌前端测试与新增日志级别测试）；
+   - `python -m py_compile`、`node --check`、workflow YAML 解析、WSL `bash -n` 与三类 ipk 冒烟通过。
+5. **待外部环境**：`rust-openwrt.yml` SDK 实际下载/构建（24.10 ipk / 25.12 apk、x86_64/aarch64_generic）、OpenWrt 真机/容器安装与 TUN、ImmortalWrt feed 构建与 iStore app-hub 提交（维护者手动 PR）。

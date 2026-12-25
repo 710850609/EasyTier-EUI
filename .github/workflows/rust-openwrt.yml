@@ -1,0 +1,187 @@
+name: Rust OpenWrt SDK packages (24.10 ipk / 25.12 apk)
+
+# 同一份 openwrt/ 包源码通过对应版本 OpenWrt SDK 构建：
+# - 24.10 SDK -> .ipk (opkg)
+# - 25.12 SDK -> .apk (apk)
+# 目标架构：x86_64 与 aarch64_generic（armsr/armv8）。
+# 外部环境未具备 SDK 下载条件时，rust-ci.yml 的 openwrt-static /
+# openwrt-package-smoke job 仍会执行静态校验与本地 ipk 结构/API 冒烟。
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: false
+        default: ""
+      et_version:
+        type: string
+        required: false
+        default: ""
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "应用版本号（留空读取 version.env）"
+        required: false
+        default: ""
+      et_version:
+        description: "EasyTier 版本（留空读取 version.env）"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  sdk-build:
+    name: ${{ matrix.sdk }} ${{ matrix.format }} ${{ matrix.arch }}
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - sdk: "24.10.8"
+            format: ipk
+            arch: x86_64
+            target_path: "x86/64"
+          - sdk: "24.10.8"
+            format: ipk
+            arch: aarch64_generic
+            target_path: "armsr/armv8"
+          - sdk: "25.12.7"
+            format: apk
+            arch: x86_64
+            target_path: "x86/64"
+          - sdk: "25.12.7"
+            format: apk
+            arch: aarch64_generic
+            target_path: "armsr/armv8"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build frontend (embedded into eui)
+        working-directory: frontend
+        run: |
+          npm install
+          npm run build
+
+      - name: Resolve unified versions
+        id: version-info
+        env:
+          INPUT_VERSION: ${{ inputs.version || '' }}
+          INPUT_ET_VERSION: ${{ inputs.et_version || '' }}
+        run: |
+          set -euo pipefail
+          ARGS=(--github-output)
+          if [ -n "${INPUT_VERSION:-}" ]; then ARGS+=(--version "$INPUT_VERSION"); fi
+          if [ -n "${INPUT_ET_VERSION:-}" ]; then ARGS+=(--et-version "$INPUT_ET_VERSION"); fi
+          python3 tools/package/version_info.py "${ARGS[@]}"
+
+      - name: Install SDK tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zstd curl
+
+      - name: Download OpenWrt SDK
+        id: sdk
+        env:
+          SDK_VERSION: ${{ matrix.sdk }}
+          TARGET_PATH: ${{ matrix.target_path }}
+        run: |
+          set -euo pipefail
+          BASE="https://downloads.openwrt.org/releases/${SDK_VERSION}/targets/${TARGET_PATH}/"
+          FILE="$(curl -fsSL "$BASE" | grep -oE 'openwrt-sdk-[^"<> ]+Linux-x86_64\.tar\.(zst|xz)' | head -n1 || true)"
+          if [ -z "$FILE" ]; then
+            echo "OpenWrt SDK tarball not found at $BASE" >&2
+            exit 1
+          fi
+          echo "SDK: ${BASE}${FILE}"
+          curl -fsSL "${BASE}${FILE}" -o "$RUNNER_TEMP/sdk.tar"
+          mkdir -p "$RUNNER_TEMP/sdk"
+          case "$FILE" in
+            *.zst) tar --zstd -xf "$RUNNER_TEMP/sdk.tar" -C "$RUNNER_TEMP/sdk" --strip-components=1 ;;
+            *.xz) tar -xJf "$RUNNER_TEMP/sdk.tar" -C "$RUNNER_TEMP/sdk" --strip-components=1 ;;
+            *) echo "unsupported SDK archive: $FILE" >&2; exit 1 ;;
+          esac
+          echo "dir=$RUNNER_TEMP/sdk" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare feeds and package sources
+        working-directory: ${{ steps.sdk.outputs.dir }}
+        env:
+          WORKSPACE: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          ./scripts/feeds update packages luci
+          ./scripts/feeds install rust
+          mkdir -p package/easytier-eui
+          cp -a "$WORKSPACE/openwrt/." package/easytier-eui/
+          make defconfig
+
+      - name: Build eui + LuCI JS view + iStore meta
+        working-directory: ${{ steps.sdk.outputs.dir }}
+        env:
+          WORKSPACE: ${{ github.workspace }}
+          ET_VERSION: ${{ steps.version-info.outputs.et_version }}
+          BUILD_VERSION: ${{ steps.version-info.outputs.version }}
+        run: |
+          set -euo pipefail
+          PKG_VERSION="${BUILD_VERSION%-*}"
+          PKG_RELEASE="${BUILD_VERSION##*-}"
+          if [ "$PKG_VERSION" = "$BUILD_VERSION" ] || [ -z "$PKG_RELEASE" ]; then
+            PKG_VERSION="$BUILD_VERSION"
+            PKG_RELEASE="1"
+          fi
+          for pkg in eui luci-app-easytier-eui app-meta-easytier-eui; do
+            make "package/${pkg}/compile" V=s \
+              PKG_VERSION="$PKG_VERSION" \
+              PKG_RELEASE="$PKG_RELEASE" \
+              EUI_LOCAL_SOURCE_DIR="$WORKSPACE" \
+              EUI_FRONTEND_DIST="$WORKSPACE/frontend/dist" \
+              EUI_ET_VERSION="$ET_VERSION"
+          done
+
+      - name: Collect packages
+        working-directory: ${{ steps.sdk.outputs.dir }}
+        env:
+          FORMAT: ${{ matrix.format }}
+          SDK_VERSION: ${{ matrix.sdk }}
+          ARCH: ${{ matrix.arch }}
+          VERSION: ${{ steps.version-info.outputs.version }}
+          ET_VERSION: ${{ steps.version-info.outputs.et_version }}
+        run: |
+          set -euo pipefail
+          OUT="$GITHUB_WORKSPACE/artifacts/openwrt-${SDK_VERSION}-${ARCH}"
+          mkdir -p "$OUT"
+          find bin/packages -type f -name "*.${FORMAT}" -print -exec cp -v {} "$OUT/" \;
+          test -n "$(find "$OUT" -type f -name "*.${FORMAT}" -print -quit)"
+          {
+            echo "version=${VERSION}"
+            echo "et_version=${ET_VERSION}"
+            echo "sdk=${SDK_VERSION}"
+            echo "format=${FORMAT}"
+            echo "arch=${ARCH}"
+            echo "features=serve,embed-frontend"
+            echo "frontend_embed=true"
+          } > "$OUT/BUILD_INFO.txt"
+          ls -la "$OUT"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: openwrt-${{ matrix.sdk }}-${{ matrix.arch }}
+          path: artifacts/openwrt-${{ matrix.sdk }}-${{ matrix.arch }}
+          if-no-files-found: error

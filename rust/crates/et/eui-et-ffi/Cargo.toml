@@ -1,0 +1,15 @@
+[package]
+name = "eui-et-ffi"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[dependencies]
+eui-domain = { path = "../../foundation/eui-domain" }
+eui-et = { path = "../eui-et" }
+serde.workspace = true
+serde_json.workspace = true
+libloading.workspace = true
+rand.workspace = true
+toml_edit.workspace = true
+sha2.workspace = true

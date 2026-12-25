@@ -1,0 +1,13 @@
+{
+	"admin/services/easytier-eui": {
+		"title": "EasyTier-EUI",
+		"order": 60,
+		"action": {
+			"type": "view",
+			"path": "easytier-eui"
+		},
+		"depends": {
+			"acl": [ "luci-app-easytier-eui" ]
+		}
+	}
+}

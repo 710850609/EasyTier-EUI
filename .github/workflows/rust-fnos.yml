@@ -1,0 +1,122 @@
+name: Rust fnOS (CGI 包)
+
+# 飞牛默认 CGI 部署：`eui cgi` 编译为 CGI 应用 + `index.cgi` 包装入口；
+# 标准版 + 用户版 EasyTier-EUI.User 两个 .fpk。
+# 统一打包脚本：tools/package/package-fnos.py（本地 build-rust.sh 与 CI 共用）。
+# 发布版本由仓库根目录 version.env 统一指定，也可通过输入覆盖。
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: false
+        default: ""
+      et_version:
+        type: string
+        required: false
+        default: ""
+      sign_mode:
+        type: string
+        required: false
+        default: "auto"
+      change_notes:
+        type: string
+        required: false
+        default: ""
+    secrets:
+      FN_DEVELOPER_KEY_BASE64:
+        required: false
+      FN_DEVELOPER_CRT_BASE64:
+        required: false
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "应用版本号（留空读取 version.env）"
+        required: false
+        default: ""
+      et_version:
+        description: "EasyTier 版本（留空读取 version.env）"
+        required: false
+        default: ""
+      change_notes:
+        description: "manifest changelog 覆盖文案（可选）"
+        required: false
+        default: ""
+      sign_mode:
+        description: "fpk 签名模式"
+        type: choice
+        default: auto
+        options:
+          - auto
+          - sign
+          - unsigned
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  fnos:
+    name: ${{ matrix.arch }}
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            target: x86_64-unknown-linux-musl
+          - arch: aarch64
+            target: aarch64-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install musl tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          target: ${{ matrix.target }}
+
+      - name: Package fpk (standard + user, unified script)
+        env:
+          INPUT_VERSION: ${{ inputs.version || '' }}
+          INPUT_ET_VERSION: ${{ inputs.et_version || '' }}
+          INPUT_SIGN_MODE: ${{ inputs.sign_mode || 'auto' }}
+          FN_DEVELOPER_KEY_BASE64: ${{ secrets.FN_DEVELOPER_KEY_BASE64 }}
+          FN_DEVELOPER_CRT_BASE64: ${{ secrets.FN_DEVELOPER_CRT_BASE64 }}
+          CHANGE_NOTES: ${{ inputs.change_notes || '' }}
+        run: |
+          set -euo pipefail
+          ARGS=(
+            --appname both
+            --arch "${{ matrix.arch }}"
+            --target "${{ matrix.target }}"
+            --out-dir "artifacts/fnos-${{ matrix.arch }}"
+            --sign-mode "${INPUT_SIGN_MODE:-auto}"
+          )
+          if [ -n "${INPUT_VERSION:-}" ]; then ARGS+=(--version "$INPUT_VERSION"); fi
+          if [ -n "${INPUT_ET_VERSION:-}" ]; then ARGS+=(--et-version "$INPUT_ET_VERSION"); fi
+          bash tools/package/package-fnos.sh "${ARGS[@]}"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fnos-${{ matrix.arch }}
+          path: artifacts/fnos-${{ matrix.arch }}
+          if-no-files-found: error

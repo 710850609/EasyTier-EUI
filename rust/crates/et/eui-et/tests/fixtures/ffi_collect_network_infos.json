@@ -1,0 +1,281 @@
+{
+  "eui-main": {
+    "dev_name": "tun-eui0",
+    "my_node_info": {
+      "peer_id": 1001,
+      "hostname": "eui-local-node",
+      "version": "2.7.0",
+      "virtual_ipv4": {
+        "address": {
+          "addr": 168427521
+        },
+        "network_length": 24
+      },
+      "stun_info": {
+        "udp_nat_type": 3,
+        "tcp_nat_type": 3,
+        "public_ip": [
+          "203.0.113.9"
+        ],
+        "min_port": 30000,
+        "max_port": 30100,
+        "last_update_time": 1700000000
+      },
+      "listeners": [
+        {
+          "url": "tcp://0.0.0.0:11010"
+        }
+      ]
+    },
+    "events": [],
+    "routes": [
+      {
+        "peer_id": 2002,
+        "next_hop_peer_id": 2002,
+        "cost": 1,
+        "ipv4_addr": {
+          "address": {
+            "addr": 168427522
+          },
+          "network_length": 24
+        },
+        "hostname": "eui-peer-alpha",
+        "version": "2.7.0",
+        "proxy_cidrs": [
+          "172.16.8.0/24"
+        ],
+        "stun_info": {
+          "udp_nat_type": 4
+        },
+        "inst_id": "inst-a"
+      },
+      {
+        "peer_id": 3003,
+        "next_hop_peer_id": 2002,
+        "cost": 2,
+        "ipv4_addr": {
+          "address": {
+            "addr": 168427523
+          },
+          "network_length": 24
+        },
+        "hostname": "eui-peer-beta",
+        "version": "2.7.0",
+        "proxy_cidrs": [
+          "10.20.30.0/24"
+        ],
+        "stun_info": {
+          "udp_nat_type": 6
+        },
+        "inst_id": "inst-b",
+        "path_latency_latency_first": 28.5
+      },
+      {
+        "peer_id": 4004,
+        "next_hop_peer_id": 2002,
+        "cost": 3,
+        "ipv4_addr": {
+          "address": {
+            "addr": 168427524
+          },
+          "network_length": 24
+        },
+        "hostname": "eui-peer-gamma",
+        "version": "2.6.5",
+        "proxy_cidrs": [],
+        "stun_info": {
+          "udp_nat_type": 0
+        },
+        "inst_id": "inst-c"
+      }
+    ],
+    "peers": [
+      {
+        "peer_id": 2002,
+        "conns": [
+          {
+            "conn_id": "conn-alpha-1",
+            "my_peer_id": 1001,
+            "peer_id": 2002,
+            "is_client": true,
+            "features": [],
+            "tunnel": {
+              "tunnel_type": "tcp",
+              "local_addr": {
+                "url": "tcp://10.10.0.5:50000"
+              },
+              "remote_addr": {
+                "url": "tcp://198.51.100.11:11010"
+              }
+            },
+            "stats": {
+              "latency_us": 12340,
+              "rx_bytes": 4096,
+              "tx_bytes": 8192,
+              "rx_packets": 10,
+              "tx_packets": 12
+            },
+            "loss_rate": 0.02
+          }
+        ]
+      },
+      {
+        "peer_id": 3003,
+        "conns": [
+          {
+            "conn_id": "conn-beta-1",
+            "my_peer_id": 1001,
+            "peer_id": 3003,
+            "is_client": false,
+            "features": [],
+            "tunnel": {
+              "tunnel_type": "udp",
+              "remote_addr": {
+                "url": "udp://203.0.113.22:11010"
+              },
+              "resolved_remote_addr": {
+                "url": "udp://203.0.113.22:11010"
+              }
+            },
+            "stats": {
+              "latency_us": 30000,
+              "rx_bytes": 1024,
+              "tx_bytes": 0,
+              "rx_packets": 3,
+              "tx_packets": 3
+            },
+            "loss_rate": 0.0
+          }
+        ]
+      }
+    ],
+    "peer_route_pairs": [
+      {
+        "route": {
+          "peer_id": 2002,
+          "next_hop_peer_id": 2002,
+          "cost": 1,
+          "ipv4_addr": {
+            "address": {
+              "addr": 168427522
+            },
+            "network_length": 24
+          },
+          "hostname": "eui-peer-alpha",
+          "version": "2.7.0",
+          "proxy_cidrs": [
+            "172.16.8.0/24"
+          ],
+          "stun_info": {
+            "udp_nat_type": 4
+          },
+          "inst_id": "inst-a"
+        },
+        "peer": {
+          "peer_id": 2002,
+          "conns": [
+            {
+              "conn_id": "conn-alpha-1",
+              "my_peer_id": 1001,
+              "peer_id": 2002,
+              "is_client": true,
+              "features": [],
+              "tunnel": {
+                "tunnel_type": "tcp",
+                "local_addr": {
+                  "url": "tcp://10.10.0.5:50000"
+                },
+                "remote_addr": {
+                  "url": "tcp://198.51.100.11:11010"
+                }
+              },
+              "stats": {
+                "latency_us": 12340,
+                "rx_bytes": 4096,
+                "tx_bytes": 8192,
+                "rx_packets": 10,
+                "tx_packets": 12
+              },
+              "loss_rate": 0.02
+            }
+          ]
+        }
+      },
+      {
+        "route": {
+          "peer_id": 3003,
+          "next_hop_peer_id": 2002,
+          "cost": 2,
+          "ipv4_addr": {
+            "address": {
+              "addr": 168427523
+            },
+            "network_length": 24
+          },
+          "hostname": "eui-peer-beta",
+          "version": "2.7.0",
+          "proxy_cidrs": [
+            "10.20.30.0/24"
+          ],
+          "stun_info": {
+            "udp_nat_type": 6
+          },
+          "inst_id": "inst-b",
+          "path_latency_latency_first": 28.5
+        },
+        "peer": {
+          "peer_id": 3003,
+          "conns": [
+            {
+              "conn_id": "conn-beta-1",
+              "my_peer_id": 1001,
+              "peer_id": 3003,
+              "is_client": false,
+              "features": [],
+              "tunnel": {
+                "tunnel_type": "udp",
+                "remote_addr": {
+                  "url": "udp://203.0.113.22:11010"
+                },
+                "resolved_remote_addr": {
+                  "url": "udp://203.0.113.22:11010"
+                }
+              },
+              "stats": {
+                "latency_us": 30000,
+                "rx_bytes": 1024,
+                "tx_bytes": 0,
+                "rx_packets": 3,
+                "tx_packets": 3
+              },
+              "loss_rate": 0.0
+            }
+          ]
+        }
+      },
+      {
+        "route": {
+          "peer_id": 4004,
+          "next_hop_peer_id": 2002,
+          "cost": 3,
+          "ipv4_addr": {
+            "address": {
+              "addr": 168427524
+            },
+            "network_length": 24
+          },
+          "hostname": "eui-peer-gamma",
+          "version": "2.6.5",
+          "proxy_cidrs": [],
+          "stun_info": {
+            "udp_nat_type": 0
+          },
+          "inst_id": "inst-c"
+        },
+        "peer": null
+      }
+    ],
+    "running": true,
+    "error_msg": null
+  }
+}

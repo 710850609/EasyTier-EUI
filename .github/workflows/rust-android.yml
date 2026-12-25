@@ -1,0 +1,241 @@
+name: Rust Android (eui-android cdylib + android-rust APK)
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: false
+        default: ""
+      et_version:
+        type: string
+        required: false
+        default: ""
+      et_ref:
+        type: string
+        required: false
+        default: ""
+      ffi_ref:
+        type: string
+        required: false
+        default: ""
+      ffi_version:
+        type: string
+        required: false
+        default: ""
+      version_code:
+        type: string
+        required: false
+        default: ""
+      build_type:
+        type: string
+        required: false
+        default: "release"
+    secrets:
+      APK_KEYSTORE_BASE64:
+        required: false
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "APK 应用版本号（留空读取 version.env 的 EUI_BUILD_VERSION）"
+        required: false
+        default: ""
+      et_version:
+        description: "EasyTier 版本（留空读取 version.env 的 EUI_ET_VERSION）"
+        required: false
+        default: ""
+      et_ref:
+        description: "EasyTier FFI 源码 ref（留空按 et_version 推导 v<et_version>）"
+        required: false
+        default: ""
+      ffi_ref:
+        description: "兼容旧参数：等价于 et_ref"
+        required: false
+        default: ""
+      ffi_version:
+        description: "内置 FFI 版本号（留空由脚本从 libeasytier_ffi.so 自动识别）"
+        required: false
+        default: ""
+      version_code:
+        description: "Android versionCode（留空读取 version.env 的 EUI_VERSION_CODE）"
+        required: false
+        default: ""
+      build_type:
+        description: "构建类型"
+        type: choice
+        options:
+          - release
+          - debug
+          - both
+        default: "release"
+  push:
+    paths:
+      - 'android-rust/**'
+      - 'rust/apps/eui-android/**'
+      - 'rust/crates/**'
+      - 'frontend/**'
+      - 'version.env'
+      - 'tools/package/package-android.py'
+      - 'tools/package/package-android.sh'
+      - 'tools/package/package_common.py'
+      - 'tools/package/version_info.py'
+      - '.github/workflows/rust-android.yml'
+      - '.github/workflows/build-ffi.yml'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  NDK_VERSION: 26.1.10909125
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version-info:
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      et_version: ${{ steps.resolve.outputs.et_version }}
+      et_ref: ${{ steps.resolve.outputs.et_ref }}
+      ffi_version: ${{ steps.resolve.outputs.ffi_version }}
+      version_code: ${{ steps.resolve.outputs.version_code }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve unified versions
+        id: resolve
+        env:
+          INPUT_VERSION: ${{ inputs.version || '' }}
+          INPUT_ET_VERSION: ${{ inputs.et_version || '' }}
+          INPUT_ET_REF: ${{ inputs.et_ref || '' }}
+          INPUT_FFI_REF: ${{ inputs.ffi_ref || '' }}
+          INPUT_FFI_VERSION: ${{ inputs.ffi_version || '' }}
+          INPUT_VERSION_CODE: ${{ inputs.version_code || '' }}
+        run: |
+          set -euo pipefail
+          ARGS=(--github-output)
+          if [ -n "${INPUT_VERSION:-}" ]; then ARGS+=(--version "$INPUT_VERSION"); fi
+          if [ -n "${INPUT_ET_VERSION:-}" ]; then ARGS+=(--et-version "$INPUT_ET_VERSION"); fi
+          if [ -n "${INPUT_ET_REF:-}" ]; then
+            ARGS+=(--et-ref "$INPUT_ET_REF")
+          elif [ -n "${INPUT_FFI_REF:-}" ]; then
+            ARGS+=(--et-ref "$INPUT_FFI_REF")
+          fi
+          if [ -n "${INPUT_FFI_VERSION:-}" ]; then ARGS+=(--ffi-version "$INPUT_FFI_VERSION"); fi
+          if [ -n "${INPUT_VERSION_CODE:-}" ]; then ARGS+=(--version-code "$INPUT_VERSION_CODE"); fi
+          python3 tools/package/version_info.py "${ARGS[@]}"
+
+  build-ffi:
+    name: EasyTier FFI Android (${{ needs.version-info.outputs.et_ref }})
+    needs: [version-info]
+    uses: ./.github/workflows/build-ffi.yml
+    with:
+      source_ref: ${{ needs.version-info.outputs.et_ref }}
+      et_version: ${{ needs.version-info.outputs.et_version }}
+
+  build-apk:
+    name: Android APK (${{ inputs.build_type || 'release' }})
+    runs-on: ubuntu-22.04
+    needs: [version-info, build-ffi]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Android SDK + NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0 ndk;${{ env.NDK_VERSION }}'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          cache: false
+
+      - name: Add Android Rust targets
+        run: rustup target add aarch64-linux-android x86_64-linux-android
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk
+
+      - name: Download Android FFI artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: easytier-ffi-android-*
+          path: ffi-artifacts
+
+      - name: Prepare FFI libraries
+        run: |
+          set -euo pipefail
+          mkdir -p ffi-libs/arm64-v8a ffi-libs/x86_64
+          map_artifact() {
+            case "$1" in
+              *android-aarch64*) echo "arm64-v8a" ;;
+              *android-x86_64*) echo "x86_64" ;;
+              *) echo "" ;;
+            esac
+          }
+          find ffi-artifacts -name '*.tar.gz' -print0 | while IFS= read -r -d '' archive; do
+            abi="$(map_artifact "$archive")"
+            test -n "$abi"
+            tmp="$(mktemp -d)"
+            tar -xzf "$archive" -C "$tmp"
+            lib="$(find "$tmp" -name libeasytier_ffi.so -print -quit)"
+            test -n "$lib"
+            cp "$lib" "ffi-libs/$abi/libeasytier_ffi.so"
+            info="$(dirname "$lib")/BUILD_INFO.txt"
+            if [ -f "$info" ]; then
+              cp "$info" "ffi-libs/$abi/BUILD_INFO.txt"
+            fi
+            rm -rf "$tmp"
+          done
+          test -s ffi-libs/arm64-v8a/libeasytier_ffi.so
+          test -s ffi-libs/x86_64/libeasytier_ffi.so
+          ls -lh ffi-libs/arm64-v8a ffi-libs/x86_64
+
+      - name: Package Android (unified script)
+        env:
+          INPUT_VERSION: ${{ needs.version-info.outputs.version }}
+          INPUT_ET_VERSION: ${{ needs.version-info.outputs.et_version }}
+          INPUT_FFI_VERSION: ${{ needs.version-info.outputs.ffi_version }}
+          INPUT_VERSION_CODE: ${{ needs.version-info.outputs.version_code }}
+          INPUT_BUILD_TYPE: ${{ inputs.build_type || 'release' }}
+          APK_KEYSTORE_BASE64: ${{ secrets.APK_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          ARGS=(
+            --build-type "${INPUT_BUILD_TYPE:-release}"
+            --ffi-dir ffi-libs
+            --out-dir artifacts/android
+            --version "$INPUT_VERSION"
+            --et-version "$INPUT_ET_VERSION"
+            --version-code "$INPUT_VERSION_CODE"
+          )
+          if [ -n "${INPUT_FFI_VERSION:-}" ]; then
+            ARGS+=(--ffi-version "$INPUT_FFI_VERSION")
+          fi
+          bash tools/package/package-android.sh "${ARGS[@]}"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: EasyTier-EUI-${{ needs.version-info.outputs.version }}-android
+          path: |
+            artifacts/android/**/EasyTier-EUI-android-*.apk
+            artifacts/android/**/BUILD_INFO.txt
+            artifacts/android/**/checksums.txt
+            artifacts/android/**/artifact-sizes.json
+          if-no-files-found: error

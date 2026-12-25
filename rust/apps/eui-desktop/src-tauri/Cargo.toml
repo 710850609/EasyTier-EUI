@@ -1,0 +1,23 @@
+[package]
+name = "eui-desktop"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "EasyTier-EUI 桌面壳（Tauri 2）：托盘 + 进程内 eui HTTP 服务的 WebView 窗口"
+
+# 独立 workspace：桌面壳带 Tauri 重依赖，不并入 rust/ 主线 workspace 门禁。
+[workspace]
+
+[lib]
+name = "eui_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+eui = { path = "../../eui", default-features = false, features = ["serve", "core-host", "embed-frontend"] }
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

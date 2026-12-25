@@ -1,0 +1,219 @@
+name: Rust CI (gate)
+
+on:
+  push:
+    paths:
+      - 'rust/**'
+      - 'frontend/**'
+      - 'openwrt/**'
+      - 'tools/**'
+      - 'docs/plans/rust/**'
+      - '.github/workflows/rust-ci.yml'
+  pull_request:
+    paths:
+      - 'rust/**'
+      - 'frontend/**'
+      - 'openwrt/**'
+      - 'tools/**'
+      - 'docs/plans/rust/**'
+      - '.github/workflows/rust-ci.yml'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  quick-gate:
+    name: fmt + clippy + test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-2022]
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python 3.12 (tomllib 交叉验证)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          cache: false
+
+      - name: cargo fmt --check
+        run: cargo fmt --all --check
+
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+      - name: cargo test
+        run: cargo test --workspace --all-features
+
+      - name: eui feature builds
+        run: |
+          for features in serve cgi core-host win7 serve,win7; do
+            cargo check -p eui --no-default-features --features "$features"
+          done
+
+  resource-gate:
+    name: memory gate (Rust eui serve <=17MB)
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          cache: false
+
+      - name: Build eui serve (release)
+        run: cargo build --release -p eui --no-default-features --features serve
+
+      - name: Check VmRSS budget
+        run: |
+          python3 ../tools/ci/check_eui_memory.py \
+            --bin target/release/eui --max-rss-mb 17 --idle 2
+
+  audit-deny:
+    name: audit + deny
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+
+      - name: Install cargo-audit + cargo-deny
+        run: |
+          cargo install cargo-audit --locked
+          cargo install cargo-deny --locked
+
+      - name: cargo audit
+        run: cargo audit
+
+      - name: cargo deny
+        run: cargo deny check bans licenses sources
+
+  linux-build-smoke:
+    name: glibc 2.28 + musl build smoke
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: rust
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            # glibc 2.28 符号上限在基线容器验证，此处仅编译冒烟。
+          - target: x86_64-unknown-linux-musl
+          - target: aarch64-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          target: ${{ matrix.target }}
+
+      - name: Install musl tools (musl targets)
+        if: contains(matrix.target, 'musl')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+
+      - name: Build eui
+        run: cargo build -p eui --no-default-features --features serve --target ${{ matrix.target }}
+
+      - name: Verify musl static binary dependencies
+        if: contains(matrix.target, 'musl')
+        run: |
+          python3 ../tools/ci/check_linux_binary.py \
+            target/${{ matrix.target }}/release/eui --libc musl
+
+  openwrt-static:
+    name: OpenWrt package sources static checks
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js (LuCI JS syntax check)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Check OpenWrt / iStore package sources
+        run: python3 tools/ci/check-openwrt-sources.py
+
+  openwrt-package-smoke:
+    name: OpenWrt ipk package smoke (embedded frontend)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm install
+
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          target: x86_64-unknown-linux-musl
+          cache: false
+
+      - name: Install musl tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+
+      - name: Build eui with embedded frontend (musl)
+        working-directory: rust
+        env:
+          EUI_FRONTEND_DIST: ${{ github.workspace }}/frontend/dist
+          EUI_REQUIRE_FRONTEND_EMBED: "1"
+        run: |
+          cargo build --release -p eui --no-default-features \
+            --features serve,embed-frontend --target x86_64-unknown-linux-musl
+
+      - name: Package ipk (eui + LuCI JS view + iStore meta)
+        run: |
+          python3 tools/package/package-openwrt.py \
+            --eui-bin rust/target/x86_64-unknown-linux-musl/release/eui \
+            --arch x86_64 --skip-build --skip-frontend --include-meta \
+            --out-dir artifacts/openwrt
+
+      - name: Smoke test ipk structure, init, API and embedded frontend
+        run: |
+          bash tools/ci/smoke-openwrt-ipk.sh \
+            artifacts/openwrt/eui_*.ipk \
+            artifacts/openwrt/luci-app-easytier-eui_*.ipk \
+            artifacts/openwrt/app-meta-easytier-eui_*.ipk

@@ -1,0 +1,120 @@
+# EasyTier-EUI 统一打包脚本
+
+本地与 GitHub Actions 共用同一套脚本，所有目标由 `tools/package/package-*.py` 实现核心逻辑，
+`.sh` / `.cmd` 只是薄入口。
+
+## 统一版本配置
+
+仓库根目录 [`version.env`](../../version.env) 是发布版本的唯一配置入口：
+
+```dotenv
+EUI_BUILD_VERSION=2.7.020701-957009   # 应用版本号（Rust build_version、APK versionName、fnOS manifest、各包版本）
+EUI_ET_VERSION=2.7.1                 # EasyTier 内核版本（core 下载、FFI 构建校验、BUILD_INFO）
+EUI_ET_REF=v2.7.1                    # EasyTier FFI 源码 git ref（默认 v<EUI_ET_VERSION>）
+EUI_VERSION_CODE=1                   # Android versionCode
+# EUI_FFI_VERSION=                   # 可选；留空时 Android 从 libeasytier_ffi.so 自动识别
+```
+
+优先级：**命令行参数 > 环境变量 > `version.env` > Rust `settings_service.rs` 内置默认值**。
+
+- 修改 `version.env` 后，本地脚本与 `rust-build.yml` / `rust-fnos.yml` / `rust-mips.yml` /
+  `rust-android.yml` / `build-ffi.yml` 全部使用同一组应用版本与 ET 版本；
+- 也可临时覆盖：`EUI_BUILD_VERSION=... EUI_ET_VERSION=...` 或脚本参数 `--version` / `--et-version`；
+- `python3 tools/package/version_info.py` / `tools\package\package.cmd info` 可查看解析结果；
+- `--github-output` 供 Actions 读取输出，`--get et_ref` 可读取单个字段。
+
+## 脚本与产物
+
+| 目标 | 核心脚本 | 入口 | 主要产物 | 对应 workflow |
+|---|---|---|---|---|
+| Android | `package-android.py` | `package-android.sh` / `.cmd` | APK（arm64-v8a/x86_64）+ 兼容别名 | `rust-android.yml` |
+| Windows | `package-windows.py` | `package-windows.sh` / `.cmd` | `eui-windows-x64.zip`（可选 `eui-desktop-windows-x64.zip`） | `rust-build.yml` |
+| Linux | `package-linux.py` | `package-linux.sh` / `.cmd` | `eui-linux-<arch>-<libc>.tar.gz` | `rust-build.yml` |
+| macOS | `package-macos.py` | `package-macos.sh` / `.cmd` | `eui-macos-<x64\|arm64>.tar.gz` | `rust-build.yml` |
+| 飞牛 fnOS | `package-fnos.py` | `package-fnos.sh` / `.cmd` | 标准版 + 用户版 `.fpk` | `rust-fnos.yml` |
+| OpenWrt | `package-openwrt.py` | `package-openwrt.sh` / `.cmd` | `eui_<ver>_<arch>.ipk`（内嵌前端）+ `luci-app-easytier-eui_*.ipk`（JS view）+ 可选 `app-meta-easytier-eui_*.ipk` | `rust-mips.yml` / `rust-openwrt.yml` / `rust-ci.yml` |
+
+共用模块：
+
+- `package_common.py`：版本解析、前端构建/同步、cargo 构建、ET core release 下载解压、tar/zip/BUILD_INFO 工具；
+- `version_info.py`：统一版本解析 CLI；
+- `package.sh` / `package.cmd`：统一分发器，例如 `bash tools/package/package.sh linux --arch x86_64`。
+
+所有包都会写入 `BUILD_INFO.txt`（version / et_version / target / 架构等）、`checksums.txt`（SHA256）
+与 `artifact-sizes.json`（产物体积与阈值告警）；APK 还会写入 `ffi_version`。
+阈值配置位于 `tools/ci/size-baseline.json`，汇总报告可用
+`python3 tools/ci/artifact_size_report.py --root artifacts --out artifacts/SIZE_REPORT.md` 生成。
+
+## 本地用法
+
+### Android
+
+```bat
+tools\package\package-android.cmd --offline --build-type both
+tools\package\package-android.cmd --version 2.7.020701-957009 --et-version 2.7.1 --ffi-dir path\to\ffi-libs
+```
+
+```bash
+bash tools/package/package-android.sh --offline --build-type release
+bash tools/package/package-android.sh --build-type both --ffi-dir /path/to/ffi-libs
+```
+
+### Windows
+
+```bat
+tools\package\package-windows.cmd --offline
+tools\package\package-windows.cmd --version 2.7.020701-957009 --et-version 2.7.1 --skip-desktop
+```
+
+### Linux / macOS
+
+```bash
+bash tools/package/package-linux.sh --arch x86_64 --libc musl
+bash tools/package/package-linux.sh --arch aarch64 --libc glibc --target aarch64-unknown-linux-gnu
+bash tools/package/package-macos.sh --arch arm64
+```
+
+### 飞牛 fnOS
+
+```bash
+# 本地一键构建 eui cgi + 下载/复用 ET core + 同步前端 + 版本注入 + 打包（自动检测签名）
+bash build-rust.sh
+app_name=both arch=aarch64 bash build-rust.sh
+# 直接调用统一脚本
+bash tools/package/package-fnos.sh --appname both --arch x86_64 --sign-mode unsigned
+```
+
+`--sign-mode auto`：Linux 下存在 `developer.key`/`developer.crt`（或 `FN_DEVELOPER_KEY_BASE64`/
+`FN_DEVELOPER_CRT_BASE64`）时调用 `fnpack` 签名，否则输出无签名中间容器；Windows 下可直接输出
+无签名容器用于本地验证。
+
+### OpenWrt
+
+```bash
+bash tools/package/package-openwrt.sh --arch x86_64 --include-et-core --include-meta
+bash tools/package/package-openwrt.sh --eui-bin path/to/eui --arch mips_24kc --skip-build --skip-frontend
+```
+
+默认使用 `--features serve,embed-frontend` 把前端编译进 `eui`，包内不复制 `data/frontend`；
+包源码直接复用仓库 `openwrt/`（`eui` init/config、`luci-app-easytier-eui` 客户端 JS view、
+`easytier-core` 源码包、`istore/app-meta-easytier-eui` 元包）。默认产出 `eui` + LuCI JS view
+两个 ipk；`--include-meta` 额外产出 iStore 元包 ipk；`--include-et-core` / `--et-core-dir` /
+`--et-zip` 可内置 `easytier-core` / `easytier-cli`，版本由统一配置 `EUI_ET_VERSION` 决定。
+本地结构/API 冒烟：`bash tools/ci/smoke-openwrt-ipk.sh <eui-ipk> [luci-ipk] [meta-ipk]`；
+源码静态校验：`python3 tools/ci/check-openwrt-sources.py`。
+
+## GitHub Actions
+
+- `.github/workflows/rust-build.yml`：先解析统一版本、构建一次前端，再按平台矩阵调用
+  `package-windows.py` / `package-linux.sh` / `package-macos.sh`，并调用
+  `rust-mips.yml`、`rust-fnos.yml`、`rust-android.yml`；
+- `.github/workflows/rust-fnos.yml`：裁剪 `eui cgi` 后调用 `package-fnos.sh --appname both`，
+  解码 `FN_DEVELOPER_KEY_BASE64` / `FN_DEVELOPER_CRT_BASE64` 并自动签名；
+- `.github/workflows/rust-mips.yml`：保留 `-Z build-std` 的 MIPS 编译步骤（先构建前端并启用
+  `serve,embed-frontend`），打包统一调用 `package-openwrt.sh`；
+- `.github/workflows/rust-openwrt.yml`：24.10 ipk / 25.12 apk × x86_64 / aarch64_generic SDK 矩阵构建；
+- `.github/workflows/rust-ci.yml`：`openwrt-static` 静态校验 + `openwrt-package-smoke` 本地 ipk 结构/嵌入前端 API 冒烟；
+- `.github/workflows/rust-android.yml`：`version-info` 解析版本 → `build-ffi.yml` 按 `EUI_ET_REF`
+  构建双 ABI FFI 并校验源码版本 → `package-android.sh` 打包 APK。
+
+所有 workflow 均可通过 `version` / `et_version` 输入覆盖 `version.env`；未传时自动读取 `version.env`。

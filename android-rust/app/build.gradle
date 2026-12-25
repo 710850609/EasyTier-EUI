@@ -1,0 +1,89 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+// 版本与 ABI 由统一打包脚本（tools/package/package-android.py）或 CI 通过环境变量注入；
+// 直接运行 gradlew 时保留默认值，避免修改受版本控制的 build.gradle。
+def euiVersionName = (System.getenv("EUI_BUILD_VERSION") ?: project.findProperty("euiVersionName") ?: "1.0.0").toString()
+def euiVersionCode = (System.getenv("EUI_VERSION_CODE") ?: project.findProperty("euiVersionCode") ?: "1").toString().toInteger()
+def euiAbis = (System.getenv("EUI_ABIS") ?: "arm64-v8a,x86_64").toString().split(",").collect { it.trim() }.findAll { it }
+
+android {
+    namespace 'com.github.u710850609.easytiereui'
+    compileSdk 35
+
+    signingConfigs {
+        release {
+            storeFile rootProject.file('release.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+
+    defaultConfig {
+        applicationId 'com.github.u710850609.easytiereui'
+        minSdk 26
+        targetSdk 34
+        versionCode euiVersionCode
+        versionName euiVersionName
+    }
+
+    // 按 ABI 分包：一次构建产出多个分架构 APK（每个只含对应架构的 native 库），
+    // 避免 fat APK 把两个架构的 .so 全塞进一个包。
+    splits {
+        abi {
+            enable true
+            reset()
+            // 必选 ABI：arm64-v8a + x86_64；可通过 EUI_ABIS 覆盖（统一打包脚本按实际构建 ABI 注入）。
+            include euiAbis.toArray(new String[0])
+            universalApk false
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.release
+        }
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled true
+            proguardFiles(
+                getDefaultProguardFile('proguard-android-optimize.txt'),
+                'proguard-rules.pro'
+            )
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    kotlinOptions {
+        jvmTarget = '11'
+    }
+
+    buildFeatures {
+        viewBinding true
+        buildConfig true
+    }
+
+    // libeui_android.so + libeasytier_ffi.so 由 CI 放入 src/main/jniLibs/<abi>/。
+    sourceSets {
+        main {
+            jniLibs.srcDirs = ['src/main/jniLibs']
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core-ktx:1.13.0'
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.activity:activity-ktx:1.10.0'
+    implementation 'com.google.android.material:material:1.12.0'
+    implementation 'androidx.webkit:webkit:1.9.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
+    implementation 'androidx.core:core-splashscreen:1.0.1'
+}

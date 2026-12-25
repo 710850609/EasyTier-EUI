@@ -1,0 +1,13 @@
+{
+  "description": "EasyTier-EUI 产物体积告警阈值（只告警不硬失败；基线稳定后再收紧）",
+  "rules": [
+    {"match": "*.apk", "max_mb": 40, "note": "Android 单 ABI APK"},
+    {"match": "eui-windows-x64.zip", "max_mb": 20, "note": "Windows headless zip"},
+    {"match": "eui-desktop-windows-x64.zip", "max_mb": 25, "note": "Windows desktop zip"},
+    {"match": "eui-linux-*.tar.gz", "max_mb": 20, "note": "Linux 发行 tar.gz"},
+    {"match": "eui-macos-*.tar.gz", "max_mb": 20, "note": "macOS 发行 tar.gz"},
+    {"match": "*.fpk", "max_mb": 30, "note": "飞牛 fpk"},
+    {"match": "eui_*.ipk", "max_mb": 30, "note": "OpenWrt eui ipk"},
+    {"match": "luci-*.ipk", "max_mb": 2, "note": "OpenWrt LuCI ipk"}
+  ]
+}

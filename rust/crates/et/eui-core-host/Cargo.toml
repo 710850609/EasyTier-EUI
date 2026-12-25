@@ -1,0 +1,18 @@
+[package]
+name = "eui-core-host"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[dependencies]
+eui-domain = { path = "../../foundation/eui-domain" }
+eui-et = { path = "../eui-et" }
+serde.workspace = true
+serde_json.workspace = true
+rand.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
+[dev-dependencies]
+eui-et-ffi = { path = "../eui-et-ffi" }
