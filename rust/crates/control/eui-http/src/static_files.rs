@@ -39,7 +39,9 @@ mod embedded {
         Some(resource)
     }
 
+    #[allow(clippy::absurd_extreme_comparisons)]
     pub fn available() -> bool {
+        // Dev/test builds without frontend/dist generate a zero-length table.
         EMBEDDED_FRONTEND_FILE_COUNT > 0
     }
 
