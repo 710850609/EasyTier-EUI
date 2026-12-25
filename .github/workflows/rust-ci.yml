@@ -38,6 +38,7 @@ jobs:
         os: [ubuntu-22.04, windows-2022]
     defaults:
       run:
+        shell: bash
         working-directory: rust
     steps:
       - uses: actions/checkout@v4

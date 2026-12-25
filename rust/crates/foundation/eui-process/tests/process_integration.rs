@@ -206,10 +206,16 @@ fn cross_process_lock_released_on_crash_kill() {
 
 #[test]
 fn fake_port_server_blocks_then_releases_port() {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let free_port = listener.local_addr().unwrap().port();
-    drop(listener);
-    assert!(status::is_port_available(free_port));
+    // Retry: a freshly released ephemeral port can briefly be grabbed by another
+    // process/test on shared CI runners.
+    let free_port = loop {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        if status::is_port_available(port) {
+            break port;
+        }
+    };
 
     let child_pid =
         spawn::spawn_detached(fake_proc(), &["port-server", &free_port.to_string(), "30"]).unwrap();
