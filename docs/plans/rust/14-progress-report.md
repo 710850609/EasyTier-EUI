@@ -12,7 +12,7 @@
 | 代码规模 | workspace 13 个 member（11 crate + `eui` + `eui-android`）；另含独立 Tauri 2 工程 `rust/apps/eui-desktop`；workspace 共 **86 个 `.rs` / 13,500 行**（不含 `target/` 与桌面壳） |
 | 本地测试 | `cargo test --workspace --all-features --offline`：**206 passed / 0 failed**（Windows 2026-12-25 复跑）；WSL Linux `cargo test --workspace --all-features --offline`：**206 passed / 0 failed**（含 `three_transports` Unix Socket 实跑、rustls 0.23/ureq 3 升级后首次 Linux 全量验证）；桌面壳独立 workspace `cargo test --lib`：2 passed；`android-rust` APK 重新打包成功（统一脚本 `--offline --build-type both`） |
 | 代码门禁 | `cargo fmt --all -- --check` 通过；Windows/Linux 均 `cargo clippy --workspace --all-targets --all-features -- -D warnings` 0 警告；`cargo audit` 0 漏洞（rustls 0.23.49 + ureq 3.6.0 + rustls-webpki 0.103.17 + webpki-roots 1.0.12），`cargo deny check bans licenses sources` 全部通过；`eui` 各 feature 独立 `cargo check --no-default-features --features serve/cgi/core-host/win7` 及 `serve,win7` 通过；新增 `tools/ci/check_linux_binary.py` 并接入 `rust-ci.yml`；workflow YAML 已校验 |
-| 验收清单 | `11` 共 34 项，已勾选 **21 / 34**（A 2/3、B 10/10、C 5/5、D 0/6、E 4/5、F 0/2、门禁 0/3；见 §4/§13） |
+| 验收清单 | `11` 共 34 项，已勾选 **22 / 34**（A 2/3、B 10/10、C 5/5、D 0/6、E 4/5、F 0/2、门禁 1/3；见 §4/§13/§15） |
 | 本机构建产物 | 最新一轮（TLS 升级后，`2.7.020701-957009`）：Windows headless zip 2,751,837 B / desktop zip 5,536,847 B；Android release APK 12,660,229 B（arm64-v8a）/ 13,323,215 B（x86_64），debug 19,204,609 / 20,313,593 B；Linux musl tar.gz 2,982,424 B；fnOS 标准/用户版 fpk 12,913,682 / 12,914,215 B；OpenWrt eui ipk 12,863,903 B + LuCI ipk 1,511 B（详见 §13；`SIZE_REPORT.md` 已刷新） |
 | 内存指标 | Linux(glibc) 空闲 `eui serve` VmRSS **2.7 MB**（目标 ≤17 MB，Python 基线 34.0 MB）；Windows 空闲 WorkingSet **5.41 MB**（记录见 `tools/ci/memory-baseline.md`） |
 | Git 状态 | **全部 Rust 相关改动尚未提交**：`rust/`、`android-rust/`、`.github/workflows/rust-*.yml`、`docs/plans/rust/`、`docs/rules/*`、`AGENTS.md` 等为修改/未跟踪 |
@@ -354,4 +354,11 @@
 4. **Windows feature builds 失败**：job 级 `defaults.run` 未继承 workflow 级 `shell: bash`，`for ...; do` 被 PowerShell 解析；`quick-gate` 显式设置 `shell: bash`。
 5. **Linux 端口测试竞态**：`eui-process::process_integration::fake_port_server_blocks_then_releases_port` 释放临时端口后偶发被占用；改为重试获取可用端口，消除 CI 抖动。
 6. **Android 缺少 `NativeBridge.kt`**：`.gitignore` 中未锚定的 `easytier` 规则误忽略 `android-rust/app/src/main/java/com/easytier/eui/NativeBridge.kt`，导致 CI Kotlin 编译 `Unresolved reference 'easytier'/'NativeBridge'`；改为 `/easytier` 并补提交 `NativeBridge.kt`。
-7. **已通过项**：`rust-ci` 的 `audit + deny`、`memory gate`、`openwrt-static`、`openwrt-package-smoke`、`x86_64-unknown-linux-gnu`、`x86_64-unknown-linux-musl`、`aarch64-unknown-linux-musl` 构建冒烟均已通过；`fmt/clippy/test` 与 Android APK 在最终修复提交上重跑确认。
+7. **`rust-ci.yml` 实跑全绿**（run `51810785063`，commit `401dd95`，9/9 job success）：
+   - `fmt + clippy + test (ubuntu-22.04)` / `(windows-2022)`：成功（含 `eui` feature builds：`serve`/`cgi`/`core-host`/`win7`/`serve,win7`）；
+   - `audit + deny`、`memory gate (Rust eui serve <=17MB)`、`OpenWrt package sources static checks`、`OpenWrt ipk package smoke (embedded frontend)`：成功；
+   - `glibc 2.28 + musl build smoke`：`x86_64-unknown-linux-gnu`、`x86_64-unknown-linux-musl`、`aarch64-unknown-linux-musl`（ubuntu-22.04-arm）全部成功。
+8. **其他 workflow 与外部环境**：
+   - `rust-android.yml` 实跑全绿（run `51810739249`，commit `74ab59b`，4/4 job success：`version-info`、FFI Android `android-x86_64`/`android-aarch64`、`Android APK (release)`）；
+   - `rust-build.yml` / `rust-fnos.yml` / `rust-mips.yml` / `rust-openwrt.yml` 定义在 `feature/rust` 而非默认分支，`workflow_dispatch` API 返回 404，需合并到默认分支或打 `v*` tag 后触发；
+   - 本机无 Docker / QEMU / mips/mipsel/aarch64 交叉工具链，glibc 2.28 基线容器、MIPS/QEMU 与其余架构交叉产物仍待外部环境/CI runner。
