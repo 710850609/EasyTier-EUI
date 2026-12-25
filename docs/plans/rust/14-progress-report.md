@@ -343,3 +343,15 @@
    - 修复前端内嵌改动带来的 `eui-http` 测试导入缺失（`dispatcher.rs` 补 `use crate::Body`）并修正 `serve` 集成测试端点；`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --all-features --offline -- -D warnings`、`cargo test --workspace --all-features --offline` **215 passed / 0 failed**（Windows；含内嵌前端测试与新增日志级别测试）；
    - `python -m py_compile`、`node --check`、workflow YAML 解析、WSL `bash -n` 与三类 ipk 冒烟通过。
 5. **待外部环境**：`rust-openwrt.yml` SDK 实际下载/构建（24.10 ipk / 25.12 apk、x86_64/aarch64_generic）、OpenWrt 真机/容器安装与 TUN、ImmortalWrt feed 构建与 iStore app-hub 提交（维护者手动 PR）。
+
+## 15. GitHub Actions 实跑与 CI 修复（2026-12-25）
+
+推送 `feature/rust` 后首次触发 `rust-ci.yml` 与 `rust-android.yml`，按失败日志逐项修复：
+
+1. **Rust 工具链/组件未安装到正确工具链**：`actions-rust-lang/setup-rust-toolchain@v1` 在仓库根目录找不到 `rust/rust-toolchain.toml`，默认安装 stable 且缺 `rustfmt/clippy` 与 musl target。各 workflow 显式固定 `toolchain: "1.100.1"`（与 `rust/rust-toolchain.toml` 同步），`quick-gate` 增加 `components: rustfmt, clippy`；`rust-mips.yml` 增加 `RUSTUP_TOOLCHAIN` 防止子目录工具链文件覆盖 nightly。
+2. **空内嵌表 clippy 失败**：CI 无 `frontend/dist` 时 `EMBEDDED_FRONTEND_FILE_COUNT=0`，`clippy::absurd_extreme_comparisons` 报错；`eui-http/src/static_files.rs::available()` 加定向 `#[allow]` 并注释说明 dev/test 空表场景。
+3. **musl 构建失败**：x86_64 musl 补齐 `--release` 修复 `check_linux_binary.py` 检查路径；`aarch64-unknown-linux-musl` 改用 `ubuntu-22.04-arm` 原生 runner（与 `rust-build.yml` 一致，避免缺 aarch64 cross linker）。
+4. **Windows feature builds 失败**：job 级 `defaults.run` 未继承 workflow 级 `shell: bash`，`for ...; do` 被 PowerShell 解析；`quick-gate` 显式设置 `shell: bash`。
+5. **Linux 端口测试竞态**：`eui-process::process_integration::fake_port_server_blocks_then_releases_port` 释放临时端口后偶发被占用；改为重试获取可用端口，消除 CI 抖动。
+6. **Android 缺少 `NativeBridge.kt`**：`.gitignore` 中未锚定的 `easytier` 规则误忽略 `android-rust/app/src/main/java/com/easytier/eui/NativeBridge.kt`，导致 CI Kotlin 编译 `Unresolved reference 'easytier'/'NativeBridge'`；改为 `/easytier` 并补提交 `NativeBridge.kt`。
+7. **已通过项**：`rust-ci` 的 `audit + deny`、`memory gate`、`openwrt-static`、`openwrt-package-smoke`、`x86_64-unknown-linux-gnu`、`x86_64-unknown-linux-musl`、`aarch64-unknown-linux-musl` 构建冒烟均已通过；`fmt/clippy/test` 与 Android APK 在最终修复提交上重跑确认。
