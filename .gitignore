@@ -99,7 +99,7 @@ tools/ci/*.pyc
 !tools/compat-check/**
 tools/compat-check/__pycache__/
 tools/compat-check/*.pyc
-easytier
+/easytier
 EasyTier-main
 EasyTier-2.6.4
 # 敏感凭证（不要提交）
