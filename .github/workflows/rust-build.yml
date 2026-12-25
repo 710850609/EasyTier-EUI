@@ -159,6 +159,8 @@ jobs:
       - name: Setup Rust
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
+          # Keep in sync with rust/rust-toolchain.toml
+          toolchain: "1.100.1"
           target: ${{ matrix.target }}
 
       - name: Setup Python (Windows)
