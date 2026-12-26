@@ -93,6 +93,22 @@ bash tools/package/package-linux.sh --arch aarch64 --libc glibc --target aarch64
 bash tools/package/package-macos.sh --arch arm64
 ```
 
+- `package-linux.py` 默认调用 `tools/ci/check_linux_binary.py`：musl 产物必须静态链接且无动态 `NEEDED`；
+  glibc 产物默认按 `--max-glibc 2.28` 校验最高 `GLIBC_*` 符号版本，不满足直接失败（可用
+  `--max-glibc` 显式覆盖或 `--skip-binary-check` 跳过，不建议）。非 Linux 环境缺少 `file`/`readelf`
+  时需显式加 `--skip-binary-check`。
+- **glibc 2.28 基线（x86_64/aarch64/armv7/riscv64）**：CI 通过
+  `.github/docker/rust-glibc228.Dockerfile`（Debian 10 buster，glibc 2.28 + buster 交叉工具链）
+  构建镜像，再由 `tools/ci/run-linux-glibc228.sh` 挂载工作区与 Rust 工具链，在容器内调用
+  `tools/ci/build-linux-glibc228.sh <target> <features>` 编译；该脚本拒绝在非 glibc 2.28 环境运行，
+  避免 Ubuntu 22.04（glibc 2.35）产物被误标为 2.28 基线。CI 在打包前后都会执行
+  `check_linux_binary.py --libc glibc --max-glibc 2.28`，并在 `rust-ci.yml` 的
+  `linux-glibc228-gate` 对四个 glibc 架构做门禁。
+- `eui-linux-riscv64-musl` 由 `package-linux.py` 在 `RUSTFLAGS` 中追加
+  `-C target-feature=+crt-static`（并保留 CI 的 `-D warnings`），同时 `rust/.cargo/config.toml`
+  为直接 `cargo` 构建提供相同 target rustflags（该 target 默认不启用 `crt-static`，否则会动态依赖
+  `/lib/ld-musl-riscv64.so.1`）；其余 musl 目标默认静态链接。
+
 ### 飞牛 fnOS
 
 ```bash
@@ -128,8 +144,10 @@ bash tools/package/package-openwrt.sh --eui-bin path/to/eui --arch mips_24kc --s
 ## GitHub Actions
 
 - `.github/workflows/rust-build.yml`：先解析统一版本、构建一次前端，再按平台矩阵调用
-  `package-windows.py` / `package-linux.sh` / `package-macos.sh`；另含 `eui-win7-x64`
-  （固定 `nightly-2025-11-01` + `-Z build-std`）、`eui-desktop-*`（Tauri bundler）
+  `package-windows.py` / `package-linux.sh` / `package-macos.sh`；Linux glibc 四个目标通过
+  `.github/docker/rust-glibc228.Dockerfile` + `tools/ci/run-linux-glibc228.sh` 在 Debian 10
+  buster（glibc 2.28）容器内构建，并执行 `check_linux_binary.py --libc glibc --max-glibc 2.28`；
+  另含 `eui-win7-x64`（固定 `nightly-2025-11-01` + `-Z build-std`）、`eui-desktop-*`（Tauri bundler）
   和 tag/手动触发的 `release` 汇总发布作业；并调用 `rust-mips.yml`、`rust-fnos.yml`、`rust-android.yml`；
 - `.github/workflows/rust-fnos.yml`：显式构建标准版与用户版前端（`dist` / `dist-user`），裁剪
   `eui cgi` 后调用 `package-fnos.sh --appname both`，解码 `FN_DEVELOPER_KEY_BASE64` /
@@ -138,6 +156,8 @@ bash tools/package/package-openwrt.sh --eui-bin path/to/eui --arch mips_24kc --s
   `serve,embed-frontend`），打包统一调用 `package-openwrt.sh`；
 - `.github/workflows/rust-openwrt.yml`：24.10 ipk / 25.12 apk × x86_64 / aarch64_generic SDK 矩阵构建；
 - `.github/workflows/rust-ci.yml`：`openwrt-static` 静态校验 + `openwrt-package-smoke` 本地 ipk 结构/嵌入前端 API 冒烟；
+  `linux-glibc228-gate` 在 Debian 10 容器中构建并校验 x86_64/aarch64/armv7/riscv64 四个 glibc 2.28 产物，
+  musl 冒烟校验静态链接；
 - `.github/workflows/rust-android.yml`：`version-info` 解析版本 → `build-ffi.yml` 按 `EUI_ET_REF`
   构建双 ABI FFI 并校验源码版本 → `package-android.sh` 打包 APK。
 
@@ -145,7 +165,7 @@ bash tools/package/package-openwrt.sh --eui-bin path/to/eui --arch mips_24kc --s
 
 已知限制：
 
-- glibc 产物目前在 `ubuntu-22.04` / 交叉工具链上构建，符号版本最高为 glibc 2.35，尚未达到计划中的
-  glibc 2.28 基线；发布说明中不得标注为“glibc 2.28 兼容产物”；
-- Docker 镜像/多架构 manifest 构建按当前范围暂不接入 Rust workflow；
+- glibc 产物只在 Debian 10 buster（glibc 2.28）容器中构建并通过符号上限门禁；在 Ubuntu 22.04 等
+  glibc 2.35 环境直接构建会被 `package-linux.py` 的二进制校验拦截，不得标为“glibc 2.28 兼容产物”；
+- Docker 镜像/多架构 manifest 构建按当前范围暂不接入 Rust workflow（仅使用容器作为 glibc 2.28 构建环境）；
 - 桌面壳缺少签名/公证凭据时只产出 `unsigned-preview` 预览包。

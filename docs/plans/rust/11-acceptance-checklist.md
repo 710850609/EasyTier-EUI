@@ -37,7 +37,7 @@
 - [ ] 【真机】OpenWrt 其余架构：x86_64 / a53 / a7 / riscv64 / loongarch64 冒烟
 - [ ] 【真机】飞牛：CGI 同请求集 + 开机恢复 +（可选）socket 网关
 - [ ] 【真机】Android：`android/` vs `android-rust/` 灰度、VpnService 授权/撤销/磁贴/通知、`AndroidBridge`、APK 自升级
-- [ ] 【自动】Linux glibc 2.28 符号上限 + musl 静态产物无 GTK/glibc 依赖（已新增 `tools/ci/check_linux_binary.py` 并在 `rust-ci.yml` 对 musl 产物强制校验；本机 musl 产物通过，但本机 WSL Ubuntu 26 构建的 glibc 产物最高 `GLIBC_2.39` 未达 2.28 基线，需 2.28 基线容器/zig 构建环境或 CI 实跑补齐；2026-12-25 依赖升级重打 musl 产物复验：`smoke-linux-eui.sh` 通过、`check_linux_binary.py --libc musl` 输出 `ok=True needed=(none)`）
+- [x] 【自动】Linux glibc 2.28 符号上限 + musl 静态产物无 GTK/glibc 依赖（`tools/ci/check_linux_binary.py` 已接入 `rust-ci.yml` `linux-glibc228-gate` 与 `rust-build.yml` glibc 四架构：由 `.github/docker/rust-glibc228.Dockerfile`（Debian 10 buster/glibc 2.28）构建、`tools/ci/build-linux-glibc228.sh` 拒绝非 2.28 环境，产物均为 `max_glibc=2.28`；`package-linux.py` 默认校验 musl 静态与 glibc `--max-glibc 2.28`；`riscv64gc-unknown-linux-musl` 经 `package-linux.py` 注入 `RUSTFLAGS` + `rust/.cargo/config.toml` 强制 `crt-static` 后静态链接校验通过）
 
 ## E. 性能 / 资源
 

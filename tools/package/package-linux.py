@@ -105,6 +105,14 @@ def main():
     env = os.environ.copy()
     env["EUI_BUILD_VERSION"] = build_version
     env["EUI_ET_VERSION"] = et_version
+    # riscv64gc-unknown-linux-musl 默认非 static（目标 spec 无 crt-static-default）；
+    # CI 中 setup-rust-toolchain 会设置 RUSTFLAGS=-D warnings，按 Cargo 优先级会覆盖
+    # rust/.cargo/config.toml 的 target.rustflags，因此这里显式追加 crt-static。
+    if args.libc == "musl" and target == "riscv64gc-unknown-linux-musl":
+        crt_static_flag = "-C target-feature=+crt-static"
+        existing_rustflags = env.get("RUSTFLAGS", "").strip()
+        if crt_static_flag not in existing_rustflags:
+            env["RUSTFLAGS"] = (existing_rustflags + " " + crt_static_flag).strip()
 
     out(PREFIX, "版本: version=%s et_version=%s arch=%s libc=%s" % (
         build_version, et_version, arch, args.libc
