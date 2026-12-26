@@ -160,7 +160,7 @@ eui = { path = "../eui", default-features = false, features = ["serve", "core-ho
 - 打包脚本在 cargo 构建前调用 `ensure_frontend` 并注入 `EUI_FRONTEND_DIST` 与 `EUI_REQUIRE_FRONTEND_EMBED=1`。
 - 产物布局去掉外置 `data/frontend`：
   - Windows headless zip：`eui.exe` + `start-eui.bat` + `eui.toml.example` + `README.txt` + `BUILD_INFO.txt`；
-  - Windows desktop zip：只有 `eui-desktop.exe` + `README.txt` + `BUILD_INFO.txt`（不再带 `eui.exe` 与 `data/frontend`）；
+  - Windows desktop 绿化版 zip（`EasyTier-EUI-windows-x86_64-<ver>.zip`）：`EasyTier-EUI/eui-desktop.exe` + `README.txt` + `BUILD_INFO.txt`（不再带 `eui.exe` 与 `data/frontend`）；
   - Linux/macOS tar.gz：`eui` + `eui.toml.example` + `README.txt` + `BUILD_INFO.txt`；
   - OpenWrt ipk：`/opt/easytier-eui/eui` + init/config/core 目录，无前端目录。
 - `rust-build.yml` 各作业先下载 `frontend-dist` 再执行打包脚本；`rust-ci.yml` quick-gate 构建前端后跑 `cargo test --workspace --all-features`，使内嵌单测覆盖真实 `frontend/dist`。

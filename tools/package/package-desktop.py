@@ -24,6 +24,7 @@ import platform
 import shutil
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -194,17 +195,24 @@ def build_config_override(platform_name, tauri_version, env):
         },
     }
     thumbprint = env.get("TAURI_WINDOWS_CERTIFICATE_THUMBPRINT", "").strip()
-    if platform_name == "windows" and thumbprint:
-        config["bundle"]["windows"] = {
-            "certificateThumbprint": thumbprint,
-            "digestAlgorithm": env.get(
-                "TAURI_WINDOWS_DIGEST_ALGORITHM", "sha256"
-            ).strip()
-            or "sha256",
-            "timestampUrl": env.get(
-                "TAURI_WINDOWS_TIMESTAMP_URL", "http://timestamp.digicert.com"
-            ).strip(),
-        }
+    if platform_name == "windows":
+        windows_cfg = config["bundle"].setdefault("windows", {})
+        # Per-user NSIS install keeps the install directory writable so the
+        # in-app self-update (portable exe replacement) works without UAC.
+        windows_cfg.setdefault("nsis", {})["installMode"] = "currentUser"
+        if thumbprint:
+            windows_cfg.update(
+                {
+                    "certificateThumbprint": thumbprint,
+                    "digestAlgorithm": env.get(
+                        "TAURI_WINDOWS_DIGEST_ALGORITHM", "sha256"
+                    ).strip()
+                    or "sha256",
+                    "timestampUrl": env.get(
+                        "TAURI_WINDOWS_TIMESTAMP_URL", "http://timestamp.digicert.com"
+                    ).strip(),
+                }
+            )
     return config
 
 
@@ -290,6 +298,60 @@ def package_bundles(bundle_root, out_dir, platform_name, arch, build_version):
     return artifacts
 
 
+def find_desktop_exe(bundle_root):
+    """Locate the built Tauri desktop executable next to the bundle directory."""
+    roots = [bundle_root.parent, bundle_root.parent.parent]
+    for root in roots:
+        for name in ("eui-desktop.exe", "EasyTier-EUI.exe"):
+            candidate = root / name
+            if candidate.is_file() and candidate.stat().st_size > 0:
+                return candidate
+    return None
+
+
+def write_portable_zip(out_dir, build_version, et_version, desktop_exe):
+    """Create the green/portable Windows desktop zip expected by download/self-update.
+
+    Layout matches the historical `EasyTier-EUI/` root so profile merging and
+    self-update extraction stay compatible.
+    """
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    zip_path = out_dir / ("EasyTier-EUI-windows-x86_64-%s.zip" % build_version)
+    if zip_path.exists():
+        zip_path.unlink()
+    exe_name = desktop_exe.name
+    readme = (
+        "EasyTier-EUI Windows x64 (portable desktop)\n"
+        "单可执行文件已内嵌前端与后端；双击 %s 启动。\n"
+        "数据目录默认为可执行文件所在目录（可用 EUI_HOME / EUI_BASE_DIR 覆盖）\n"
+        "EasyTier core 置于同目录 core\\ 下\n"
+        "应用版本: %s\n"
+        "EasyTier 版本: %s\n" % (exe_name, build_version, et_version)
+    )
+    build_info = (
+        "version=%s\n"
+        "et_version=%s\n"
+        "platform=windows-x64\n"
+        "variant=portable-desktop\n"
+        "desktop=%s\n"
+        "single_executable=true\n"
+        "signing=unsigned-preview\n" % (build_version, et_version, exe_name)
+    )
+    with zipfile.ZipFile(str(zip_path), "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        zf.write(str(desktop_exe), "EasyTier-EUI/" + exe_name)
+        zf.writestr(
+            "EasyTier-EUI/README.txt",
+            readme.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8"),
+        )
+        zf.writestr(
+            "EasyTier-EUI/BUILD_INFO.txt",
+            build_info.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8"),
+        )
+    out(PREFIX, "已生成: %s (%d B)" % (zip_path, zip_path.stat().st_size))
+    return zip_path
+
+
 def main():
     load_version_defaults()
     parser = argparse.ArgumentParser(description="EasyTier-EUI Tauri 桌面壳统一打包")
@@ -373,6 +435,20 @@ def main():
     artifacts = package_bundles(
         bundle_root, out_dir, platform_name, arch, build_version
     )
+    if platform_name == "windows":
+        portable_exe = find_desktop_exe(bundle_root)
+        if portable_exe is None:
+            if will_build:
+                fail(
+                    PREFIX,
+                    "未找到桌面可执行文件（eui-desktop.exe / EasyTier-EUI.exe），"
+                    "无法生成绿化版 zip: %s" % bundle_root.parent,
+                )
+            out(PREFIX, "提示: 未找到桌面可执行文件，跳过绿化版 zip")
+        else:
+            artifacts.append(
+                write_portable_zip(out_dir, build_version, et_version, portable_exe)
+            )
 
     if platform_name == "windows" and env.get("TAURI_WINDOWS_CERTIFICATE_THUMBPRINT", "").strip():
         signing = "certificate-thumbprint"

@@ -434,6 +434,7 @@ jobs:
           name: ${{ matrix.name }}
           path: |
             artifacts/${{ matrix.name }}/eui-desktop-*
+            artifacts/${{ matrix.name }}/EasyTier-EUI-windows-x86_64-*.zip
             artifacts/${{ matrix.name }}/BUILD_INFO.txt
             artifacts/${{ matrix.name }}/checksums.txt
             artifacts/${{ matrix.name }}/artifact-sizes.json

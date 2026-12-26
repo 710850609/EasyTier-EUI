@@ -501,30 +501,40 @@ fn do_update(layout: &Layout, task: &UpdateTask, ver_tag: &str, lang: Lang) -> R
             .parent()
             .map(Path::to_path_buf)
             .unwrap_or_else(|| layout.base().to_path_buf());
-        copy_tree(&extract_dir.join("EasyTier-EUI"), &app_path.join("_update"))?;
-        let upgrade_script = layout.upgrade_script_path();
-        if upgrade_script.exists() {
-            let script_name = file_name_str(&upgrade_script).unwrap_or_else(|| "upgrade.sh".into());
-            let persistent = app_path.join(&script_name);
+        #[cfg(windows)]
+        {
+            let app_root = find_windows_update_root(&extract_dir)?;
+            let current_exe = current_exe_name();
+            let update_exe = find_windows_update_exe(&app_root, &current_exe)?;
+            let update_dir = app_path.join("_update");
+            if update_dir.exists() {
+                std::fs::remove_dir_all(&update_dir).map_err(|e| e.to_string())?;
+            }
+            copy_tree(&app_root, &update_dir)?;
+            let source_name = file_name_str(&update_exe).unwrap_or_else(|| current_exe.clone());
+            if source_name != current_exe {
+                let staged = update_dir.join(&current_exe);
+                std::fs::copy(update_dir.join(&source_name), &staged).map_err(|e| e.to_string())?;
+            }
+            let script_path = app_path.join("upgrade.bat");
+            let script =
+                windows_upgrade_script(&app_path, &current_exe, windows_restart_args(&current_exe));
             std::fs::create_dir_all(&app_path).map_err(|e| e.to_string())?;
-            std::fs::copy(&upgrade_script, &persistent).map_err(|e| e.to_string())?;
+            std::fs::write(&script_path, script.replace('\n', "\r\n"))
+                .map_err(|e| e.to_string())?;
 
             task.update_progress(
                 97,
                 Some(&message(lang, "update.starting_upgrade_script", &[])),
             );
-            let mut cmd = std::process::Command::new(if cfg!(windows) {
-                persistent.clone()
-            } else {
-                PathBuf::from("sh")
-            });
-            cmd.arg(&persistent);
-            cmd.arg(&app_path)
+            let mut cmd = std::process::Command::new("cmd");
+            cmd.args(["/C"])
+                .arg(&script_path)
                 .current_dir(&app_path)
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null());
-            // Strip PyInstaller/CGI env vars (aligned with `_clean_env_for_upgrade`).
+            // Strip CGI/CGI-like env vars (aligned with `_clean_env_for_upgrade`).
             for (k, _) in std::env::vars_os() {
                 let key = k.to_string_lossy().to_string();
                 if key.starts_with("_PYI")
@@ -539,10 +549,218 @@ fn do_update(layout: &Layout, task: &UpdateTask, ver_tag: &str, lang: Lang) -> R
                 }
             }
             cmd.spawn().map_err(|e| e.to_string())?;
+            task.set_completed(Some(&message(lang, "update.completed", &[])));
+            // Exit after the progress file is flushed so upgrade.bat can replace
+            // the running executable and start the new version.
+            std::thread::spawn(|| {
+                std::thread::sleep(std::time::Duration::from_millis(1200));
+                std::process::exit(0);
+            });
+            Ok(())
         }
-        task.set_completed(Some(&message(lang, "update.completed", &[])));
-        Ok(())
+        #[cfg(not(windows))]
+        {
+            copy_tree(&extract_dir.join("EasyTier-EUI"), &app_path.join("_update"))?;
+            let upgrade_script = layout.upgrade_script_path();
+            if upgrade_script.exists() {
+                let script_name =
+                    file_name_str(&upgrade_script).unwrap_or_else(|| "upgrade.sh".into());
+                let persistent = app_path.join(&script_name);
+                std::fs::create_dir_all(&app_path).map_err(|e| e.to_string())?;
+                std::fs::copy(&upgrade_script, &persistent).map_err(|e| e.to_string())?;
+
+                task.update_progress(
+                    97,
+                    Some(&message(lang, "update.starting_upgrade_script", &[])),
+                );
+                let mut cmd = std::process::Command::new("sh");
+                cmd.arg(&persistent);
+                cmd.arg(&app_path)
+                    .current_dir(&app_path)
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null());
+                // Strip PyInstaller/CGI env vars (aligned with `_clean_env_for_upgrade`).
+                for (k, _) in std::env::vars_os() {
+                    let key = k.to_string_lossy().to_string();
+                    if key.starts_with("_PYI")
+                        || key.starts_with("LD_LIBRARY_PATH")
+                        || key.starts_with("REQUEST_")
+                        || key.starts_with("QUERY_")
+                        || key.starts_with("CONTENT_")
+                        || key.starts_with("HTTP_")
+                        || key.starts_with("SERVER_")
+                    {
+                        cmd.env_remove(&key);
+                    }
+                }
+                cmd.spawn().map_err(|e| e.to_string())?;
+            }
+            task.set_completed(Some(&message(lang, "update.completed", &[])));
+            Ok(())
+        }
     }
+}
+
+fn current_exe_name() -> String {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| file_name_str(&p))
+        .unwrap_or_else(|| "eui.exe".to_string())
+}
+
+fn self_update_asset_keys_for(
+    os: &str,
+    exe_name: &str,
+    sys_name: &str,
+    arch_name: &str,
+) -> Vec<String> {
+    if os == "windows" {
+        if exe_name.eq_ignore_ascii_case("eui.exe") {
+            vec![
+                format!("windows-headless-{arch_name}"),
+                format!(
+                    "eui-windows-{}",
+                    if arch_name == "x86_64" {
+                        "x64"
+                    } else {
+                        arch_name
+                    }
+                ),
+                format!("windows-{arch_name}"),
+            ]
+        } else {
+            vec![format!("windows-{arch_name}")]
+        }
+    } else {
+        vec![format!("{sys_name}-{arch_name}")]
+    }
+}
+
+fn find_windows_update_root(extract_dir: &Path) -> Result<PathBuf, String> {
+    let preferred = extract_dir.join("EasyTier-EUI");
+    if preferred.is_dir() {
+        return Ok(preferred);
+    }
+    let mut dirs = Vec::new();
+    for entry in std::fs::read_dir(extract_dir).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let path = entry.path();
+        if path.is_dir() {
+            dirs.push(path);
+        }
+    }
+    if dirs.len() == 1 {
+        return Ok(dirs.remove(0));
+    }
+    Ok(extract_dir.to_path_buf())
+}
+
+fn find_windows_update_exe(root: &Path, current_exe: &str) -> Result<PathBuf, String> {
+    let direct = root.join(current_exe);
+    if direct.is_file() {
+        return Ok(direct);
+    }
+    for name in ["eui-desktop.exe", "eui.exe", "EasyTier-EUI.exe"] {
+        let candidate = root.join(name);
+        if candidate.is_file() {
+            return Ok(candidate);
+        }
+    }
+    Err(format!("更新包中未找到可执行文件（期望 {current_exe}）"))
+}
+
+fn windows_restart_args(exe_name: &str) -> &'static str {
+    if exe_name.eq_ignore_ascii_case("eui.exe") {
+        "serve"
+    } else {
+        ""
+    }
+}
+
+fn windows_upgrade_script(app_path: &Path, exe_name: &str, restart_args: &str) -> String {
+    format!(
+        "@echo off\n\
+setlocal enabledelayedexpansion\n\
+chcp 65001 >nul 2>&1\n\
+set \"APP_DIR={app_dir}\"\n\
+set \"EXE_NAME={exe_name}\"\n\
+set \"RESTART_ARGS={restart_args}\"\n\
+set \"UPDATE_DIR=%APP_DIR%\\_update\"\n\
+set \"LOG_DIR=%APP_DIR%\\logs\"\n\
+if not exist \"%LOG_DIR%\" mkdir \"%LOG_DIR%\"\n\
+call :log \"execute\"\n\
+set /a WAIT_SEC=0\n\
+:wait_exit\n\
+tasklist /fi \"imagename eq %EXE_NAME%\" 2>nul | find /i \"%EXE_NAME%\" >nul\n\
+if errorlevel 1 goto proc_exited\n\
+if !WAIT_SEC! geq 5 (\n\
+    call :log \"wait timeout, force killing old process\"\n\
+    taskkill /f /im \"%EXE_NAME%\" >nul 2>&1\n\
+    set /a KILL_WAIT=0\n\
+    goto wait_kill_exit\n\
+)\n\
+call :log \"waiting old process exit... (!WAIT_SEC!s)\"\n\
+call :sleep 1\n\
+set /a WAIT_SEC+=1\n\
+goto wait_exit\n\
+:wait_kill_exit\n\
+tasklist /fi \"imagename eq %EXE_NAME%\" 2>nul | find /i \"%EXE_NAME%\" >nul\n\
+if errorlevel 1 goto proc_exited\n\
+if !KILL_WAIT! geq 5 (\n\
+    call :log \"ERROR old process still running\"\n\
+    exit /b 1\n\
+)\n\
+call :sleep 1\n\
+set /a KILL_WAIT+=1\n\
+goto wait_kill_exit\n\
+:proc_exited\n\
+call :log \"old process exited, replacing binary\"\n\
+set /a RETRY=0\n\
+:retry_move\n\
+if exist \"%UPDATE_DIR%\\%EXE_NAME%\" (\n\
+    move /y \"%UPDATE_DIR%\\%EXE_NAME%\" \"%APP_DIR%\\%EXE_NAME%\" >nul 2>&1\n\
+    if not errorlevel 1 goto move_done\n\
+    set /a RETRY+=1\n\
+    if !RETRY! leq 10 (\n\
+        call :log \"replace failed, retry !RETRY!/10\"\n\
+        call :sleep 1\n\
+        goto retry_move\n\
+    )\n\
+    call :log \"ERROR replace binary failed\"\n\
+    exit /b 1\n\
+) else (\n\
+    call :log \"ERROR update file missing %UPDATE_DIR%\\%EXE_NAME%\"\n\
+    exit /b 1\n\
+)\n\
+:move_done\n\
+rmdir /s /q \"%UPDATE_DIR%\" >nul 2>&1\n\
+if \"%RESTART_ARGS%\"==\"\" (\n\
+    start \"\" /D \"%APP_DIR%\" \"%APP_DIR%\\%EXE_NAME%\"\n\
+) else (\n\
+    start \"\" /D \"%APP_DIR%\" \"%APP_DIR%\\%EXE_NAME%\" %RESTART_ARGS%\n\
+)\n\
+call :log \"restarted\"\n\
+call :sleep 2\n\
+(goto) 2>nul & del /f /q \"%~f0\"\n\
+exit /b 0\n\
+:log\n\
+for /f \"tokens=2 delims==\" %%i in ('wmic os get localdatetime /value 2^>nul ^| find \"=\"') do set \"DT=%%i\"\n\
+if defined DT (\n\
+    set \"TS=%DT:~0,4%-%DT:~4,2%-%DT:~6,2% %DT:~8,2%:%DT:~10,2%:%DT:~12,2%\"\n\
+) else (\n\
+    set \"TS=%date% %time%\"\n\
+)\n\
+echo %TS% - [upgrade.bat] - %~1\n\
+echo %TS% - [upgrade.bat] - %~1 >> \"%LOG_DIR%\\app.log\"\n\
+goto :eof\n\
+:sleep\n\
+ping 127.0.0.1 -n 2 >nul\n\
+goto :eof\n",
+        app_dir = app_path.display(),
+        exe_name = exe_name,
+        restart_args = restart_args,
+    )
 }
 
 fn get_self_update_url(
@@ -580,15 +798,26 @@ fn get_self_update_url(
     } else {
         "latest_prerelease"
     };
-    let asset_key = format!("{sys_name}-{arch_name}");
-    let download_url = info
-        .get(key)
-        .and_then(|v| v.get("assets"))
-        .and_then(|a| a.get(&asset_key))
-        .and_then(|a| a.get("download_url"))
-        .and_then(|u| u.as_str())
-        .unwrap_or("")
-        .to_string();
+    let assets = info.get(key).and_then(|v| v.get("assets"));
+    let keys = self_update_asset_keys_for(
+        std::env::consts::OS,
+        &current_exe_name(),
+        &sys_name,
+        arch_name,
+    );
+    let mut download_url = String::new();
+    for asset_key in &keys {
+        if let Some(url) = assets
+            .and_then(|a| a.get(asset_key))
+            .and_then(|a| a.get("download_url"))
+            .and_then(|u| u.as_str())
+        {
+            if !url.is_empty() {
+                download_url = url.to_string();
+                break;
+            }
+        }
+    }
     if download_url.is_empty() {
         return Err(message(lang, "download.no_url", &[]));
     }
@@ -843,5 +1072,76 @@ mod tests {
         v = strip_if_needed(v, true);
         assert_eq!(v["latest_release"]["version"], "1.0.0");
         assert!(v["latest_release"].get("assets").is_none());
+    }
+
+    #[test]
+    fn self_update_asset_keys_match_windows_desktop_and_headless() {
+        assert_eq!(
+            self_update_asset_keys_for("windows", "eui-desktop.exe", "windows", "x86_64"),
+            vec!["windows-x86_64"]
+        );
+        assert_eq!(
+            self_update_asset_keys_for("windows", "EasyTier-EUI.exe", "windows", "x86_64"),
+            vec!["windows-x86_64"]
+        );
+        assert_eq!(
+            self_update_asset_keys_for("windows", "eui.exe", "windows", "x86_64"),
+            vec![
+                "windows-headless-x86_64",
+                "eui-windows-x64",
+                "windows-x86_64"
+            ]
+        );
+        assert_eq!(
+            self_update_asset_keys_for("linux", "eui", "linux-musl", "aarch64"),
+            vec!["linux-musl-aarch64"]
+        );
+    }
+
+    #[test]
+    fn windows_update_root_and_exe_resolution() {
+        let dir = std::env::temp_dir().join(format!(
+            "eui-update-root-test-{}-{}",
+            std::process::id(),
+            now_ms()
+        ));
+        let legacy = dir.join("EasyTier-EUI");
+        std::fs::create_dir_all(&legacy).unwrap();
+        std::fs::write(legacy.join("eui-desktop.exe"), b"new").unwrap();
+        assert_eq!(find_windows_update_root(&dir).unwrap(), legacy);
+        assert_eq!(
+            find_windows_update_exe(&legacy, "eui-desktop.exe").unwrap(),
+            legacy.join("eui-desktop.exe")
+        );
+        assert_eq!(
+            find_windows_update_exe(&legacy, "EasyTier-EUI.exe").unwrap(),
+            legacy.join("eui-desktop.exe")
+        );
+
+        let single = dir.join("single");
+        let headless = single.join("eui-windows-x64");
+        std::fs::create_dir_all(&headless).unwrap();
+        std::fs::write(headless.join("eui.exe"), b"new").unwrap();
+        assert_eq!(find_windows_update_root(&single).unwrap(), headless);
+        assert_eq!(
+            find_windows_update_exe(&headless, "eui.exe").unwrap(),
+            headless.join("eui.exe")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn windows_upgrade_script_contains_target_and_restart_args() {
+        let script = windows_upgrade_script(
+            Path::new(r"C:\Users\demo\AppData\Local\EasyTier-EUI"),
+            "eui-desktop.exe",
+            "",
+        );
+        assert!(script.contains(r#"set "APP_DIR=C:\Users\demo\AppData\Local\EasyTier-EUI""#));
+        assert!(script.contains(r#"set "EXE_NAME=eui-desktop.exe""#));
+        assert!(script.contains("taskkill /f /im"));
+        assert!(script.contains(r#"start "" /D "%APP_DIR%" "%APP_DIR%\%EXE_NAME%""#));
+        let headless = windows_upgrade_script(Path::new(r"C:\eui"), "eui.exe", "serve");
+        assert!(headless.contains(r#"set "RESTART_ARGS=serve""#));
     }
 }

@@ -121,7 +121,7 @@
 | | Linux musl x64 / arm64 / armv7 / riscv64 | `eui-linux-x64-musl.tar.gz` / `eui-linux-arm64-musl.tar.gz` / `eui-linux-armv7-musl.tar.gz` / `eui-linux-riscv64-musl.tar.gz` |
 | | OpenWrt（当前矩阵） | 24.10.8 `eui_<ver>_<arch>.ipk` / 25.12.7 `<arch>.apk`（x86_64 / aarch64_generic）+ LuCI JS view 包；MIPS `mips_24kc` / `mipsel_24kc` 由 `rust-mips.yml` 构建；`easytier-core` 以官方 release 为准，不内置 FFI；armv7/riscv64/loongarch64 等其余架构尚未接入矩阵 |
 | | fnOS | `EasyTier-EUI-fnos-<arch>-<ver>.fpk` + `EasyTier-EUI.User-fnos-<arch>-<ver>.fpk`（x86_64/aarch64；`eui cgi` + `index.cgi` 包装入口；用户版使用 `dist-user` 前端与 `BASE_URI=/cgi/ThirdParty/EasyTier-EUI.User/index.cgi`） |
-| | 桌面 Windows | `eui-desktop-<ver>-x64-setup.exe`(NSIS) + `eui-desktop-<ver>-x64.msi`；无证书输出 `unsigned-preview` 预览包 |
+| | 桌面 Windows | `eui-desktop-<ver>-x64-setup.exe`(NSIS，`currentUser` 安装) + `eui-desktop-<ver>-x64.msi` + 绿化版 `EasyTier-EUI-windows-x86_64-<ver>.zip`（`EasyTier-EUI/eui-desktop.exe`，供下载页与 `et_eui.update` 自更新）；无证书输出 `unsigned-preview` 预览包 |
 | | 桌面 macOS | `eui-desktop-<ver>-aarch64.dmg` / `x64.dmg`（含 .app）；无凭据输出 `unsigned-preview` 预览包，有凭据才签名/公证 |
 | `rust-android.yml` | `android-rust` | `EasyTier-EUI-<ver>-android.apk`（分 ABI：arm64-v8a / x86_64 必选，armeabi-v7a 可选），内置 `libeui_android.so` + `libeasytier_ffi.so` |
 | `build-ffi.yml`（复用） | 各平台 | `libeasytier_ffi.so` / `easytier_ffi.dll` / `libeasytier_ffi.dylib`（作为 rust-build / APK 的内置输入） |

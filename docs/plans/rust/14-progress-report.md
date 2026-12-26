@@ -432,3 +432,12 @@
    - `netstat` 显示 `eui` 监听 `0.0.0.0:15666`，`http://10.10.76.120:15666/` 返回 200 与内嵌前端；
    - LuCI 登录后 `/cgi-bin/luci/admin/services/easytier-eui` 返回 200（标题 `ImmortalWrt | EasyTier-EUI`），`/luci-static/resources/view/easytier-eui.js` 返回 200；`/usr/bin/easytier-core`、`/usr/bin/easytier-cli` 已由 init 链接到 `/opt/easytier-eui/core/`。
    - 仍待验证：真实 TUN/组网数据面、其他 OpenWrt 架构（aarch64_generic/mips/riscv64 等）实机。
+
+## 20. Windows 绿化版 exe 与安装版自更新（2026-12-26）
+
+1. **问题**：Tauri 桌面安装包只有 NSIS/MSI，release 缺少前端下载页与 `et_eui.update` 约定的 `EasyTier-EUI-windows-x86_64-<ver>.zip` 绿化版 exe；Rust 自更新仍走旧 Python 的 `EasyTier-EUI.exe` + `assets/upgrade.bat` 布局，与 `eui-desktop.exe` / `eui.exe` 不匹配。
+2. **修复**：
+   - `package-desktop.py` 新增 Windows 绿化版 zip `EasyTier-EUI-windows-x86_64-<ver>.zip`（`EasyTier-EUI/eui-desktop.exe` + README + BUILD_INFO），并设置 NSIS `installMode=currentUser` 使安装目录可写；`rust-build.yml` 上传该 zip（release job 自动收集）。
+   - `et_eui.rs` 自更新按当前可执行文件选择 release asset：桌面 `eui-desktop.exe`/`EasyTier-EUI.exe` 使用 `windows-x86_64`，headless `eui.exe` 使用 `eui-windows-x64`/`windows-headless-x86_64`；解压支持 `EasyTier-EUI/` 旧布局与单顶层目录布局，运行时生成 `upgrade.bat`（等待/终止旧进程、重试替换当前 exe、按需带 `serve` 参数重启），完成后延迟退出当前进程让脚本完成替换。
+3. **校验**：新增 Rust 单测覆盖 asset key、更新目录/exe 解析与脚本生成；`cargo fmt --check`、`cargo clippy -p eui-service --all-targets --all-features -- -D warnings`、`cargo test -p eui-service --all-features` 全绿；用假 bundle 跑 `package-desktop.py --skip-build` 验证绿化版 zip 结构（`EasyTier-EUI/eui-desktop.exe`、README、BUILD_INFO）与 `BUILD_INFO`/checksums 生成。
+4. **仍待验证**：Windows 真机 NSIS 安装后的应用内自更新（下载→退出→替换→重启）与 MSI（若安装到 Program Files 可能需要管理员权限）；签名/公证。

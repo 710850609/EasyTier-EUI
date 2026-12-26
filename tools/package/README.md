@@ -29,7 +29,7 @@ EUI_VERSION_CODE=1                   # Android versionCode
 |---|---|---|---|---|
 | Android | `package-android.py` | `package-android.sh` / `.cmd` | APK（arm64-v8a/x86_64）+ 兼容别名 | `rust-android.yml` |
 | Windows | `package-windows.py` | `package-windows.sh` / `.cmd` | `eui-windows-x64.zip`（可选 `eui-desktop-windows-x64.zip`）；`--variant win7` 产出 `eui-win7-x64.zip` | `rust-build.yml` |
-| Tauri 桌面壳 | `package-desktop.py` | `package-desktop.sh` / `.cmd` | Windows NSIS `eui-desktop-<ver>-x64-setup.exe` + MSI；macOS `eui-desktop-<ver>-<x64\|aarch64>.dmg` | `rust-build.yml` |
+| Tauri 桌面壳 | `package-desktop.py` | `package-desktop.sh` / `.cmd` | Windows NSIS `eui-desktop-<ver>-x64-setup.exe` + MSI + 绿化版 `EasyTier-EUI-windows-x86_64-<ver>.zip`（内含 `EasyTier-EUI/eui-desktop.exe`）；macOS `eui-desktop-<ver>-<x64\|aarch64>.dmg` | `rust-build.yml` |
 | Linux | `package-linux.py` | `package-linux.sh` / `.cmd` | `eui-linux-<arch>-<libc>.tar.gz` | `rust-build.yml` |
 | macOS | `package-macos.py` | `package-macos.sh` / `.cmd` | `eui-macos-<x64\|arm64>.tar.gz` | `rust-build.yml` |
 | 飞牛 fnOS | `package-fnos.py` | `package-fnos.sh` / `.cmd` | 标准版 + 用户版 `.fpk`（用户版使用独立 `dist-user` 前端） | `rust-fnos.yml` |
@@ -82,6 +82,10 @@ python3 tools/package/package-desktop.py --skip-build --bundle-dir path/to/bundl
   安装包文件名与 `BUILD_INFO.txt` 仍保留统一应用版本；
 - 前端通过 `EUI_FRONTEND_DIST` + `EUI_REQUIRE_FRONTEND_EMBED=1` 内嵌进 `eui`，产物统一命名并写入
   `BUILD_INFO.txt` / `checksums.txt` / `artifact-sizes.json`；
+- Windows NSIS 默认 `installMode=currentUser`（安装目录可写，支持应用内自更新）；同时生成绿化版
+  `EasyTier-EUI-windows-x86_64-<ver>.zip`（`EasyTier-EUI/eui-desktop.exe`，与下载页/`et_eui.update` 约定的
+  release asset 名称一致）；自更新会下载该 zip、解压到 `_update/`，由生成的 `upgrade.bat` 等待旧进程退出后
+  替换当前可执行文件并重启（headless `eui.exe` 走 `eui-windows-x64.zip`，重启参数 `serve`）。
 - 未提供签名/公证凭据时输出 `signing=unsigned-preview` 的未签名预览包；macOS 的 `APPLE_*`
   与 Windows 的 `TAURI_WINDOWS_CERTIFICATE_THUMBPRINT` 环境变量会透传给 Tauri bundler。
 
