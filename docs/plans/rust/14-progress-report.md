@@ -8,14 +8,14 @@
 
 | 项目 | 当前状态 |
 |---|---|
-| 当前阶段 | **M0–M9 实现/本地自动化与 GitHub Actions 全平台打包实跑闭环 ✅（workspace 215 tests；`rust-build` 最新 run `51899083566` 29/29 可执行 job success + `release` skipped、27 个产物，含桌面壳/Win7/glibc armv7+riscv64/fnOS 双版本；`rust-ci` 9/9、`rust-android` 4/4 全绿）；真机（Win7/OpenWrt/飞牛/Android/桌面）/灰度/签名公证待外部环境** |
+| 当前阶段 | **M0–M9 实现/本地自动化与 GitHub Actions 全平台打包实跑闭环 ✅（workspace 215 tests；`rust-build` 最新 run `51913153423`（`37b1886`）29/29 可执行 job success + `release` skipped、27 个产物，含桌面壳/Win7/glibc 四架构 2.28 基线/fnOS 双版本；`rust-ci` 12/12 全绿含四架构 glibc 2.28 门禁；`rust-android` 4/4 全绿）；真机（Win7/OpenWrt/飞牛/Android/桌面）/灰度/签名公证待外部环境** |
 | 代码规模 | workspace 13 个 member（11 crate + `eui` + `eui-android`）；另含独立 Tauri 2 工程 `rust/apps/eui-desktop`；workspace 共 **86 个 `.rs` / 13,500 行**（不含 `target/` 与桌面壳） |
 | 本地测试 | `cargo test --workspace --all-features --offline`：**215 passed / 0 failed**（Windows 最新复跑；含前端内嵌与日志级别测试）；WSL Linux 历史全量 **215 passed**（含 `three_transports` Unix Socket 实跑）；桌面壳独立 workspace `cargo test --lib`：2 passed；`android-rust` APK 重新打包成功（统一脚本 `--offline --build-type both`） |
 | 代码门禁 | `cargo fmt --all -- --check` 通过；Windows/Linux 均 `cargo clippy --workspace --all-targets --all-features -- -D warnings` 0 警告；`cargo audit` 0 漏洞（rustls 0.23.49 + ureq 3.6.0 + rustls-webpki 0.103.17 + webpki-roots 1.0.12），`cargo deny check bans licenses sources` 全部通过；`eui` 各 feature 独立 `cargo check --no-default-features --features serve/cgi/core-host/win7` 及 `serve,win7` 通过；新增 `tools/ci/check_linux_binary.py` 并接入 `rust-ci.yml`；workflow YAML 已校验 |
-| 验收清单 | `11` 共 34 项，已勾选 **23 / 34**（A 2/3、B 10/10、C 5/5、D 1/6、E 4/5、F 0/2、门禁 1/3；见 §4/§13/§15/§17；全平台 CI 实跑记录见 §16/§17，不替代真机/灰度勾选） |
+| 验收清单 | `11` 共 34 项，已勾选 **23 / 34**（A 2/3、B 10/10、C 5/5、D 1/6、E 4/5、F 0/2、门禁 1/3；见 §4/§13/§15/§18；全平台 CI 实跑记录见 §16/§17/§18，不替代真机/灰度勾选） |
 | 本机构建产物 | 最新一轮（TLS 升级后，`2.7.020701-957009`）：Windows headless zip 2,751,837 B / desktop zip 5,536,847 B；Android release APK 12,660,229 B（arm64-v8a）/ 13,323,215 B（x86_64），debug 19,204,609 / 20,313,593 B；Linux musl tar.gz 2,982,424 B；fnOS 标准/用户版 fpk 12,913,682 / 12,914,215 B；OpenWrt eui ipk 12,863,903 B + LuCI ipk 1,511 B（详见 §13；`SIZE_REPORT.md` 已刷新） |
 | 内存指标 | Linux(glibc) 空闲 `eui serve` VmRSS **2.7 MB**（目标 ≤17 MB，Python 基线 34.0 MB）；Windows 空闲 WorkingSet **5.41 MB**（记录见 `tools/ci/memory-baseline.md`） |
-| Git 状态 | 当前分支 `feature/rust`；Rust 后端、OpenWrt 标准包源、统一打包脚本、workflow 与计划文档已分批提交并推送；最新 CI 验证提交为 `f88815a`（详见 §16/§17）；工作区其余未跟踪文件（本地计划文档/截图/临时产物）为本地资料，未纳入提交 |
+| Git 状态 | 当前分支 `feature/rust`；Rust 后端、OpenWrt 标准包源、统一打包脚本、workflow 与计划文档已分批提交并推送；最新 CI 验证提交为 `37b1886`（glibc 2.28 + riscv64 musl 静态修复，详见 §18）；工作区其余未跟踪文件（本地计划文档/截图/临时产物）为本地资料，未纳入提交 |
 
 ## 2. 开发进度（按里程碑）
 
@@ -31,7 +31,7 @@
 | M6 | `eui-http` + `eui-service` | ✅ | 统一 `Dispatcher`（HTTP/CGI/wire 共用）；`ActionRouter` 已接入 `auth`/`configs`/`services`/`monitor`/`settings`/`et_core`/`peers`/`et_app`/`et_eui`/`windows`/`stun`；**传输**：`http_wire.rs` 轻量 HTTP/1.1（keep-alive/chunked/64KB 文件流式）、`server.rs` 自管 TCP accept + rustls 同端口协议嗅探（首字节 `0x16` 走 TLS，明文 301 到 https，发送 close_notify）、`UnixHttpServer`（`cfg(unix)` 0600 socket + 清理）；**HTTPS**：`https_cert.rs` 用 `ring` ECDSA P-256 手写 X.509 v3 PEM（离线无 `rcgen`；路径 `data/https/server.crt|server.key`、0600、SAN 对齐 Python、`force` 重签，`set_https_enabled(true)` 写盘+持久化）；**鉴权/日志**：`AttemptGuard` 落盘 `data/attempt_guard.json`（墙钟毫秒，CGI 跨进程锁定生效）、PBKDF2/令牌 Python 3.12 golden（`tools/compat-check/golden/pbkdf2_legacy.json`）、`settings.set_log_level` 热重载 tracing EnvFilter；**NAT**：`nat_check.rs` 移植 NatterCheck TCP/UDP STUN 探测（mock STUN 服务器本地分类测试），`StunService::nat_check_with` 可离线注入；**parity 修复**：`et_app.get_download_url` 缺失资产返回 `platform_arch_not_found`、`sys_info.et_version` 优先 `setting.json.et_version`（FFI/Nightly）、清理 `et_eui.rs`/`stun.rs` 乱码注释；测试：`eui-http` 31（WSL 含 Unix socket）、`eui-service` 39（含 `m6_contracts.rs` 5 + `three_transports.rs` 1）全绿；新增 `api.js` 清单契约（76 端点 → 74 有效路由全覆盖 + 2 个历史死接口白名单）与 Python/Rust 双跑 13/13；修复 `configs.get_toml` 换行归一化；`ureq`/`rustls` 升级至 rustls 0.23.49 + ureq 3.6.0 | WSL Linux 已实跑 Unix Socket（`three_transports_return_identical_responses` 与 `unix_socket_serves_http_and_cleans_up` 通过）；`stun.nat_check` 公网真实结果待 D 真机；HTTPS 证书为 ECDSA P-256（离线无 `rcgen`，功能等价，若需严格 RSA 待可联网后替换）；剩余端点响应字段级断言待逐项补齐 |
 | M7 | `apps/eui` 组合根 | ✅ | **配置**：`config.rs` 读取 `eui.toml` `[server]`（host/port/base_uri/https/socket，`toml_edit` 忽略未知字段），`EUI_*` 环境变量优先；**组合根**：`compose_auto` 读取 `setting.json.et_mode=="ffi"` → `core-host` feature 下用 `RpcFfiClient`（`endpoint_available` 探活，不可用回退 Process），无 `core-host` 时进程内 `FfiAdapter` 兜底，仅 `win7` 构建 FFI 返回 `Unsupported`；**进程生命周期**：`eui-platform::signal`（Unix SIGINT/SIGTERM、Windows `SetConsoleCtrlHandler`）+ `SingleInstanceGuard` 全局单实例锁（serve 用 `data/eui-single-instance.lock`、core-host 用 `core-host.lock`）；**子命令**：`serve`（TCP/HTTPS/UDS 模式、日志初始化、优雅退出）、`cgi`（`eui.toml`/env base_uri、日志）、`core-host`（`FfiAdapter::load_first` 候选直装/版本目录、`EUI_FFI_LIB`/`EUI_CORE_HOST_ENDPOINT` 覆盖、信号唤醒退出）；**feature 裁剪**：`serve`/`cgi`/`core-host`/`win7` 可选依赖（win7 不含 FFI/core-host/eui-http/eui-service），四者独立 `cargo check` 通过；测试：`eui` 10（config/compose 7 + `m7.rs` 3 二进制集成：serve 单实例+TCP+退出后锁释放、cgi 响应、core-host 子进程 IPC 往返+shutdown） | 真实 Win7 托盘/浏览器界面归 M8/M9 真机；Unix SIGTERM 实跑用例 `cfg(unix)` 待 Linux CI/WSL；`eui.toml` 目前只读（尚未提供保存 API）；桌面壳仍待 M8 |
 | M8 | 桌面壳 + Android | ✅（本地） | Android：`eui-android` 13 个 JNI 导出（新增 `configurePaths(filesDir, externalFilesDir)`；`Layout::with_dirs`/`Layout::android` 映射 `filesDir/data/setting.json`、`external/config`、`external/logs`、`filesDir/libs`、`filesDir/frontend`）、Kotlin `NativeBridge.kt`/`App.kt`/`MainActivity.kt` 已接线、`gradlew :app:compileDebugKotlin --offline` 通过、`eui-android` 6 tests；桌面壳：`eui-desktop` spawn `eui serve` 解析 `listening on <addr>` 并加载本地 HTTP、托盘菜单（显示窗口/停止组网并退出/开机自启动/退出 UI）、关闭窗口隐藏到托盘、退出回收子进程、`window.pywebview.api.window_open` 初始化脚本注入（http/https 校验）、Windows 注册表/macOS LaunchAgent/Linux `.desktop` 自启动、`cargo check` + 2 单测通过 | 真机/模拟器回归：VpnService 授权/撤销、磁贴、通知、自升级、灰度；桌面真实 Tauri 交互托盘/WebView2/WKWebView、打包签名/公证 |
-| M9 | 交叉编译 + CI | ✅（CI 全平台打包实跑通过） | 全平台统一打包脚本 `tools/package/package-{android,windows,linux,macos,fnos,openwrt}.py` + `desktop.py` + `.sh`/`.cmd` 与统一版本配置 `version.env`/`version_info.py`；产物写 `BUILD_INFO.txt`/`checksums.txt`/`artifact-sizes.json`，`size-baseline.json` 超阈值告警；`rust-build.yml` 版本解析 + 前端/Win7/桌面 Tauri/多架构/移动矩阵 + Release job 与 `rust-fnos`/`rust-mips`/`rust-android` 接线；`rust-ci.yml` 加 Python 3.12 TOML 交叉验证、`serve,win7` feature check、`check_eui_memory.py` 内存门禁、`check_linux_binary.py` musl 静态依赖检查；`rust/deny.toml` 许可证基线补齐 GPL-3.0-only；本地已完成 Windows/Linux/Android/飞牛/OpenWrt 产物打包与冒烟（TLS 升级后已重打并复验）；GitHub Actions 最新全平台打包 run `51899083566` **30 job（29 success + release skipped）、27 个 artifacts**（§16/§17） | MIPS/QEMU/glibc 2.28/Win7 真机/OpenWrt 真机 TUN、fnOS 真机开机恢复、Android 真机灰度未验证；`cargo audit` 0 漏洞、`cargo deny` 通过已在本机（WSL）执行；桌面签名/公证与真实 Release 发布、OpenWrt 其余架构待后续 |
+| M9 | 交叉编译 + CI | ✅（CI 全平台打包实跑通过） | 全平台统一打包脚本 `tools/package/package-{android,windows,linux,macos,fnos,openwrt}.py` + `desktop.py` + `.sh`/`.cmd` 与统一版本配置 `version.env`/`version_info.py`；产物写 `BUILD_INFO.txt`/`checksums.txt`/`artifact-sizes.json`，`size-baseline.json` 超阈值告警；`rust-build.yml` 版本解析 + 前端/Win7/桌面 Tauri/多架构/移动矩阵 + Release job 与 `rust-fnos`/`rust-mips`/`rust-android` 接线；`rust-ci.yml` 加 Python 3.12 TOML 交叉验证、`serve,win7` feature check、`check_eui_memory.py` 内存门禁、`check_linux_binary.py` musl 静态依赖检查与 `linux-glibc228-gate` 四架构 glibc 2.28 门禁（Debian 10 buster 容器构建）；`rust/deny.toml` 许可证基线补齐 GPL-3.0-only；本地已完成 Windows/Linux/Android/飞牛/OpenWrt 产物打包与冒烟（TLS 升级后已重打并复验）；GitHub Actions 最新全平台打包 run `51913153423`（`37b1886`）**30 job（29 success + release skipped）、27 个 artifacts**，glibc 四架构产物均 `max_glibc=2.28`，musl 四架构均静态 `needed=(none)`（§16/§17/§18） | MIPS/QEMU/Win7 真机/OpenWrt 真机 TUN、fnOS 真机开机恢复、Android 真机灰度未验证；`cargo audit` 0 漏洞、`cargo deny` 通过已在本机（WSL）执行；桌面签名/公证与真实 Release 发布、OpenWrt 其余架构待后续 |
 
 ## 3. 测试进度
 
@@ -72,7 +72,7 @@
 
 - M6：`api.js` 端点清单已建（`eui-service/tests/fixtures/api_endpoints.json`，76 端点 → 74 有效路由覆盖 + 2 个 `known_dead` 白名单，`actions.rs::api_manifest_routes_are_covered`），13 项 API 已完成 Python/Rust 全字段双跑；其余端点的响应字段级断言仍待逐项补齐（A 第 3 项保持未勾选）。
 - M8：Android 真机/模拟器 VpnService/通知/磁贴/自升级、桌面壳 Tauri 托盘/WebView 运行时验证（本机无真机/桌面交互环境）。
-- M9：MIPS/QEMU、fnOS 真机开机恢复、OpenWrt 真机 TUN、glibc 2.28 基线容器、Win7 真机、GitHub Actions 实跑；MIPS 以外的其余 OpenWrt 架构体积记录。（`cargo audit`/`cargo deny`、压测、musl 符号检查、统一打包脚本与产物校验已在本地完成，见 §13。）
+- M9：MIPS/QEMU、fnOS 真机开机恢复、OpenWrt 真机 TUN、Win7 真机；MIPS 以外的其余 OpenWrt 架构体积记录。（GitHub Actions 全平台实跑与四架构 glibc 2.28 基线容器已完成，见 §16/§17/§18；`cargo audit`/`cargo deny`、压测、musl 符号检查、统一打包脚本与产物校验已在本地完成，见 §13。）
 - E：未构建平台（Win7/arm64/armv7/riscv64/OpenWrt 其余架构）的体积记录。
 
 ## 4. 验收范围与结果（对应 `11-acceptance-checklist.md`）
@@ -104,7 +104,7 @@
 1. **P0 — CI 实跑**：GitHub Actions 实跑 `rust-ci.yml`/`rust-build.yml`/`rust-fnos.yml`/`rust-mips.yml`/`rust-android.yml`，验证各 target 交叉编译、MIPS/QEMU、打包脚本与 artifact 上传；WSL 已实跑 `cargo test --workspace --all-features`（含 Unix Socket 用例）。
 2. **P0 — 真机/灰度**：Win7 SP1（`win7` feature + 托盘/浏览器）、OpenWrt mips/mipsel QEMU/真机 TUN、飞牛 fnOS CGI + `.fpk` 开机恢复 + 可选 socket 网关、Android `android-rust` 真机/模拟器（VpnService/磁贴/通知/自升级/灰度）、桌面 Tauri 托盘/WebView2/WKWebView 与签名公证。
 3. **P1 — 剩余验收夹具与 B/C 范围补齐**：~~`api.js` 清单驱动路由契约、legacy-data API Python vs Rust 双跑；`cargo audit`/`cargo deny` 执行~~（已在 §13 完成）；余下 `api.js` 其余端点响应字段级断言。
-4. **P1 — 打包完善**：补齐 Win7/桌面 Tauri/OpenWrt 其余架构 CI 矩阵与产物、各 target 体积回填、glibc 2.28 基线容器验证（musl 依赖检查与压测已在 §13 完成）。
+4. **P1 — 打包完善**：补齐 Win7/桌面 Tauri/OpenWrt 其余架构 CI 矩阵与产物、各 target 体积回填（glibc 2.28 基线容器验证、musl 依赖检查与压测已在 §13/§18 完成）。
 5. **提交**：按里程碑拆分 commit，确保 `cargo fmt/clippy/test` 全绿后入库。
 
 ### 断点注意事项
@@ -361,7 +361,7 @@
 8. **其他 workflow 与外部环境**：
    - `rust-android.yml` 实跑全绿（run `51810739249`，commit `74ab59b`，4/4 job success：`version-info`、FFI Android `android-x86_64`/`android-aarch64`、`Android APK (release)`）；
    - `rust-build.yml` / `rust-fnos.yml` / `rust-mips.yml` / `rust-openwrt.yml` 定义在 `feature/rust` 而非默认分支，`workflow_dispatch` API 返回 404，需合并到默认分支或打 `v*` tag 后触发；
-   - 本机无 Docker / QEMU / mips/mipsel/aarch64 交叉工具链，glibc 2.28 基线容器、MIPS/QEMU 与其余架构交叉产物仍待外部环境/CI runner。
+   - 本机无 Docker / QEMU / mips/mipsel/aarch64 交叉工具链，MIPS/QEMU 与其余架构交叉产物仍待真机/外部环境；glibc 2.28 已改用 GitHub Actions 上的 Debian buster 容器构建（见 §18）。
 
 ## 16. GitHub Actions 全平台打包实跑通过（2026-12-26）
 
@@ -383,7 +383,7 @@
    - 标准源码构建路径（真实 OpenWrt buildroot / SDK 默认）保持 `PKG_BUILD_DEPENDS:=rust/host` + `rust-package.mk` 不变。
    - CI 先以同一 Rust 源码与工具链交叉编译 `serve,embed-frontend` 的 `eui`（`EUI_REQUIRE_FRONTEND_EMBED=1`），再通过导出的 `EUI_PREBUILT_EUI` 让 SDK 直接安装该二进制；`EUI_PKG_VERSION`/`EUI_PKG_RELEASE` 为三个自有包的专属覆盖变量，避免命令行全局 `PKG_VERSION`/`PKG_RELEASE` 影响 feeds 包。
    - `eui` 包仍唯一拥有 `/etc/init.d/easytier-eui` 与 `/etc/config/easytier-eui`，init 启动前在 `/opt/easytier-eui/core/` 建立指向 `/usr/bin/easytier-core`/`easytier-cli` 的符号链接且不设置 `EUI_FRONTEND_DIR`；LuCI 包保持纯客户端 JS view，无 Lua/`luci-compat`。
-4. **仍需外部环境**：OpenWrt/ImmortalWrt 真机或容器 TUN 与 iStore app-hub 提交、MIPS QEMU 冒烟、fnOS 真机开机恢复、Android 真机 VpnService/灰度、Win7 SP1 与桌面托盘/WebView 真机、macOS/Windows 签名公证、glibc 2.28 基线容器。
+4. **仍需外部环境**：OpenWrt/ImmortalWrt 真机或容器 TUN 与 iStore app-hub 提交、MIPS QEMU 冒烟、fnOS 真机开机恢复、Android 真机 VpnService/灰度、Win7 SP1 与桌面托盘/WebView 真机、macOS/Windows 签名公证（glibc 2.28 基线已在 §18 补齐）。
 
 ## 17. 对照旧版源构建补齐非 Docker 缺口（2026-12-26）
 
@@ -404,4 +404,18 @@
    - Win7 job 在 `rust/` 目录下被 `rust-toolchain.toml` 覆盖为 stable，`-Z` 被拒 → job 级设置 `RUSTUP_TOOLCHAIN: nightly-2025-11-01`；
    - Windows MSI 拒绝大于 65535 的纯数字预发布字段（`957009`）→ `package-desktop.py` 新增 `normalize_windows_msi_semver`，将超限预发布字段折算到 `1..65535`（`2.7.20701-39519`），文件名与 `BUILD_INFO.version` 保持统一版本，`tauri_version` 记录实际传给 Tauri 的值。
 4. **本地校验**：全部打包/CI Python `py_compile`、shell `bash -n`、Rust workflow YAML 解析、`git diff --check` 通过；本机用 `nightly-2025-11-01` + `build-std` 实际编译 `x86_64-win7-windows-msvc` 并用 `package-windows.py --variant win7` 打包通过；`package-desktop.py` 用假 NSIS/MSI 与 DMG bundle 目录验证重命名、semver 折算与 manifest 生成；fnOS 双版本 `.fpk` 用独立 `dist-user` 冒烟验证标准/用户 `BASE_URI` 不串；`eui-desktop` 独立 workspace `cargo check` 通过。
-5. **未完成/限制**：glibc 2.28 符号基线（当前 Ubuntu 22.04 产物 glibc 2.35）；桌面壳签名/公证与 Windows 证书签名（当前仅 unsigned 预览包，需外部证书 secrets）；真实 Win7 SP1/桌面托盘/WebView 真机验证；Release job 实际 tag 发布未触发验证；OpenWrt 其余架构矩阵未扩展；Docker 按范围排除。
+5. **未完成/限制**：桌面壳签名/公证与 Windows 证书签名（当前仅 unsigned 预览包，需外部证书 secrets）；真实 Win7 SP1/桌面托盘/WebView 真机验证；Release job 实际 tag 发布未触发验证；OpenWrt 其余架构矩阵未扩展；Docker 按范围排除（仅用容器作 glibc 2.28 构建环境）。glibc 2.28 基线已在 §18 补齐并实跑。
+
+## 18. glibc 2.28 基线补齐与实跑（2026-12-26）
+
+1. **实现**：
+   - 新增 `.github/docker/rust-glibc228.Dockerfile`（`debian:buster` archive 源 + buster 交叉工具链，glibc 2.28）与 `tools/ci/run-linux-glibc228.sh`（宿主 runner 安装 Rust 1.100.1 与 target，挂载 workspace / `RUSTUP_HOME` / `CARGO_HOME` 运行容器）；
+   - 新增 `tools/ci/build-linux-glibc228.sh`：强制校验宿主 glibc 为 2.28，按架构配置 linker/ar 后 `cargo build --release`；
+   - `rust-build.yml` 四个 glibc 架构（x86_64 / aarch64 / armv7 / riscv64）全部改为 buster 容器构建，打包用 `--skip-build --eui-bin`；`rust-ci.yml` 新增四架构 `linux-glibc228-gate`；
+   - `package-linux.py` 默认调用 `tools/ci/check_linux_binary.py`（glibc `--max-glibc 2.28`、musl 静态依赖），`--skip-binary-check` 可显式跳过；旧 `tools/ci/install-glibc-cross.sh` 标记 deprecated 且输出 2.35 警告；
+   - 修复 `riscv64gc-unknown-linux-musl` 默认动态链接：`package-linux.py` 在 `RUSTFLAGS` 追加 `-C target-feature=+crt-static`（保留 CI 的 `-D warnings`），`rust/.cargo/config.toml` 为直接 cargo 构建兜底。
+2. **实跑结果**：
+   - `rust-ci.yml` run `51913139880`（commit `37b1886`）：**12/12 job success**（含四架构 `glibc 2.28 baseline` 门禁、musl 冒烟、OpenWrt 包冒烟、audit/deny、内存门禁）；
+   - `rust-build.yml` run `51913153423`（commit `37b1886`，`workflow_dispatch`）：**30 job（29 success + release skipped），27 个 artifacts**；四架构 glibc 产物日志均为 `max_glibc=2.28 allowed=2.28`（构建与打包两次校验），四架构 musl 产物均为 `needed=(none)`；
+   - 产物：`eui-linux-x64-glibc` 2,918,130 B、`eui-linux-arm64-glibc` 2,807,162 B、`eui-linux-armv7-glibc` 2,443,711 B、`eui-linux-riscv64-glibc` 2,608,960 B；`eui-linux-riscv64-musl` 2,663,191 B 已通过静态校验。
+3. **仍待外部验证**：真机/模拟器运行态（Win7 SP1、OpenWrt/mips TUN、fnOS 开机恢复、Android 灰度、桌面托盘/WebView）；签名/公证与真实 tag Release 发布。
