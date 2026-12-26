@@ -1147,5 +1147,7 @@ mod tests {
         assert!(script.contains(r#"start "" /D "%APP_DIR%" "%APP_DIR%\%EXE_NAME%""#));
         let headless = windows_upgrade_script(Path::new(r"C:\eui"), "eui.exe", "serve");
         assert!(headless.contains(r#"set "RESTART_ARGS=serve""#));
+        assert_eq!(windows_restart_args("eui.exe"), "serve");
+        assert_eq!(windows_restart_args("eui-desktop.exe"), "");
     }
 }
