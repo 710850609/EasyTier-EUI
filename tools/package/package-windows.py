@@ -88,20 +88,40 @@ def find_desktop_exe(explicit, skip_desktop):
     return None
 
 
-def write_headless_files(stage, eui_exe, build_version, et_version, ffi_version, features):
-    root = stage / "eui-windows-x64"
+def output_names(variant):
+    if variant == "win7":
+        return "eui-win7-x64", "win7-x64"
+    return "eui-windows-x64", "windows-x64"
+
+
+def write_headless_files(
+    stage, eui_exe, build_version, et_version, ffi_version, features, variant="standard"
+):
+    bundle_name, platform_label = output_names(variant)
+    root = stage / bundle_name
     root.mkdir(parents=True, exist_ok=True)
     shutil.copy2(str(eui_exe), str(root / "eui.exe"))
-    write_text_crlf(
-        root / "README.txt",
-        "EasyTier-EUI Windows x64 (headless)\n"
-        "双击 start-eui.bat 或在本目录执行: eui.exe serve\n"
-        "浏览器访问: http://127.0.0.1:5666/\n"
-        "前端已内嵌到 eui.exe；EUI_FRONTEND_DIR 可显式覆盖为外部目录\n"
-        "可选 FFI 模式: eui.exe core-host\n"
-        "应用版本: %s\n"
-        "EasyTier 版本: %s\n" % (build_version, et_version),
-    )
+    if variant == "win7":
+        readme = (
+            "EasyTier-EUI Windows 7 SP1 x64 (headless, Process backend, no FFI)\n"
+            "双击 start-eui.bat 或在本目录执行: eui.exe serve\n"
+            "启动后浏览器访问: http://127.0.0.1:5666/（会跳转到应用 base_uri）\n"
+            "前端已内嵌到 eui.exe；EUI_FRONTEND_DIR 可显式覆盖为外部目录\n"
+            "建议浏览器: Edge/Chromium 109（最后支持 Windows 7 的版本）\n"
+            "应用版本: %s\n"
+            "EasyTier 版本: %s\n" % (build_version, et_version)
+        )
+    else:
+        readme = (
+            "EasyTier-EUI Windows x64 (headless)\n"
+            "双击 start-eui.bat 或在本目录执行: eui.exe serve\n"
+            "启动后浏览器访问: http://127.0.0.1:5666/\n"
+            "前端已内嵌到 eui.exe；EUI_FRONTEND_DIR 可显式覆盖为外部目录\n"
+            "可选 FFI 模式: eui.exe core-host\n"
+            "应用版本: %s\n"
+            "EasyTier 版本: %s\n" % (build_version, et_version)
+        )
+    write_text_crlf(root / "README.txt", readme)
     write_text_crlf(
         root / "start-eui.bat",
         "@echo off\ncd /d \"%~dp0\"\neui.exe serve\n",
@@ -112,13 +132,14 @@ def write_headless_files(stage, eui_exe, build_version, et_version, ffi_version,
         "[server]\n"
         "host = \"127.0.0.1\"\n"
         "port = 5666\n"
-        "base_uri = \"/\"\n"
+        "base_uri = \"/cgi/ThirdParty/EasyTier-EUI/index.cgi\"\n"
         "# https = true\n",
     )
     info = {
         "version": build_version,
         "et_version": et_version,
-        "platform": "windows-x64",
+        "platform": platform_label,
+        "variant": variant,
         "features": features,
     }
     if ffi_version:
@@ -178,8 +199,10 @@ def main():
                         help="内置 FFI 版本号（可选，默认从 easytier_ffi.dll 识别）")
     parser.add_argument("--ffi-lib", default="", help="easytier_ffi.dll 路径（可选版本识别）")
     parser.add_argument("--target", default="", help="Rust target（默认当前 host）")
-    parser.add_argument("--features", default="serve,cgi,core-host,embed-frontend",
-                        help="eui cargo features（默认 serve,cgi,core-host,embed-frontend）")
+    parser.add_argument("--variant", choices=["standard", "win7"], default="standard",
+                        help="standard=Windows 10/11；win7=Windows 7 SP1 固定 Process（默认 features serve,win7,embed-frontend）")
+    parser.add_argument("--features", default=None,
+                        help="eui cargo features（standard 默认 serve,cgi,core-host,embed-frontend；win7 默认 serve,win7,embed-frontend）")
     parser.add_argument("--eui-exe", default="", help="已有 eui.exe（跳过 cargo 构建）")
     parser.add_argument("--desktop-exe", default="", help="eui-desktop.exe 路径")
     parser.add_argument("--skip-build", action="store_true", help="跳过 cargo 构建")
@@ -190,6 +213,12 @@ def main():
     parser.add_argument("--skip-frontend", action="store_true", help="跳过前端资源")
     parser.add_argument("--out-dir", default=str(WIN_OUT_DEFAULT))
     args = parser.parse_args()
+    if args.features is None:
+        args.features = (
+            "serve,win7,embed-frontend"
+            if args.variant == "win7"
+            else "serve,cgi,core-host,embed-frontend"
+        )
 
     build_version = resolve_build_version(args.build_version, prefix=PREFIX)
     et_version = resolve_et_version(args.et_version)
@@ -255,14 +284,17 @@ def main():
     if not eui_exe.is_file():
         fail(PREFIX, "eui.exe 不存在: %s" % eui_exe)
 
-    desktop_exe = find_desktop_exe(args.desktop_exe, args.skip_desktop)
+    skip_desktop = args.skip_desktop or args.variant == "win7"
+    desktop_exe = find_desktop_exe(args.desktop_exe, skip_desktop)
+    bundle_name, platform_label = output_names(args.variant)
     with tempfile.TemporaryDirectory(prefix="eui-windows-pkg-") as tmp:
         stage = Path(tmp)
         headless_root = write_headless_files(
-            stage, eui_exe, build_version, et_version, ffi_version, args.features
+            stage, eui_exe, build_version, et_version, ffi_version, args.features,
+            args.variant,
         )
-        headless_zip = out_dir / "eui-windows-x64.zip"
-        zip_dir(headless_root, "eui-windows-x64", headless_zip)
+        headless_zip = out_dir / (bundle_name + ".zip")
+        zip_dir(headless_root, bundle_name, headless_zip)
         update_extracted_dir(out_dir, headless_root)
         out(PREFIX, "已生成: %s (%d B)" % (headless_zip, headless_zip.stat().st_size))
 
@@ -280,7 +312,8 @@ def main():
     info = {
         "version": build_version,
         "et_version": et_version,
-        "platform": "windows-x64",
+        "platform": platform_label,
+        "variant": args.variant,
         "features": args.features,
         "target": args.target or "host",
     }

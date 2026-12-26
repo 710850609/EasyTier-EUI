@@ -227,6 +227,60 @@ def ensure_frontend(prefix, frontend_dist_arg, force_build, skip_frontend, env):
     return dist
 
 
+def find_frontend_vite():
+    bin_dir = ROOT / "frontend" / "node_modules" / ".bin"
+    candidates = ["vite.cmd", "vite"] if os.name == "nt" else ["vite"]
+    for name in candidates:
+        path = bin_dir / name
+        if path.is_file():
+            return path
+    return None
+
+
+def ensure_frontend_with_base_uri(
+    prefix, frontend_dist_arg, default_dir_name, base_uri, force_build, env
+):
+    """按指定 `BASE_URI` 构建前端目录（fnOS 用户版 / 桌面 serve 根路径）。"""
+    dist = Path(frontend_dist_arg or (ROOT / "frontend" / default_dir_name))
+    if not dist.is_absolute():
+        dist = ROOT / dist
+    if force_build or not (dist / "index.html").is_file():
+        npm = "npm.cmd" if os.name == "nt" else "npm"
+        if not (ROOT / "frontend" / "node_modules").is_dir():
+            out(prefix, "安装前端依赖: npm install")
+            run_cmd(prefix, [npm, "install"], ROOT / "frontend", env)
+        vite = find_frontend_vite()
+        if vite is None:
+            fail(prefix, "未找到 frontend/node_modules/.bin/vite，请先执行 npm install")
+        out(prefix, "构建前端: BASE_URI=%s -> %s" % (base_uri, dist))
+        build_env = env.copy()
+        build_env["BASE_URI"] = base_uri
+        try:
+            out_arg = dist.resolve().relative_to((ROOT / "frontend").resolve()).as_posix()
+        except ValueError:
+            out_arg = str(dist)
+        run_cmd(
+            prefix,
+            [str(vite), "build", "--outDir", out_arg],
+            ROOT / "frontend",
+            build_env,
+        )
+    if not (dist / "index.html").is_file():
+        fail(prefix, "前端构建产物不存在: %s/index.html" % dist)
+    return dist
+
+
+def ensure_frontend_user(prefix, frontend_dist_arg, force_build, env):
+    return ensure_frontend_with_base_uri(
+        prefix,
+        frontend_dist_arg,
+        "dist-user",
+        "/cgi/ThirdParty/EasyTier-EUI.User/index.cgi",
+        force_build,
+        env,
+    )
+
+
 def feature_enabled(features, name):
     return name in [item.strip() for item in str(features or "").split(",") if item.strip()]
 
@@ -654,7 +708,7 @@ def write_unix_bundle(
 [server]
 host = "0.0.0.0"
 port = 5666
-base_uri = "/"
+base_uri = "/cgi/ThirdParty/EasyTier-EUI/index.cgi"
 # https = true
 # socket = "/tmp/easytier-eui.sock"
 """,

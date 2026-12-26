@@ -7,17 +7,18 @@
 #   bash tools/package/package.sh macos [args...]
 #   bash tools/package/package.sh fnos [args...]
 #   bash tools/package/package.sh openwrt [args...]
+#   bash tools/package/package.sh desktop [args...]
 #   bash tools/package/package.sh info
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ "$#" -lt 1 ]; then
-  echo "usage: $0 <android|windows|linux|macos|fnos|openwrt|info> [args...]" >&2
+  echo "usage: $0 <android|windows|desktop|linux|macos|fnos|openwrt|info> [args...]" >&2
   exit 2
 fi
 TARGET="$1"
 shift
 case "$TARGET" in
-  android|windows|linux|macos|fnos|openwrt)
+  android|windows|desktop|linux|macos|fnos|openwrt)
     exec bash "$DIR/package-$TARGET.sh" "$@"
     ;;
   info|version)

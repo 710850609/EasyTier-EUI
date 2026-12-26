@@ -36,6 +36,11 @@ APPNAME="$(sed -n 's/^[[:space:]]*appname[[:space:]]*=[[:space:]]*//p' "$WORK/fp
 VERSION="$(sed -n 's/^[[:space:]]*version[[:space:]]*=[[:space:]]*//p' "$WORK/fpk/manifest" | head -n1 | tr -d '[:space:]')"
 test -n "$APPNAME"
 BASE_URI="/cgi/ThirdParty/${APPNAME}/index.cgi"
+if ! grep -q "${BASE_URI}/assets/" "$WORK/appdest/frontend/index.html"; then
+  echo "frontend index.html 未使用应用 base_uri=${BASE_URI}（可能打包了错误的前端构建）" >&2
+  cat "$WORK/appdest/frontend/index.html" >&2
+  exit 1
+fi
 
 env -i PATH="/usr/bin:/bin" \
   HOME="$WORK" \

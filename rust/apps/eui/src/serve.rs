@@ -21,6 +21,9 @@ use eui_http::static_files::FrontendSource;
 
 pub use crate::layout::layout_from_env;
 
+/// 默认应用路由前缀（对齐 `backend/main_noui.py` 的 `BASE_URI`）。
+pub const DEFAULT_BASE_URI: &str = "/cgi/ThirdParty/EasyTier-EUI/index.cgi";
+
 /// 读取 `eui.toml` 并应用 `EUI_*` 环境变量覆盖。
 pub fn load_file_config(layout: &Layout) -> crate::config::ServerFileConfig {
     crate::config::ServerFileConfig::read(&layout.base().join("eui.toml"))
@@ -104,7 +107,7 @@ impl Default for ServeOptions {
         Self {
             host: "127.0.0.1".to_string(),
             port: 5666,
-            base_uri: "/".to_string(),
+            base_uri: DEFAULT_BASE_URI.to_string(),
             https: false,
             acquire_lock: true,
             recover_tasks: true,
@@ -261,7 +264,10 @@ pub fn run_serve_cli() -> ExitCode {
         }
     }
 
-    let base_uri = file_cfg.base_uri.clone().unwrap_or_else(|| "/".to_string());
+    let base_uri = file_cfg
+        .base_uri
+        .clone()
+        .unwrap_or_else(|| DEFAULT_BASE_URI.to_string());
     let host = file_cfg
         .host
         .clone()
@@ -316,7 +322,7 @@ pub fn run_cgi_cli() -> ExitCode {
                 .unwrap_or_else(|| "EasyTier-EUI".to_string());
             format!("/cgi/ThirdParty/{app}/index.cgi")
         } else {
-            "/cgi/ThirdParty/EasyTier-EUI/index.cgi".to_string()
+            DEFAULT_BASE_URI.to_string()
         }
     });
     let dispatcher = match build_dispatcher(&layout, &base_uri) {

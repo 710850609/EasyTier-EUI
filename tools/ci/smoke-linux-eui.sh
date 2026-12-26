@@ -7,7 +7,8 @@ set -euo pipefail
 EUI_BIN="${1:?usage: smoke-linux-eui.sh <eui-binary> [frontend-dist-dir]}"
 FRONTEND_SRC="${2:-}"
 PORT="${EUI_SMOKE_PORT:-$((20000 + RANDOM % 20000))}"
-BASE="http://127.0.0.1:${PORT}"
+BASE_URI="/cgi/ThirdParty/EasyTier-EUI/index.cgi"
+BASE="http://127.0.0.1:${PORT}${BASE_URI}"
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/eui-smoke-linux-XXXXXX")"
 PID=""
@@ -26,7 +27,7 @@ if [ -n "$FRONTEND_SRC" ]; then
 fi
 
 unset EUI_FRONTEND_DIR || true
-EUI_HOME="$WORK" EUI_HOST=127.0.0.1 EUI_PORT="$PORT" EUI_BASE_URI=/ "$EUI_BIN" serve \
+EUI_HOME="$WORK" EUI_HOST=127.0.0.1 EUI_PORT="$PORT" "$EUI_BIN" serve \
   > "$WORK/server.log" 2>&1 &
 PID=$!
 
@@ -51,10 +52,11 @@ fi
 
 grep -q '"code":0' "$WORK/api.json"
 grep -q '"build_version"' "$WORK/api.json"
-curl -fsS --max-time 2 "${BASE}/" -o "$WORK/index.html"
+curl -fsS --max-time 2 "${BASE}" -o "$WORK/index.html"
 grep -qi '<div id="app"' "$WORK/index.html"
-JS_PATH="$(grep -o '/assets/index-[^"]*\.js' "$WORK/index.html" | head -n1 || true)"
+grep -q "${BASE_URI}/assets/" "$WORK/index.html"
+JS_PATH="$(grep -o "${BASE_URI}/assets/index-[^\"]*\.js" "$WORK/index.html" | head -n1 || true)"
 if [ -n "$JS_PATH" ]; then
-  curl -fsS --max-time 2 "${BASE}${JS_PATH}" -o /dev/null
+  curl -fsS --max-time 2 "http://127.0.0.1:${PORT}${JS_PATH}" -o /dev/null
 fi
 echo "SMOKE_OK linux eui serve port=${PORT} api=$(cat "$WORK/api.json")"

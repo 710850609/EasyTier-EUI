@@ -39,6 +39,7 @@ from package_common import (  # noqa: E402
     cargo_build,
     copy_tree,
     ensure_frontend,
+    ensure_frontend_user,
     fail,
     load_version_defaults,
     out,
@@ -283,6 +284,8 @@ def main():
     parser.add_argument("--skip-build", action="store_true", help="跳过 cargo 构建")
     parser.add_argument("--offline", action="store_true", help="cargo --offline")
     parser.add_argument("--frontend-dist", default=str(ROOT / "frontend" / "dist"))
+    parser.add_argument("--user-frontend-dist", default=str(ROOT / "frontend" / "dist-user"),
+                        help="用户版前端 dist（BASE_URI=/cgi/ThirdParty/EasyTier-EUI.User/index.cgi）")
     parser.add_argument("--build-frontend", action="store_true", help="强制重新构建前端")
     parser.add_argument("--skip-frontend", action="store_true", help="跳过前端资源")
     parser.add_argument("--et-core-dir", default="", help="已有 EasyTier core/cli 目录")
@@ -316,6 +319,11 @@ def main():
     frontend = ensure_frontend(
         PREFIX, args.frontend_dist, args.build_frontend, False, env
     )
+    user_frontend = None
+    if "EasyTier-EUI.User" in appnames:
+        user_frontend = ensure_frontend_user(
+            PREFIX, args.user_frontend_dist, args.build_frontend, env
+        )
 
     eui_bin = None
     if args.eui_bin:
@@ -414,7 +422,7 @@ def main():
                 platform,
                 template,
                 eui_bin,
-                frontend,
+                user_frontend if appname == "EasyTier-EUI.User" else frontend,
                 et_core_dir,
                 build_version,
                 et_version,
@@ -446,6 +454,9 @@ def main():
             "arch": arch,
             "target": target,
             "apps": ",".join(appnames),
+            "user_frontend_base": "/cgi/ThirdParty/EasyTier-EUI.User/index.cgi"
+            if "EasyTier-EUI.User" in appnames
+            else "",
             "signed": "true" if actually_sign else "false",
             "artifacts": ",".join(p.name for p in outputs),
         },

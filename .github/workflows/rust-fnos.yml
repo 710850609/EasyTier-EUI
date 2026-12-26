@@ -87,6 +87,13 @@ jobs:
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
+      - name: Build frontends (standard + user)
+        working-directory: frontend
+        run: |
+          npm install
+          npm run build
+          npm run build-user -- --outDir dist-user
+
       - name: Install musl tools (x86_64)
         if: matrix.arch == 'x86_64'
         run: |
@@ -115,6 +122,8 @@ jobs:
           set -euo pipefail
           ARGS=(
             --appname both
+            --frontend-dist frontend/dist
+            --user-frontend-dist frontend/dist-user
             --arch "${{ matrix.arch }}"
             --target "${{ matrix.target }}"
             --out-dir "artifacts/fnos-${{ matrix.arch }}"

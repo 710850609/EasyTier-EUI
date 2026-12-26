@@ -3,7 +3,7 @@ rem EasyTier-EUI unified package dispatcher (cmd entry)
 setlocal
 set "DIR=%~dp0"
 if "%~1"=="" (
-  echo usage: %~nx0 ^<android^|windows^|linux^|macos^|fnos^|openwrt^|info^> [args...] 1>&2
+  echo usage: %~nx0 ^<android^|windows^|desktop^|linux^|macos^|fnos^|openwrt^|info^> [args...] 1>&2
   exit /b 2
 )
 set "TARGET=%~1"
@@ -16,6 +16,10 @@ if "%TARGET%"=="android" (
 )
 if "%TARGET%"=="windows" (
   call "%DIR%package-windows.cmd" %REST%
+  exit /b %errorlevel%
+)
+if "%TARGET%"=="desktop" (
+  call "%DIR%package-desktop.cmd" %REST%
   exit /b %errorlevel%
 )
 if "%TARGET%"=="linux" (

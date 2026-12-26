@@ -89,7 +89,7 @@ struct AutostartItem {
 }
 
 fn launch_url_for_addr(addr: &str) -> String {
-    format!("http://{addr}/")
+    format!("http://{addr}{}", eui::serve::DEFAULT_BASE_URI)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -213,7 +213,7 @@ fn start_local_server(layout: eui::Layout) -> Result<(RunningServer, String, Str
         ServeOptions {
             host: "127.0.0.1".to_string(),
             port: 0,
-            base_uri: "/".to_string(),
+            base_uri: eui::serve::DEFAULT_BASE_URI.to_string(),
             https: false,
             acquire_lock: false,
             recover_tasks: true,
@@ -570,7 +570,7 @@ mod tests {
     fn builds_launch_url() {
         assert_eq!(
             launch_url_for_addr("127.0.0.1:45678"),
-            "http://127.0.0.1:45678/"
+            "http://127.0.0.1:45678/cgi/ThirdParty/EasyTier-EUI/index.cgi"
         );
     }
 
