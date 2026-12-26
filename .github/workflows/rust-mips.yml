@@ -66,16 +66,41 @@ jobs:
           npm install
           npm run build
 
-      - name: Install musl-cross (mips/mipsel)
+      - name: Install musl cross toolchains (mips/mipsel)
+        env:
+          TARGET: ${{ matrix.target }}
         run: |
+          set -euo pipefail
+          case "$TARGET" in
+            mips-*)
+              dir=mips-linux-musl-cross
+              upper=MIPS_UNKNOWN_LINUX_MUSL
+              ;;
+            mipsel-*)
+              dir=mipsel-linux-musl-cross
+              upper=MIPSEL_UNKNOWN_LINUX_MUSL
+              ;;
+            *)
+              echo "unsupported mips target: $TARGET" >&2
+              exit 1
+              ;;
+          esac
           sudo apt-get update
-          sudo apt-get install -y musl-tools gcc-mips-linux-gnu gcc-mipsel-linux-gnu
+          sudo apt-get install -y curl
+          curl -fsSL "https://musl.cc/${dir}.tgz" -o "$RUNNER_TEMP/${dir}.tgz"
+          tar -xzf "$RUNNER_TEMP/${dir}.tgz" -C "$RUNNER_TEMP"
+          gcc="$RUNNER_TEMP/$dir/bin/${dir%-cross}-gcc"
+          ar="$RUNNER_TEMP/$dir/bin/${dir%-cross}-ar"
+          echo "$RUNNER_TEMP/$dir/bin" >> "$GITHUB_PATH"
+          echo "CARGO_TARGET_${upper}_LINKER=$gcc" >> "$GITHUB_ENV"
+          tri_env="${TARGET//-/_}"
+          echo "CC_${tri_env}=$gcc" >> "$GITHUB_ENV"
+          echo "AR_${tri_env}=$ar" >> "$GITHUB_ENV"
 
       - name: Setup Rust (nightly, build-std)
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
-          target: ${{ matrix.target }}
           components: rust-src
 
       - name: Resolve unified versions

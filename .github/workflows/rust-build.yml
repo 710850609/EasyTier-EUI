@@ -156,6 +156,38 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y musl-tools
 
+      - name: Install musl cross toolchains (armv7 / riscv64)
+        if: matrix.target == 'armv7-unknown-linux-musleabihf' || matrix.target == 'riscv64gc-unknown-linux-musl'
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          case "$TARGET" in
+            armv7-*)
+              dir=arm-linux-musleabihf-cross
+              tri=armv7-unknown-linux-musleabihf
+              upper=ARMV7_UNKNOWN_LINUX_MUSLEABIHF
+              ;;
+            riscv64gc-*)
+              dir=riscv64-linux-musl-cross
+              tri=riscv64gc-unknown-linux-musl
+              upper=RISCV64GC_UNKNOWN_LINUX_MUSL
+              ;;
+            *)
+              echo "unsupported cross target: $TARGET" >&2
+              exit 1
+              ;;
+          esac
+          curl -fsSL "https://musl.cc/${dir}.tgz" -o "$RUNNER_TEMP/${dir}.tgz"
+          tar -xzf "$RUNNER_TEMP/${dir}.tgz" -C "$RUNNER_TEMP"
+          gcc="$RUNNER_TEMP/$dir/bin/${dir%-cross}-gcc"
+          ar="$RUNNER_TEMP/$dir/bin/${dir%-cross}-ar"
+          echo "$RUNNER_TEMP/$dir/bin" >> "$GITHUB_PATH"
+          echo "CARGO_TARGET_${upper}_LINKER=$gcc" >> "$GITHUB_ENV"
+          tri_env="${tri//-/_}"
+          echo "CC_${tri_env}=$gcc" >> "$GITHUB_ENV"
+          echo "AR_${tri_env}=$ar" >> "$GITHUB_ENV"
+
       - name: Setup Rust
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
