@@ -199,6 +199,15 @@ jobs:
           export EUI_LOCAL_SOURCE_DIR="$WORKSPACE"
           export EUI_FRONTEND_DIST="$WORKSPACE/frontend/dist"
           export EUI_ET_VERSION="$ET_VERSION"
+          # Compiling a package in OpenWrt normally recurses into all runtime
+          # dependency package sources. The SDK only carries toolchain/base
+          # headers, not the base feed sources, so recursing into luci-base
+          # fails on unavailable base dev libraries. Disable dependency
+          # recursion; the three own packages are built explicitly below and
+          # the needed LuCI host tools (jsmin/csstidy) are built explicitly.
+          export NO_DEPS=1
+          make -j"$(nproc)" package/feeds/luci/luci-base/host/compile V=s
+          make -j"$(nproc)" package/feeds/luci/csstidy/host/compile V=s
           for pkg in eui luci-app-easytier-eui istore/app-meta-easytier-eui; do
             make -j"$(nproc)" "package/easytier-eui/${pkg}/compile" V=s
           done
