@@ -148,10 +148,12 @@ jobs:
             PKG_VERSION="$BUILD_VERSION"
             PKG_RELEASE="1"
           fi
+          # Use package-scoped EUI_PKG_* overrides: passing PKG_VERSION /
+          # PKG_RELEASE globally would also rewrite feeds packages (rust/host).
           for pkg in eui luci-app-easytier-eui istore/app-meta-easytier-eui; do
             make -j"$(nproc)" "package/easytier-eui/${pkg}/compile" V=s \
-              PKG_VERSION="$PKG_VERSION" \
-              PKG_RELEASE="$PKG_RELEASE" \
+              EUI_PKG_VERSION="$PKG_VERSION" \
+              EUI_PKG_RELEASE="$PKG_RELEASE" \
               EUI_LOCAL_SOURCE_DIR="$WORKSPACE" \
               EUI_FRONTEND_DIST="$WORKSPACE/frontend/dist" \
               EUI_ET_VERSION="$ET_VERSION"

@@ -8,8 +8,8 @@
 include $(TOPDIR)/rules.mk
 
 # Keep in sync with repository version.env (EUI_BUILD_VERSION).
-PKG_VERSION:=2.7.020701
-PKG_RELEASE:=957009
+PKG_VERSION:=$(if $(EUI_PKG_VERSION),$(EUI_PKG_VERSION),2.7.020701)
+PKG_RELEASE:=$(if $(EUI_PKG_RELEASE),$(EUI_PKG_RELEASE),957009)
 
 META_TITLE:=EasyTier-EUI
 META_TITLE.en:=EasyTier-EUI

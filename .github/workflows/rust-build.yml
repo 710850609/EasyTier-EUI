@@ -88,13 +88,13 @@ jobs:
             artifact: eui-windows-x64.zip
             kind: windows
           - name: eui-macos-x64
-            os: macos-14
+            os: macos-15
             target: x86_64-apple-darwin
             artifact: eui-macos-x64.tar.gz
             kind: macos
             arch: x64
           - name: eui-macos-arm64
-            os: macos-14
+            os: macos-15
             target: aarch64-apple-darwin
             artifact: eui-macos-arm64.tar.gz
             kind: macos
@@ -160,33 +160,7 @@ jobs:
         if: matrix.target == 'armv7-unknown-linux-musleabihf' || matrix.target == 'riscv64gc-unknown-linux-musl'
         env:
           TARGET: ${{ matrix.target }}
-        run: |
-          set -euo pipefail
-          case "$TARGET" in
-            armv7-*)
-              dir=arm-linux-musleabihf-cross
-              tri=armv7-unknown-linux-musleabihf
-              upper=ARMV7_UNKNOWN_LINUX_MUSLEABIHF
-              ;;
-            riscv64gc-*)
-              dir=riscv64-linux-musl-cross
-              tri=riscv64gc-unknown-linux-musl
-              upper=RISCV64GC_UNKNOWN_LINUX_MUSL
-              ;;
-            *)
-              echo "unsupported cross target: $TARGET" >&2
-              exit 1
-              ;;
-          esac
-          curl -fsSL "https://musl.cc/${dir}.tgz" -o "$RUNNER_TEMP/${dir}.tgz"
-          tar -xzf "$RUNNER_TEMP/${dir}.tgz" -C "$RUNNER_TEMP"
-          gcc="$RUNNER_TEMP/$dir/bin/${dir%-cross}-gcc"
-          ar="$RUNNER_TEMP/$dir/bin/${dir%-cross}-ar"
-          echo "$RUNNER_TEMP/$dir/bin" >> "$GITHUB_PATH"
-          echo "CARGO_TARGET_${upper}_LINKER=$gcc" >> "$GITHUB_ENV"
-          tri_env="${tri//-/_}"
-          echo "CC_${tri_env}=$gcc" >> "$GITHUB_ENV"
-          echo "AR_${tri_env}=$ar" >> "$GITHUB_ENV"
+        run: bash tools/ci/install-musl-cross.sh "$TARGET"
 
       - name: Setup Rust
         uses: actions-rust-lang/setup-rust-toolchain@v1

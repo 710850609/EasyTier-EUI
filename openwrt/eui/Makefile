@@ -7,8 +7,11 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=eui
 # Keep in sync with repository version.env (EUI_BUILD_VERSION / EUI_ET_VERSION).
-PKG_VERSION:=2.7.020701
-PKG_RELEASE:=957009
+# EUI_PKG_VERSION / EUI_PKG_RELEASE are package-scoped CI overrides; never
+# override global PKG_VERSION on the OpenWrt make command line because it also
+# changes feeds packages (e.g. lang/rust) and breaks the build.
+PKG_VERSION:=$(if $(EUI_PKG_VERSION),$(EUI_PKG_VERSION),2.7.020701)
+PKG_RELEASE:=$(if $(EUI_PKG_RELEASE),$(EUI_PKG_RELEASE),957009)
 
 # Local SDK smoke builds can point EUI_LOCAL_SOURCE_DIR at the repository root
 # (with frontend/dist built) instead of fetching a tagged archive.

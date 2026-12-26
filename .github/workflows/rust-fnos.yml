@@ -74,7 +74,9 @@ jobs:
             os: ubuntu-22.04
           - arch: aarch64
             target: aarch64-unknown-linux-musl
-            os: ubuntu-22.04-arm
+            # fnpack (signing container builder) only ships an amd64 binary,
+            # so cross-compile aarch64 from an x86_64 runner.
+            os: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
 
@@ -85,10 +87,15 @@ jobs:
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install musl tools
+      - name: Install musl tools (x86_64)
+        if: matrix.arch == 'x86_64'
         run: |
           sudo apt-get update
           sudo apt-get install -y musl-tools
+
+      - name: Install musl cross toolchain (aarch64)
+        if: matrix.arch == 'aarch64'
+        run: bash tools/ci/install-musl-cross.sh "${{ matrix.target }}"
 
       - name: Setup Rust
         uses: actions-rust-lang/setup-rust-toolchain@v1

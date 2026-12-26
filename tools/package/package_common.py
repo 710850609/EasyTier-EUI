@@ -26,6 +26,16 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+# GitHub Actions Windows runners use cp1252 stdout by default; Chinese log
+# messages must not crash packaging with UnicodeEncodeError.
+for _stream in (sys.stdout, sys.stderr):
+    _reconfigure = getattr(_stream, "reconfigure", None)
+    if _reconfigure is not None:
+        try:
+            _reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
 ROOT = Path(__file__).resolve().parents[2]
 RUST_DIR = ROOT / "rust"
 VERSION_ENV = ROOT / "version.env"
