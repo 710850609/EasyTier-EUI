@@ -111,7 +111,7 @@ jobs:
             arch: x86_64
             libc: glibc
           - name: eui-linux-arm64-glibc
-            os: ubuntu-22.04-arm
+            os: ubuntu-22.04
             target: aarch64-unknown-linux-gnu
             artifact: eui-linux-arm64-glibc.tar.gz
             kind: linux
@@ -180,12 +180,6 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: bash tools/ci/install-musl-cross.sh "$TARGET"
 
-      - name: Install glibc cross toolchains (armv7 / riscv64)
-        if: matrix.libc == 'glibc' && (matrix.target == 'armv7-unknown-linux-gnueabihf' || matrix.target == 'riscv64gc-unknown-linux-gnu')
-        env:
-          TARGET: ${{ matrix.target }}
-        run: bash tools/ci/install-glibc-cross.sh "$TARGET"
-
       - name: Setup Rust
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
@@ -198,6 +192,41 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
+      - name: Set up Docker Buildx (glibc 2.28)
+        if: matrix.libc == 'glibc'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build glibc 2.28 environment image (Debian buster)
+        if: matrix.libc == 'glibc'
+        uses: docker/build-push-action@v5
+        with:
+          context: .github/docker
+          file: .github/docker/rust-glibc228.Dockerfile
+          platforms: linux/amd64
+          tags: rust-glibc228:local
+          load: true
+          cache-from: type=gha,scope=rust-glibc228
+          cache-to: type=gha,mode=max,scope=rust-glibc228
+
+      - name: Build Linux glibc eui (glibc 2.28)
+        if: matrix.libc == 'glibc'
+        env:
+          EUI_BUILD_VERSION: ${{ needs.version-info.outputs.version }}
+          EUI_ET_VERSION: ${{ needs.version-info.outputs.et_version }}
+          EUI_FRONTEND_DIST: /workspace/frontend/dist
+          EUI_REQUIRE_FRONTEND_EMBED: "1"
+        run: |
+          set -euo pipefail
+          bash tools/ci/run-linux-glibc228.sh "${{ matrix.target }}" "serve,embed-frontend"
+
+      - name: Verify glibc 2.28 symbol baseline
+        if: matrix.libc == 'glibc'
+        run: |
+          set -euo pipefail
+          python3 tools/ci/check_linux_binary.py \
+            "rust/target/${{ matrix.target }}/release/eui" \
+            --libc glibc --max-glibc 2.28
 
       - name: Package Windows (unified script)
         if: matrix.kind == 'windows'
@@ -220,13 +249,25 @@ jobs:
           ET_VERSION: ${{ needs.version-info.outputs.et_version }}
         run: |
           set -euo pipefail
-          bash tools/package/package-linux.sh \
-            --arch "${{ matrix.arch }}" \
-            --libc "${{ matrix.libc }}" \
-            --target "${{ matrix.target }}" \
-            --version "$VERSION" \
-            --et-version "$ET_VERSION" \
-            --out-dir "artifacts/${{ matrix.name }}"
+          if [ "${{ matrix.libc }}" = "glibc" ]; then
+            bash tools/package/package-linux.sh \
+              --arch "${{ matrix.arch }}" \
+              --libc glibc \
+              --target "${{ matrix.target }}" \
+              --version "$VERSION" \
+              --et-version "$ET_VERSION" \
+              --skip-build \
+              --eui-bin "rust/target/${{ matrix.target }}/release/eui" \
+              --out-dir "artifacts/${{ matrix.name }}"
+          else
+            bash tools/package/package-linux.sh \
+              --arch "${{ matrix.arch }}" \
+              --libc "${{ matrix.libc }}" \
+              --target "${{ matrix.target }}" \
+              --version "$VERSION" \
+              --et-version "$ET_VERSION" \
+              --out-dir "artifacts/${{ matrix.name }}"
+          fi
 
       - name: Package macOS (unified script)
         if: matrix.kind == 'macos'

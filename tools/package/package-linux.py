@@ -28,6 +28,7 @@ from package_common import (  # noqa: E402
     out,
     resolve_build_version,
     resolve_et_version,
+    run_cmd,
     write_artifact_manifest,
     write_build_info,
     write_unix_bundle,
@@ -81,6 +82,10 @@ def main():
     parser.add_argument("--et-version", default=None, help="EasyTier 内核版本")
     parser.add_argument("--arch", default="x86_64", help="x86_64/aarch64/armv7/riscv64")
     parser.add_argument("--libc", choices=["musl", "glibc"], default="musl", help="Linux libc 类型")
+    parser.add_argument("--max-glibc", default="2.28",
+                        help="glibc 产物允许的最高符号版本（默认 2.28 基线）")
+    parser.add_argument("--skip-binary-check", action="store_true",
+                        help="跳过 eui 二进制的 libc 符号/依赖校验（不建议）")
     parser.add_argument("--target", default="", help="Rust target（默认按 arch/libc 推导）")
     parser.add_argument("--features", default="serve,embed-frontend",
                         help="eui cargo features（默认 serve,embed-frontend）")
@@ -139,6 +144,14 @@ def main():
         fail(PREFIX, "缺少 --eui-bin 或请去掉 --skip-build")
     if not eui_bin.is_file():
         fail(PREFIX, "eui 二进制不存在: %s" % eui_bin)
+    if not args.skip_binary_check:
+        checker = ROOT / "tools" / "ci" / "check_linux_binary.py"
+        if not checker.is_file():
+            fail(PREFIX, "缺少 Linux 二进制校验脚本: %s" % checker)
+        check_cmd = [sys.executable, str(checker), str(eui_bin), "--libc", args.libc]
+        if args.libc == "glibc":
+            check_cmd.extend(["--max-glibc", args.max_glibc])
+        run_cmd(PREFIX, check_cmd, ROOT, env)
 
     bundle_name = "eui-linux-%s-%s" % (dist_arch(arch), args.libc)
     tarball = out_dir / (bundle_name + ".tar.gz")
