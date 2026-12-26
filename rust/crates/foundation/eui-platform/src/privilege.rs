@@ -19,7 +19,7 @@ pub fn is_admin() -> bool {
     false
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn which(name: &str) -> Option<std::path::PathBuf> {
     let path_env = std::env::var_os("PATH")?;
     for dir in std::env::split_paths(&path_env) {
@@ -173,7 +173,7 @@ fn shell_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn try_exec_and_parse(tool: &str, args: &[&str]) -> Option<u32> {
     let out = std::process::Command::new(tool).args(args).output().ok()?;
     if !out.status.success() {
