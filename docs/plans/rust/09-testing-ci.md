@@ -89,16 +89,16 @@
 | 工作流 | 触发 | 内容 |
 |---|---|---|
 | `rust-ci.yml` | `push`/`pull_request`，paths：`rust/**`、`frontend/**`、`tools/**`、`docs/plans/rust/**` | 快速门禁：`cargo fmt --check`、`clippy -D warnings`、`cargo test`（`setup-python 3.12` 跑 TOML 写回交叉验证）、`cargo audit`、`cargo deny`；`resource-gate` 用 `tools/ci/check_eui_memory.py` 校验 Rust `eui serve` ≤17MB；MIPS build-std 编译冒烟；glibc 2.28 / musl 构建冒烟 |
-| `rust-build.yml` | `workflow_dispatch`（平台开关）+ tag 触发 | 发布构建：matrix 构建 `eui`（Windows 10/11、`eui-win7-x64`、macOS、Linux glibc 2.28 + musl、OpenWrt 全架构含 mips/mipsel、riscv64、armv7）；`eui-desktop`（Win10/11、macOS，Tauri bundler + 签名/公证）；上传 artifact + 体积记录 |
+| `rust-build.yml` | `workflow_dispatch` + tag 触发（`push.tags: v*`） | 发布构建：`version-info` → 前端一次构建 → 矩阵构建 `eui`（Windows 10/11、`eui-win7-x64`（固定 `nightly-2025-11-01` + `RUSTUP_TOOLCHAIN` + `-Z build-std`）、macOS x64/arm64、Linux glibc x64/arm64/armv7/riscv64 + musl x64/arm64/armv7/riscv64、MIPS/mipsel、OpenWrt 24.10.8 ipk / 25.12.7 apk × x86_64/aarch64_generic、fnOS 双版本、Android）；`eui-desktop`（Win10/11 NSIS+MSI、macOS x64/aarch64 DMG，经 `package-desktop.py` 调 Tauri bundler，无凭据为 unsigned 预览）；上传 artifact 并写入体积清单；tag 推送或手动 `publish_release=true` 时 `release` job（`contents: write`）汇总安装产物并生成 `checksums.txt` 发布到 GitHub Release |
 | `rust-android.yml` | `workflow_call` + push paths `android-rust/**`、`rust/apps/eui-android/**` | 先构建 `rust/apps/eui-android` cdylib（各 ABI），再构建 `android-rust/` APK 并内置 `libeui_android.so`；与 `build-android.yml`（Python 版）并行出包做灰度 |
-| `rust-fnos.yml` | `workflow_dispatch` + tag | 飞牛 CGI 包（`eui cgi` + `index.cgi` 包装入口），可选 Unix Socket 网关变体 |
+| `rust-fnos.yml` | `workflow_dispatch` + `workflow_call`（由 `rust-build.yml` 调用） | 飞牛 CGI 包（`eui cgi` + `index.cgi` 包装入口）；显式构建标准版 `frontend/dist` 与用户版 `frontend/dist-user`（各自 `BASE_URI`），产出标准版 + 用户版 `.fpk`，自动解码签名 secrets |
 | `rust-mips.yml` | `workflow_call`（被 `rust-build.yml` 调用） | 专用 mips 镜像：固定 nightly + `RUSTC_BOOTSTRAP=1` + `-Z build-std=std,panic_abort` + musl-cross；编译 + 打包 + QEMU 冒烟，失败阻塞发布 |
 
 ### 5.3 关键配置
 
-- **工具链固定**：`rust/rust-toolchain.toml`（主线）；MIPS/Win7 用独立 job 的 `RUSTUP_TOOLCHAIN` + build-std，不污染主线。
-- **缓存**：`Swatinem/rust-cache`（按 target/toolchain 分离）；glibc 2.28 产物用基线容器，musl 用固定 musl 1.2.6+ 工具链。
-- **签名/公证 secret**：Tauri 桌面发布需 `WINDOWS_CERTIFICATE`/`WINDOWS_CERTIFICATE_PASSWORD`（Authenticode）、`APPLE_CERTIFICATE`/`APPLE_CERTIFICATE_PASSWORD`/`APPLE_SIGNING_IDENTITY`/`APPLE_ID`/`APPLE_PASSWORD`/`APPLE_TEAM_ID`（公证）。
+- **工具链固定**：`rust/rust-toolchain.toml`（主线 `1.100.1`）；MIPS/Win7 独立 job 固定 `nightly-2025-11-01` + `RUSTUP_TOOLCHAIN` + `-Z build-std`，不污染主线。
+- **缓存**：`Swatinem/rust-cache`（按 target/toolchain 分离）；glibc 当前在 Ubuntu 22.04 / 交叉工具链上构建（符号上限为 glibc 2.35，2.28 基线尚未达成，需后续基线容器/工具链）；musl 用固定 musl-cross 工具链。
+- **签名/公证 secret**：Tauri 桌面发布读取 `TAURI_WINDOWS_CERTIFICATE_THUMBPRINT`（Windows Authenticode）与 `APPLE_CERTIFICATE`/`APPLE_CERTIFICATE_PASSWORD`/`APPLE_SIGNING_IDENTITY`/`APPLE_ID`/`APPLE_PASSWORD`/`APPLE_TEAM_ID`（macOS 签名/公证）；空 secret 会在 `package-desktop.py` 中剔除，按 unsigned 预览处理。
 - **内存/体积门禁**：`rust-ci.yml` 或 `rust-build.yml` 加一个 Linux job 跑 `tools/ci/mem_baseline.py`，对比 `tools/ci/memory-baseline.md` 基线（Rust `eui serve` ≤ 17 MB），超阈值告警；体积逐 release 记录到产物清单。
 - **Win7**：独立 job 用 `x86_64-win7-windows-msvc`（Tier 3）+ build-std，或冻结兼容工具链镜像；Win7 SP1 虚拟机冒烟为发布前检查。
 
@@ -116,15 +116,22 @@
 | `rust-build.yml` | Windows 10/11 x64 | `eui-windows-x64.zip`（eui.exe + 前端 dist + core/cli/FFI/wintun 等运行时） |
 | | Windows 7 SP1 x64 | `eui-win7-x64.zip`（serve + 托盘，固定 Process，无 FFI） |
 | | macOS x64 / arm64 | `eui-macos-x64.tar.gz` / `eui-macos-arm64.tar.gz` |
-| | Linux glibc x64 / arm64 | `eui-linux-x64-glibc.tar.gz` / `eui-linux-arm64-glibc.tar.gz` |
+| | Linux glibc x64 / arm64 / armv7 / riscv64 | `eui-linux-x64-glibc.tar.gz` / `eui-linux-arm64-glibc.tar.gz` / `eui-linux-armv7-glibc.tar.gz` / `eui-linux-riscv64-glibc.tar.gz`（当前构建为 glibc 2.35，未达 2.28 基线） |
 | | Linux musl x64 / arm64 / armv7 / riscv64 | `eui-linux-x64-musl.tar.gz` / `eui-linux-arm64-musl.tar.gz` / `eui-linux-armv7-musl.tar.gz` / `eui-linux-riscv64-musl.tar.gz` |
-| | OpenWrt 各架构 | `eui_<ver>_<arch>.ipk`（x86_64 / aarch64_cortex-a53 / arm_cortex-a7_neon-vfpv4 / mips_24kc / mipsel_24kc / riscv64 / loongarch64）+ `luci-app-easytier-eui_<ver>_all.ipk`；`easytier-core` 以官方 release 为准，不内置 FFI |
-| | fnOS | `EasyTier-EUI-fnos-<arch>-<ver>.fpk`（`eui cgi` + `index.cgi` 包装入口） |
-| | 桌面 Windows | `eui-desktop-<ver>-x64-setup.exe`(NSIS) + `eui-desktop-<ver>-x64.msi`，Authenticode 签名 |
-| | 桌面 macOS | `eui-desktop-<ver>-aarch64.dmg` / `x64.dmg`（含 .app，签名 + 公证） |
+| | OpenWrt（当前矩阵） | 24.10.8 `eui_<ver>_<arch>.ipk` / 25.12.7 `<arch>.apk`（x86_64 / aarch64_generic）+ LuCI JS view 包；MIPS `mips_24kc` / `mipsel_24kc` 由 `rust-mips.yml` 构建；`easytier-core` 以官方 release 为准，不内置 FFI；armv7/riscv64/loongarch64 等其余架构尚未接入矩阵 |
+| | fnOS | `EasyTier-EUI-fnos-<arch>-<ver>.fpk` + `EasyTier-EUI.User-fnos-<arch>-<ver>.fpk`（x86_64/aarch64；`eui cgi` + `index.cgi` 包装入口；用户版使用 `dist-user` 前端与 `BASE_URI=/cgi/ThirdParty/EasyTier-EUI.User/index.cgi`） |
+| | 桌面 Windows | `eui-desktop-<ver>-x64-setup.exe`(NSIS) + `eui-desktop-<ver>-x64.msi`；无证书输出 `unsigned-preview` 预览包 |
+| | 桌面 macOS | `eui-desktop-<ver>-aarch64.dmg` / `x64.dmg`（含 .app）；无凭据输出 `unsigned-preview` 预览包，有凭据才签名/公证 |
 | `rust-android.yml` | `android-rust` | `EasyTier-EUI-<ver>-android.apk`（分 ABI：arm64-v8a / x86_64 必选，armeabi-v7a 可选），内置 `libeui_android.so` + `libeasytier_ffi.so` |
 | `build-ffi.yml`（复用） | 各平台 | `libeasytier_ffi.so` / `easytier_ffi.dll` / `libeasytier_ffi.dylib`（作为 rust-build / APK 的内置输入） |
 | `rust-ci.yml` | PR | 不产发布包；可上传测试报告（可选） |
 
 - 签名/公证：无 secret 时产出 **unsigned 预览包**并显式标注；有 secret 才出签名/公证正式包。
 - 内存/体积报告：`rust-build.yml` 附内存基线对比与各 target 体积清单（对齐 §3、`tools/ci/memory-baseline.md`）。
+
+### 5.6 非 Docker 构建补齐实跑记录（2026-12-26）
+
+- `Rust build (release)` run `51899083566`（commit `f88815a`）：**30 个 job 中 29 success、1 skipped**（`Publish GitHub Release` 仅在 tag 推送或手动 `publish_release=true` 时运行），上传 **27 个 artifacts**。
+- 新增覆盖：Windows 桌面壳 NSIS+MSI（`eui-desktop-windows-x64`）、macOS x64/arm64 DMG（`eui-desktop-macos-{x64,arm64}`）、Win7 `eui-win7-x64`、Linux glibc armv7/riscv64（`eui-linux-{armv7,riscv64}-glibc`）、fnOS 标准版+用户版（`fnos-{x86_64,aarch64}`，显式 `dist`/`dist-user`）。
+- 产物校验（下载 artifact 检查）：Windows 桌面壳同时含 `eui-desktop-2.7.020701-957009-x64-setup.exe` 与 `.msi`（`tauri_version=2.7.20701-39519`，MSI 16 位预发布字段折算）；macOS x64/arm64 各含对应 `.dmg`（`tauri_version=2.7.20701-957009`）；均为 `signing=unsigned-preview`。Win7 artifact 内含 `eui-win7-x64.zip`，`BUILD_INFO` 标注 `variant=win7`、`features=serve,win7,embed-frontend`。
+- 仍未验证/未覆盖：glibc 2.28 基线（当前 Ubuntu 22.04 产物为 glibc 2.35）、桌面壳签名/公证与真机托盘/WebView、Win7 SP1 真机、Release job 实际 tag 发布（本轮为 skipped）、Docker 镜像/manifest（按范围不做）、OpenWrt 其余架构。
