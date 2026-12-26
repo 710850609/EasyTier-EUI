@@ -155,6 +155,10 @@ jobs:
         working-directory: ${{ steps.sdk.outputs.dir }}
         env:
           WORKSPACE: ${{ github.workspace }}
+          # Must match the Build step: make defconfig caches package
+          # dependencies in tmp/.packagedeps, so EUI_PREBUILT_EUI has to be
+          # visible here too or eui will retain a rust/host build dependency.
+          EUI_PREBUILT_EUI: ${{ github.workspace }}/rust/target/${{ matrix.rust_target }}/release/eui
         run: |
           set -euo pipefail
           ./scripts/feeds update packages luci
