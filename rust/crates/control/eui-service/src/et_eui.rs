@@ -637,6 +637,7 @@ fn self_update_asset_keys_for(
     }
 }
 
+#[cfg(any(windows, test))]
 fn find_windows_update_root(extract_dir: &Path) -> Result<PathBuf, String> {
     let preferred = extract_dir.join("EasyTier-EUI");
     if preferred.is_dir() {
@@ -656,6 +657,7 @@ fn find_windows_update_root(extract_dir: &Path) -> Result<PathBuf, String> {
     Ok(extract_dir.to_path_buf())
 }
 
+#[cfg(any(windows, test))]
 fn find_windows_update_exe(root: &Path, current_exe: &str) -> Result<PathBuf, String> {
     let direct = root.join(current_exe);
     if direct.is_file() {
@@ -670,6 +672,7 @@ fn find_windows_update_exe(root: &Path, current_exe: &str) -> Result<PathBuf, St
     Err(format!("更新包中未找到可执行文件（期望 {current_exe}）"))
 }
 
+#[cfg(any(windows, test))]
 fn windows_restart_args(exe_name: &str) -> &'static str {
     if exe_name.eq_ignore_ascii_case("eui.exe") {
         "serve"
@@ -678,6 +681,7 @@ fn windows_restart_args(exe_name: &str) -> &'static str {
     }
 }
 
+#[cfg(any(windows, test))]
 fn windows_upgrade_script(app_path: &Path, exe_name: &str, restart_args: &str) -> String {
     format!(
         "@echo off\n\
