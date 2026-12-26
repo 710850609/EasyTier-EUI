@@ -185,14 +185,18 @@ jobs:
           # Rust source/toolchain; the standard package path is unchanged.
           EUI_BIN="$WORKSPACE/rust/target/${{ matrix.rust_target }}/release/eui"
           test -x "$EUI_BIN"
+          # Export instead of passing as make command-line variables:
+          # OpenWrt's top-level make overrides MAKEFLAGS, so command-line
+          # assignments are not forwarded to package sub-makes. Environment
+          # variables are inherited and still override the Makefile defaults.
+          export EUI_PKG_VERSION="$PKG_VERSION"
+          export EUI_PKG_RELEASE="$PKG_RELEASE"
+          export EUI_PREBUILT_EUI="$EUI_BIN"
+          export EUI_LOCAL_SOURCE_DIR="$WORKSPACE"
+          export EUI_FRONTEND_DIST="$WORKSPACE/frontend/dist"
+          export EUI_ET_VERSION="$ET_VERSION"
           for pkg in eui luci-app-easytier-eui istore/app-meta-easytier-eui; do
-            make -j"$(nproc)" "package/easytier-eui/${pkg}/compile" V=s \
-              EUI_PKG_VERSION="$PKG_VERSION" \
-              EUI_PKG_RELEASE="$PKG_RELEASE" \
-              EUI_PREBUILT_EUI="$EUI_BIN" \
-              EUI_LOCAL_SOURCE_DIR="$WORKSPACE" \
-              EUI_FRONTEND_DIST="$WORKSPACE/frontend/dist" \
-              EUI_ET_VERSION="$ET_VERSION"
+            make -j"$(nproc)" "package/easytier-eui/${pkg}/compile" V=s
           done
 
       - name: Collect packages
