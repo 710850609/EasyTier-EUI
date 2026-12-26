@@ -20,7 +20,7 @@
 - [x] 【自动】`FfiAdapter` 实现 `EtAdapter`（backend/tun/get_version/start/stop/status/get_peers/check_peers/change_log_level/get_logs）+ `TunFdInjection`，mock 冒烟通过
 - [x] 【自动】`eui-android` JNI cdylib 导出（init/startNetwork/stopNetwork/status/getPeers/checkPeers/getLogs/getVersion/setTunFdAll/detachTunFdAll），纯逻辑单测通过（JVM 集成测试走 D 真机）
 - [x] 【自动】`eui-http` server（TCP）与 cgi 两 transport 落地 + 测试；`apps/eui` `serve`/`cgi` 子命令接线
-- [x] 【自动】M9 CI：`rust-ci.yml`/`rust-build.yml`/`rust-android.yml`/`rust-fnos.yml`/`rust-mips.yml` 骨架（YAML 已校验，待真机/交叉编译回填实测）
+- [x] 【自动】M9 CI：`rust-ci.yml`（run `51882817500`，9/9）、`rust-android.yml`（run `51882817484`，4/4）、`rust-build.yml` 全平台发布打包（run `51882817462`，attempt 2，23/23 job success、21 artifacts：Windows/macOS/Linux glibc+musl/MIPS/fnOS/OpenWrt 24.10 ipk+25.12 apk/Android APK）全部实跑通过；详见 `14-progress-report.md` §16
 
 ## C. 数据兼容
 
@@ -65,7 +65,7 @@
 | M6 控制面 | ① API 用例集（method+path+body → 期望 `{code,data}`），HTTP/CGI/socket 三 transport 跑同一份；② 鉴权 golden（PBKDF2 旧哈希样本 → 登录成功，脱敏）；③ base_uri 三段路由用例 | ✅ 本机可验证项已建：`three_transports.rs`（HTTP/CGI/内存 wire 同请求集一致；Unix socket 已在 WSL 实跑通过）、`auth.rs` Python 3.12 PBKDF2/令牌 golden、`m6_contracts.rs`（HTTPS 设置/证书生成、日志热重载、AttemptGuard 跨进程锁定、新端点契约、一次性下载 token 白名单、HTTP 200 vs 500 区分） |
 | M6 前端契约 | 用 `api.js` 接口清单驱动 + 响应字段断言 | 🟡 部分：`tools/compat-check/extract_api_manifest.py` 从 `api.js` 抽取 76 个端点生成 `eui-service/tests/fixtures/api_endpoints.json`；`actions.rs::api_manifest_routes_are_covered` 校验 74 个有效端点全部有路由（仅 `services.system_service`/`stun.test_push_txt` 两个 Python 参考后端同样缺失、前端未调用的遗留包装除外）；13 项 API 已做 Python vs Rust 全字段双跑；其余端点响应字段级断言待逐项补齐 |
 | M6 内存 | Rust `eui serve` 实测（`tools/ci/mem_baseline.py`，≤17MB） | ✅ 已实测并回填 Linux VmRSS 2.7 MB / Windows WorkingSet 5.41 MB（`tools/ci/memory-baseline.md`） |
-| M8/M9 | 真机 / 灰度（见 D/F）；CI 交叉编译矩阵（`09-testing-ci.md` §5） | 🟡 部分：JNI cdylib（含 `configurePaths` + `Layout::android` 映射）+ `android-rust/NativeBridge.kt` 契约 + Kotlin 编译通过；桌面壳托盘/自启/`eui serve` 端口解析/`window_open` 桥已实现（`cargo check` + 2 单测）；全平台统一打包脚本（`tools/package/package-{android,windows,linux,macos,fnos,openwrt}.py` + `.sh`/`.cmd`）与统一版本配置 `version.env` / `version_info.py` 已就绪，打包脚本写入 `BUILD_INFO.txt`、`checksums.txt`、`artifact-sizes.json`，体积告警规则 `tools/ci/size-baseline.json` + `artifact_size_report.py` 已建；OpenWrt/iStore 标准包源（`openwrt/eui`、`luci-app-easytier-eui` JS view、`easytier-core`、`istore/app-meta-easytier-eui`）与 `rust-openwrt.yml` 24.10 ipk / 25.12 apk SDK 矩阵、`check-openwrt-sources.py` 静态校验、`smoke-openwrt-ipk.sh` 三类 ipk 冒烟已落地；本机已产出并冒烟 Windows（后端/桌面壳）、Android 双 ABI release/debug APK、飞牛标准/用户版签名 `.fpk`、Linux 静态 musl tar.gz、OpenWrt x86_64 eui/LuCI/meta `.ipk`（`artifacts/`，详见 `14-progress-report.md` §7/§9/§11）；GitHub Actions 实跑：`rust-ci` 9/9 全绿（run `51810785063`）、`rust-android` 4/4 全绿（run `51810739249`）；真机 / 灰度 / 发布 workflow（需默认分支或 tag 触发） / Windows 桌面签名公证待补 |
+| M8/M9 | 真机 / 灰度（见 D/F）；CI 交叉编译矩阵（`09-testing-ci.md` §5） | 🟡 部分：JNI cdylib（含 `configurePaths` + `Layout::android` 映射）+ `android-rust/NativeBridge.kt` 契约 + Kotlin 编译通过；桌面壳托盘/自启/`eui serve` 端口解析/`window_open` 桥已实现（`cargo check` + 2 单测）；全平台统一打包脚本（`tools/package/package-{android,windows,linux,macos,fnos,openwrt}.py` + `.sh`/`.cmd`）与统一版本配置 `version.env` / `version_info.py` 已就绪，打包脚本写入 `BUILD_INFO.txt`、`checksums.txt`、`artifact-sizes.json`，体积告警规则 `tools/ci/size-baseline.json` + `artifact_size_report.py` 已建；OpenWrt/iStore 标准包源（`openwrt/eui`、`luci-app-easytier-eui` JS view、`easytier-core`、`istore/app-meta-easytier-eui`）与 `rust-openwrt.yml` 24.10 ipk / 25.12 apk SDK 矩阵、`check-openwrt-sources.py` 静态校验、`smoke-openwrt-ipk.sh` 三类 ipk 冒烟已落地；本机已产出并冒烟 Windows（后端/桌面壳）、Android 双 ABI release/debug APK、飞牛标准/用户版签名 `.fpk`、Linux 静态 musl tar.gz、OpenWrt x86_64 eui/LuCI/meta `.ipk`（`artifacts/`，详见 `14-progress-report.md` §7/§9/§11）；GitHub Actions 实跑：`rust-ci` 9/9 全绿（run `51882817500`）、`rust-android` 4/4 全绿（run `51882817484`）、`rust-build` 全平台打包 23/23 全绿（run `51882817462`，attempt 2；21 artifacts，含 OpenWrt 4 个 SDK 包与 Android APK）；真机 / 灰度 / 签名公证待补 |
 
 ## 门禁
 
@@ -73,4 +73,6 @@
 - [ ] 【自动】发布：功能/兼容/平台/质量四类全绿（`09-testing-ci.md` §4）
 - [x] 【自动】资源：内存 ≤17MB + 体积告警（`check_eui_memory.py` + `artifact-sizes.json` 已接入 `rust-ci.yml`；CI run `51810785063` 的 `memory gate` 与 `OpenWrt ipk package smoke` 生成 `artifact-sizes.json`/`checksums.txt` 成功）
 
+> GitHub Actions 全平台打包实跑（2026-12-26）：`rust-build` run `51882817462`（commit `ade9513`，attempt 2）23/23 job success、21 个产物全部上传，含 OpenWrt 24.10.8 ipk / 25.12.7 apk（x86_64 + aarch64_generic）、MIPS 双端、fnOS 双架构、Windows/macOS/Linux 全矩阵及 Android APK；`rust-ci` run `51882817500` 9/9、`rust-android` run `51882817484` 4/4。OpenWrt CI 使用交叉编译预构建 `eui` + `EUI_PREBUILT_EUI`（标准源码路径 `rust/host` 保持不变），包级 `EUI_PKG_VERSION`/`EUI_PKG_RELEASE`、`NO_DEPS=1` 与显式主机工具构建策略详见 `14-progress-report.md` §16。
+>
 > 发布判定：A/B/C/E + PR 门禁全绿，D/F 按平台覆盖（Win7/OpenWrt/飞牛/Android 为发布阻塞项，须真机/灰度通过）。
