@@ -419,3 +419,16 @@
    - `rust-build.yml` run `51913153423`（commit `37b1886`，`workflow_dispatch`）：**30 job（29 success + release skipped），27 个 artifacts**；四架构 glibc 产物日志均为 `max_glibc=2.28 allowed=2.28`（构建与打包两次校验），四架构 musl 产物均为 `needed=(none)`；
    - 产物：`eui-linux-x64-glibc` 2,918,130 B、`eui-linux-arm64-glibc` 2,807,162 B、`eui-linux-armv7-glibc` 2,443,711 B、`eui-linux-riscv64-glibc` 2,608,960 B；`eui-linux-riscv64-musl` 2,663,191 B 已通过静态校验。
 3. **仍待外部验证**：真机/模拟器运行态（Win7 SP1、OpenWrt/mips TUN、fnOS 开机恢复、Android 灰度、桌面托盘/WebView）；签名/公证与真实 tag Release 发布。
+
+## 19. OpenWrt 实机验证与 procd env 修复（2026-12-26）
+
+在 ImmortalWrt 25.12.2（r38135-0c4cd0f9920a，x86_64，apk-tools 3.0.5）上实机验证 `openwrt-25.12.7-x86_64`：
+
+1. **上传文件误用**：路由器 `/tmp/upload.apk` 为外层 artifact zip（`PK..`，2,995,587 B，SHA256 `99a024df...`），不是 apk；解压后内部三个 `.apk` 可正常 `apk add --allow-untrusted`。
+2. **实机发现并修复 procd env bug**：原 init 脚本多次调用 `procd_set_param env`，procd 每次都会重建 env 表，导致仅最后一个 `EUI_LOG_LEVEL` 生效，`EUI_HOME`/`EUI_HOST`/`EUI_PORT` 丢失，服务实际监听默认 `127.0.0.1:5666`。修复为单次调用传入全部变量（提交 `a5ba49d`），并在 `check-openwrt-sources.py` 与 `smoke-openwrt-ipk.sh` 增加“仅允许一次 `procd_set_param env` 且包含全部变量”的校验。
+3. **CI 重构建验证**：`rust-ci.yml` run `51916597799` **12/12 success**；`rust-build.yml` run `51916621289` 的四个 OpenWrt SDK job 全部 success，新 `openwrt-25.12.7-x86_64` artifact（3,000,003 B；`eui-2.7.020701-r957009.apk` 2,984,254 B / SHA256 `a16583736c4414c60e34de7801954bb9078b3631521de467636b429c38efc0f1`）通过 `apk add --allow-untrusted --force-reinstall` 在路由器上覆盖安装。
+4. **实机结果**：
+   - `ubus call service list` 显示 `EUI_HOME=/opt/easytier-eui`、`EUI_HOST=0.0.0.0`、`EUI_PORT=15666`、`EUI_LOG_LEVEL=warn` 全部生效；
+   - `netstat` 显示 `eui` 监听 `0.0.0.0:15666`，`http://10.10.76.120:15666/` 返回 200 与内嵌前端；
+   - LuCI 登录后 `/cgi-bin/luci/admin/services/easytier-eui` 返回 200（标题 `ImmortalWrt | EasyTier-EUI`），`/luci-static/resources/view/easytier-eui.js` 返回 200；`/usr/bin/easytier-core`、`/usr/bin/easytier-cli` 已由 init 链接到 `/opt/easytier-eui/core/`。
+   - 仍待验证：真实 TUN/组网数据面、其他 OpenWrt 架构（aarch64_generic/mips/riscv64 等）实机。

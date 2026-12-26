@@ -127,6 +127,7 @@ apps/easytier-eui/
       option log_level 'warn'
   ```
 - `init.d/easytier-eui` 使用 procd，`EUI_HOME=/opt/easytier-eui`，不设置 `EUI_FRONTEND_DIR`（使用内嵌前端）；`EUI_HOST`/`EUI_PORT`/`EUI_LOG_LEVEL` 来自 UCI；启动前准备数据/日志/配置目录并链接外部 core/cli。
+- **注意**：`procd_set_param env` 每次调用都会重建 env 表，必须一次传入全部变量（`procd_set_param env EUI_HOME=... EUI_HOST="$host" EUI_PORT="$port" EUI_LOG_LEVEL="$log_level"`）；分成多行调用只会保留最后一个，导致 `EUI_HOST`/`EUI_PORT`/`EUI_HOME` 丢失并回退 `127.0.0.1:5666`。`check-openwrt-sources.py` 与 `smoke-openwrt-ipk.sh` 已加入单次调用校验。
 - 不依赖 CWD；`procd_set_param respawn`，日志输出到系统日志；stop 时 procd 回收 `eui serve`。
 
 ## 5. 构建与发布流水线
