@@ -1,0 +1,6 @@
+# riscv64gc-unknown-linux-musl does not default to crt-static in the Rust
+# target spec (unlike x86_64/aarch64/armv7 musl targets). Force static linking
+# so `eui-linux-riscv64-musl.tar.gz` is a standalone static binary and passes
+# tools/ci/check_linux_binary.py --libc musl.
+[target.riscv64gc-unknown-linux-musl]
+rustflags = ["-C", "target-feature=+crt-static"]
