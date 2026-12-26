@@ -27,10 +27,9 @@ start_service() {
 
 	procd_open_instance
 	procd_set_param command /opt/easytier-eui/eui serve
-	procd_set_param env EUI_HOME=/opt/easytier-eui
-	procd_set_param env EUI_HOST="$host"
-	procd_set_param env EUI_PORT="$port"
-	procd_set_param env EUI_LOG_LEVEL="$log_level"
+	# procd_set_param env 每次调用都会重建 env 表，必须一次传入全部变量，
+	# 否则只保留最后一个（EUI_HOST/EUI_PORT/EUI_HOME 会丢失并回退默认 127.0.0.1:5666）。
+	procd_set_param env EUI_HOME=/opt/easytier-eui EUI_HOST="$host" EUI_PORT="$port" EUI_LOG_LEVEL="$log_level"
 	procd_set_param respawn
 	procd_set_param stdout 1
 	procd_set_param stderr 1

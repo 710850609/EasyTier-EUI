@@ -69,6 +69,13 @@ def main():
               "init must run /opt/easytier-eui/eui serve")
         check("EUI_HOME=/opt/easytier-eui" in init,
               "init must set EUI_HOME=/opt/easytier-eui")
+        env_lines = [line.strip() for line in init.splitlines()
+                     if line.strip().startswith("procd_set_param env ")]
+        check(len(env_lines) == 1
+              and all(token in env_lines[0] for token in
+                      ("EUI_HOME=/opt/easytier-eui", "EUI_HOST=", "EUI_PORT=", "EUI_LOG_LEVEL=")),
+              "init must pass EUI_HOME/EUI_HOST/EUI_PORT/EUI_LOG_LEVEL in one "
+              "procd_set_param env call (repeated calls overwrite the env table)")
         check("procd_set_param env EUI_FRONTEND_DIR" not in init,
               "init must not set EUI_FRONTEND_DIR (embedded frontend)")
         check("ln -sf" in init and "/usr/bin/" in init and "easytier-core" in init

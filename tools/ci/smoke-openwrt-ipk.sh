@@ -61,6 +61,11 @@ sh -n "$CTL/postinst"
 sh -n "$CTL/prerm"
 grep -q 'procd_set_param command /opt/easytier-eui/eui serve' "$ROOT/etc/init.d/easytier-eui" || fail "init command mismatch"
 grep -q 'EUI_HOME=/opt/easytier-eui' "$ROOT/etc/init.d/easytier-eui" || fail "init EUI_HOME missing"
+ENV_LINES="$(grep -c '^[[:space:]]*procd_set_param env ' "$ROOT/etc/init.d/easytier-eui" || true)"
+[ "$ENV_LINES" = "1" ] || fail "init must call procd_set_param env once (got $ENV_LINES; repeated calls overwrite env table)"
+for token in 'EUI_HOME=/opt/easytier-eui' 'EUI_HOST=' 'EUI_PORT=' 'EUI_LOG_LEVEL='; do
+  grep -q "$token" "$ROOT/etc/init.d/easytier-eui" || fail "init env missing: $token"
+done
 grep -q 'ln -sf "/usr/bin/' "$ROOT/etc/init.d/easytier-eui" || fail "init external core link missing"
 if grep -q 'procd_set_param env EUI_FRONTEND_DIR' "$ROOT/etc/init.d/easytier-eui"; then
   fail "init must not set EUI_FRONTEND_DIR (frontend is embedded)"
