@@ -51,18 +51,22 @@ jobs:
             format: ipk
             arch: x86_64
             target_path: "x86/64"
+            rust_target: x86_64-unknown-linux-musl
           - sdk: "24.10.8"
             format: ipk
             arch: aarch64_generic
             target_path: "armsr/armv8"
+            rust_target: aarch64-unknown-linux-musl
           - sdk: "25.12.7"
             format: apk
             arch: x86_64
             target_path: "x86/64"
+            rust_target: x86_64-unknown-linux-musl
           - sdk: "25.12.7"
             format: apk
             arch: aarch64_generic
             target_path: "armsr/armv8"
+            rust_target: aarch64-unknown-linux-musl
     steps:
       - uses: actions/checkout@v4
 
@@ -90,6 +94,31 @@ jobs:
           if [ -n "${INPUT_VERSION:-}" ]; then ARGS+=(--version "$INPUT_VERSION"); fi
           if [ -n "${INPUT_ET_VERSION:-}" ]; then ARGS+=(--et-version "$INPUT_ET_VERSION"); fi
           python3 tools/package/version_info.py "${ARGS[@]}"
+
+      - name: Install musl cross toolchain
+        env:
+          TARGET: ${{ matrix.rust_target }}
+        run: bash tools/ci/install-musl-cross.sh "$TARGET"
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          # Keep in sync with rust/rust-toolchain.toml
+          toolchain: "1.100.1"
+          target: ${{ matrix.rust_target }}
+
+      - name: Build eui binary for SDK packaging
+        working-directory: rust
+        env:
+          TARGET: ${{ matrix.rust_target }}
+          EUI_BUILD_VERSION: ${{ steps.version-info.outputs.version }}
+          EUI_ET_VERSION: ${{ steps.version-info.outputs.et_version }}
+          EUI_FRONTEND_DIST: ${{ github.workspace }}/frontend/dist
+          EUI_REQUIRE_FRONTEND_EMBED: "1"
+        run: |
+          set -euo pipefail
+          cargo build --release --locked -p eui --no-default-features \
+            --features serve,embed-frontend --target "$TARGET"
 
       - name: Install SDK host tools
         run: |
@@ -129,7 +158,8 @@ jobs:
         run: |
           set -euo pipefail
           ./scripts/feeds update packages luci
-          ./scripts/feeds install rust luci-base
+          ./scripts/feeds install -a -p packages
+          ./scripts/feeds install -a -p luci
           mkdir -p package/easytier-eui
           cp -a "$WORKSPACE/openwrt/." package/easytier-eui/
           make defconfig
@@ -150,10 +180,16 @@ jobs:
           fi
           # Use package-scoped EUI_PKG_* overrides: passing PKG_VERSION /
           # PKG_RELEASE globally would also rewrite feeds packages (rust/host).
+          # Bootstrapping rust/host from source inside an SDK is prohibitively
+          # slow, so the workflow passes the eui binary prebuilt with the same
+          # Rust source/toolchain; the standard package path is unchanged.
+          EUI_BIN="$WORKSPACE/rust/target/${{ matrix.rust_target }}/release/eui"
+          test -x "$EUI_BIN"
           for pkg in eui luci-app-easytier-eui istore/app-meta-easytier-eui; do
             make -j"$(nproc)" "package/easytier-eui/${pkg}/compile" V=s \
               EUI_PKG_VERSION="$PKG_VERSION" \
               EUI_PKG_RELEASE="$PKG_RELEASE" \
+              EUI_PREBUILT_EUI="$EUI_BIN" \
               EUI_LOCAL_SOURCE_DIR="$WORKSPACE" \
               EUI_FRONTEND_DIST="$WORKSPACE/frontend/dist" \
               EUI_ET_VERSION="$ET_VERSION"

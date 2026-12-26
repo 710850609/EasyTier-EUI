@@ -19,6 +19,7 @@ case "$target" in
   armv7-unknown-linux-musleabihf) asset="armv7-unknown-linux-musleabihf" ;;
   riscv64gc-unknown-linux-musl) asset="riscv64-unknown-linux-musl" ;;
   aarch64-unknown-linux-musl) asset="aarch64-unknown-linux-musl" ;;
+  x86_64-unknown-linux-musl) asset="x86_64-unknown-linux-musl" ;;
   *)
     echo "unsupported musl cross target: $target" >&2
     exit 1

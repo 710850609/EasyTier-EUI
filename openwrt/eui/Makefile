@@ -18,6 +18,11 @@ PKG_RELEASE:=$(if $(EUI_PKG_RELEASE),$(EUI_PKG_RELEASE),957009)
 EUI_LOCAL_SOURCE_DIR?=
 EUI_FRONTEND_DIST?=
 EUI_ET_VERSION?=2.7.1
+# CI-only override: use an eui binary cross-compiled by the workflow with the
+# same Rust source/toolchain instead of bootstrapping rust/host from source
+# inside every SDK job. Real buildroot/SDK source builds leave this empty and
+# use the standard rust/host + rust-package.mk path below.
+EUI_PREBUILT_EUI?=
 
 ifeq ($(strip $(EUI_LOCAL_SOURCE_DIR)),)
 PKG_SOURCE_PROTO:=git
@@ -30,11 +35,14 @@ PKG_LICENSE:=GPL-3.0-only
 PKG_LICENSE_FILES:=LICENSE
 PKG_MAINTAINER:=EasyTier-EUI <https://github.com/710850609/EasyTier-EUI>
 
+ifeq ($(strip $(EUI_PREBUILT_EUI)),)
 PKG_BUILD_DEPENDS:=rust/host
+endif
 PKG_BUILD_PARALLEL:=1
 
 include $(INCLUDE_DIR)/package.mk
 
+ifeq ($(strip $(EUI_PREBUILT_EUI)),)
 RUST_PACKAGE_MK:=$(firstword $(wildcard \
 	$(TOPDIR)/feeds/packages/lang/rust/rust-package.mk \
 	$(CURDIR)/../../lang/rust/rust-package.mk))
@@ -50,6 +58,11 @@ CARGO_PKG_VARS+= \
 	EUI_ET_VERSION=$(EUI_ET_VERSION) \
 	EUI_FRONTEND_DIST=$(PKG_BUILD_DIR)/frontend/dist \
 	EUI_REQUIRE_FRONTEND_EMBED=1
+else
+ifeq ($(wildcard $(EUI_PREBUILT_EUI)),)
+  $(error EUI_PREBUILT_EUI does not exist: $(EUI_PREBUILT_EUI))
+endif
+endif
 
 define Package/eui
   SECTION:=net
@@ -105,9 +118,21 @@ ifneq ($(strip $(EUI_FRONTEND_DIST)),)
 endif
 endef
 
+ifeq ($(strip $(EUI_PREBUILT_EUI)),)
 define Build/Compile
 	$(call Build/Compile/Cargo,rust/apps/eui)
 endef
+else
+define Build/Prepare
+	rm -rf $(PKG_BUILD_DIR)
+	mkdir -p $(PKG_BUILD_DIR)
+endef
+
+define Build/Compile
+	mkdir -p $(PKG_INSTALL_DIR)/bin
+	$(INSTALL_BIN) "$(EUI_PREBUILT_EUI)" $(PKG_INSTALL_DIR)/bin/eui
+endef
+endif
 
 define Package/eui/install
 	$(INSTALL_DIR) $(1)/opt/easytier-eui/core
