@@ -30,8 +30,10 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   # MIPS 需 build-std：固定 nightly 工具链（主线 rust-toolchain.toml 不受影响）。
-  RUST_TOOLCHAIN: nightly-2024-06-01
-  RUSTUP_TOOLCHAIN: nightly-2024-06-01
+  # 2025-11-01 是仍提供 mips/mipsel-unknown-linux-musl build-std 目标的较新 nightly；
+  # 更早的 nightly-2024-06-01 不支持 edition2024，无法解析当前依赖。
+  RUST_TOOLCHAIN: nightly-2025-11-01
+  RUSTUP_TOOLCHAIN: nightly-2025-11-01
   RUSTC_BOOTSTRAP: "1"
 
 defaults:
