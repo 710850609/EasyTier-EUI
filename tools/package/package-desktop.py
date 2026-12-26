@@ -78,6 +78,25 @@ def normalize_semver(raw, prefix=PREFIX):
     return result
 
 
+def normalize_windows_msi_semver(version, prefix=PREFIX):
+    """Windows Installer's optional numeric prerelease field is a 16-bit value.
+
+    Tauri rejects numeric prerelease identifiers > 65535 for the MSI target.
+    Fold large build identifiers into 1..65535; installer filenames and
+    BUILD_INFO keep the original unified version.
+    """
+    core, sep, pre = version.partition("-")
+    if not sep:
+        return version
+    parts = pre.split(".")
+    if len(parts) == 1 and parts[0].isdigit():
+        number = int(parts[0])
+        if number > 65535:
+            number = number % 65535 or 65535
+            return "%s-%d" % (core, number)
+    return version
+
+
 def resolve_target(raw):
     value = str(raw or "").strip()
     if not value:
@@ -300,6 +319,8 @@ def main():
     et_version = resolve_et_version(args.et_version)
     target, platform_name, arch = resolve_target(args.target)
     tauri_version = normalize_semver(build_version)
+    if platform_name == "windows":
+        tauri_version = normalize_windows_msi_semver(tauri_version)
 
     env = sanitize_signing_env(os.environ.copy())
     env["EUI_BUILD_VERSION"] = build_version
@@ -308,7 +329,6 @@ def main():
     out(PREFIX, "版本: version=%s et_version=%s target=%s tauri_semver=%s" % (
         build_version, et_version, target, tauri_version
     ))
-
     frontend = ensure_frontend(
         PREFIX, args.frontend_dist, args.build_frontend, args.skip_frontend, env
     )

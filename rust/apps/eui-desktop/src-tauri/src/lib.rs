@@ -19,6 +19,7 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Manager, RunEvent, WindowEvent, Wry};
 
+#[cfg(windows)]
 const AUTOSTART_NAME: &str = "EasyTier-EUI";
 const WINDOW_OPEN_SHIM: &str = r#"
 (function () {

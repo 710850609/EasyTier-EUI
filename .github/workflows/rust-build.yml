@@ -257,6 +257,9 @@ jobs:
     name: eui-win7-x64
     needs: [version-info, build-frontend]
     runs-on: windows-2022
+    env:
+      # Force the pinned nightly even inside rust/ (rust-toolchain.toml pins 1.100.1).
+      RUSTUP_TOOLCHAIN: nightly-2025-11-01
     steps:
       - uses: actions/checkout@v4
 

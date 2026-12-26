@@ -28,10 +28,11 @@ EUI_VERSION_CODE=1                   # Android versionCode
 | 目标 | 核心脚本 | 入口 | 主要产物 | 对应 workflow |
 |---|---|---|---|---|
 | Android | `package-android.py` | `package-android.sh` / `.cmd` | APK（arm64-v8a/x86_64）+ 兼容别名 | `rust-android.yml` |
-| Windows | `package-windows.py` | `package-windows.sh` / `.cmd` | `eui-windows-x64.zip`（可选 `eui-desktop-windows-x64.zip`） | `rust-build.yml` |
+| Windows | `package-windows.py` | `package-windows.sh` / `.cmd` | `eui-windows-x64.zip`（可选 `eui-desktop-windows-x64.zip`）；`--variant win7` 产出 `eui-win7-x64.zip` | `rust-build.yml` |
+| Tauri 桌面壳 | `package-desktop.py` | `package-desktop.sh` / `.cmd` | Windows NSIS `eui-desktop-<ver>-x64-setup.exe` + MSI；macOS `eui-desktop-<ver>-<x64\|aarch64>.dmg` | `rust-build.yml` |
 | Linux | `package-linux.py` | `package-linux.sh` / `.cmd` | `eui-linux-<arch>-<libc>.tar.gz` | `rust-build.yml` |
 | macOS | `package-macos.py` | `package-macos.sh` / `.cmd` | `eui-macos-<x64\|arm64>.tar.gz` | `rust-build.yml` |
-| 飞牛 fnOS | `package-fnos.py` | `package-fnos.sh` / `.cmd` | 标准版 + 用户版 `.fpk` | `rust-fnos.yml` |
+| 飞牛 fnOS | `package-fnos.py` | `package-fnos.sh` / `.cmd` | 标准版 + 用户版 `.fpk`（用户版使用独立 `dist-user` 前端） | `rust-fnos.yml` |
 | OpenWrt | `package-openwrt.py` | `package-openwrt.sh` / `.cmd` | `eui_<ver>_<arch>.ipk`（内嵌前端）+ `luci-app-easytier-eui_*.ipk`（JS view）+ 可选 `app-meta-easytier-eui_*.ipk` | `rust-mips.yml` / `rust-openwrt.yml` / `rust-ci.yml` |
 
 共用模块：
@@ -64,7 +65,25 @@ bash tools/package/package-android.sh --build-type both --ffi-dir /path/to/ffi-l
 ```bat
 tools\package\package-windows.cmd --offline
 tools\package\package-windows.cmd --version 2.7.020701-957009 --et-version 2.7.1 --skip-desktop
+tools\package\package-windows.cmd --variant win7 --skip-build --eui-exe rust\target\x86_64-win7-windows-msvc\release\eui.exe
 ```
+
+### Tauri 桌面壳（Windows / macOS）
+
+```bash
+bash tools/package/package-desktop.sh --target x86_64-pc-windows-msvc
+bash tools/package/package-desktop.sh --target aarch64-apple-darwin
+python3 tools/package/package-desktop.py --skip-build --bundle-dir path/to/bundle --out-dir artifacts/desktop
+```
+
+- 依赖 Tauri CLI（`tauri`、`cargo tauri` 或 `npx @tauri-apps/cli@^2`，也可用 `--tauri-bin` 指定）；
+- 自动把统一版本号规范为合法 semver（`2.7.020701-957009` → `2.7.20701-957009`）传给 Tauri config；
+  Windows MSI 仅接受 ≤ 65535 的纯数字预发布字段，超出时折算到 `1..65535`（写入 `tauri_version`），
+  安装包文件名与 `BUILD_INFO.txt` 仍保留统一应用版本；
+- 前端通过 `EUI_FRONTEND_DIST` + `EUI_REQUIRE_FRONTEND_EMBED=1` 内嵌进 `eui`，产物统一命名并写入
+  `BUILD_INFO.txt` / `checksums.txt` / `artifact-sizes.json`；
+- 未提供签名/公证凭据时输出 `signing=unsigned-preview` 的未签名预览包；macOS 的 `APPLE_*`
+  与 Windows 的 `TAURI_WINDOWS_CERTIFICATE_THUMBPRINT` 环境变量会透传给 Tauri bundler。
 
 ### Linux / macOS
 
@@ -82,6 +101,9 @@ bash build-rust.sh
 app_name=both arch=aarch64 bash build-rust.sh
 # 直接调用统一脚本
 bash tools/package/package-fnos.sh --appname both --arch x86_64 --sign-mode unsigned
+# 标准版与用户版使用各自 BASE_URI 的前端目录（默认 frontend/dist 与 frontend/dist-user）
+bash tools/package/package-fnos.sh --appname both --arch x86_64 \
+  --frontend-dist frontend/dist --user-frontend-dist frontend/dist-user
 ```
 
 `--sign-mode auto`：Linux 下存在 `developer.key`/`developer.crt`（或 `FN_DEVELOPER_KEY_BASE64`/
@@ -106,10 +128,12 @@ bash tools/package/package-openwrt.sh --eui-bin path/to/eui --arch mips_24kc --s
 ## GitHub Actions
 
 - `.github/workflows/rust-build.yml`：先解析统一版本、构建一次前端，再按平台矩阵调用
-  `package-windows.py` / `package-linux.sh` / `package-macos.sh`，并调用
-  `rust-mips.yml`、`rust-fnos.yml`、`rust-android.yml`；
-- `.github/workflows/rust-fnos.yml`：裁剪 `eui cgi` 后调用 `package-fnos.sh --appname both`，
-  解码 `FN_DEVELOPER_KEY_BASE64` / `FN_DEVELOPER_CRT_BASE64` 并自动签名；
+  `package-windows.py` / `package-linux.sh` / `package-macos.sh`；另含 `eui-win7-x64`
+  （固定 `nightly-2025-11-01` + `-Z build-std`）、`eui-desktop-*`（Tauri bundler）
+  和 tag/手动触发的 `release` 汇总发布作业；并调用 `rust-mips.yml`、`rust-fnos.yml`、`rust-android.yml`；
+- `.github/workflows/rust-fnos.yml`：显式构建标准版与用户版前端（`dist` / `dist-user`），裁剪
+  `eui cgi` 后调用 `package-fnos.sh --appname both`，解码 `FN_DEVELOPER_KEY_BASE64` /
+  `FN_DEVELOPER_CRT_BASE64` 并自动签名；
 - `.github/workflows/rust-mips.yml`：保留 `-Z build-std` 的 MIPS 编译步骤（先构建前端并启用
   `serve,embed-frontend`），打包统一调用 `package-openwrt.sh`；
 - `.github/workflows/rust-openwrt.yml`：24.10 ipk / 25.12 apk × x86_64 / aarch64_generic SDK 矩阵构建；
@@ -118,3 +142,10 @@ bash tools/package/package-openwrt.sh --eui-bin path/to/eui --arch mips_24kc --s
   构建双 ABI FFI 并校验源码版本 → `package-android.sh` 打包 APK。
 
 所有 workflow 均可通过 `version` / `et_version` 输入覆盖 `version.env`；未传时自动读取 `version.env`。
+
+已知限制：
+
+- glibc 产物目前在 `ubuntu-22.04` / 交叉工具链上构建，符号版本最高为 glibc 2.35，尚未达到计划中的
+  glibc 2.28 基线；发布说明中不得标注为“glibc 2.28 兼容产物”；
+- Docker 镜像/多架构 manifest 构建按当前范围暂不接入 Rust workflow；
+- 桌面壳缺少签名/公证凭据时只产出 `unsigned-preview` 预览包。
