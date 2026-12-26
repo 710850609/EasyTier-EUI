@@ -22,6 +22,11 @@ pub fn is_android() -> bool {
     std::env::var_os("ANDROID_ARGUMENT").is_some() || std::env::var_os("ANDROID_ROOT").is_some()
 }
 
+/// 是否 OpenWrt / ImmortalWrt（`/etc/openwrt_release`）。
+pub fn is_openwrt() -> bool {
+    is_linux() && std::path::Path::new("/etc/openwrt_release").exists()
+}
+
 /// 是否飞牛 fnOS（内核 release 含 `trim`）。
 pub fn is_fn_system() -> bool {
     if is_docker() || !is_linux() {

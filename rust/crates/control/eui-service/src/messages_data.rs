@@ -108,6 +108,8 @@ pub(crate) fn texts(key: &str) -> Option<[&'static str; 5]> {
         "update.installing_deps" => ["正在安装依赖...", "正在安裝依賴...", "Installing dependencies...", "Abhängigkeiten werden installiert...", "Installation des dépendances..."],
         "update.invalid_version_tag" => ["版本标签错误", "版本標籤錯誤", "Invalid version tag", "Ungültiger Versions-Tag", "Balise de version invalide"],
         "update.lite_not_supported" => ["残血版不支持自更新", "殘血版不支援自更新", "Lite version does not support self-update", "Lite-Version unterstützt keine Selbstaktualisierung", "La version Lite ne prend pas en charge l'auto-mise à jour"],
+        "update.openwrt_use_package_manager" => ["OpenWrt 请通过 opkg/apk 更新 EasyTier-EUI", "OpenWrt 請透過 opkg/apk 更新 EasyTier-EUI", "On OpenWrt, update EasyTier-EUI via opkg/apk", "Unter OpenWrt aktualisieren Sie EasyTier-EUI bitte über opkg/apk", "Sous OpenWrt, mettez à jour EasyTier-EUI via opkg/apk"],
+        "update.macos_desktop_use_dmg" => ["macOS 桌面版请下载新的 DMG 安装包更新", "macOS 桌面版請下載新的 DMG 安裝包更新", "On macOS desktop, update by installing the new DMG package", "Aktualisieren Sie die macOS-Desktop-Version über das neue DMG-Paket", "Sur macOS, mettez à jour l'application de bureau avec le nouveau paquet DMG"],
         "update.preparing" => ["准备更新...", "準備更新...", "Preparing update...", "Update wird vorbereitet...", "Préparation de la mise à jour..."],
         "update.starting_upgrade_script" => ["正在启动升级脚本", "正在啟動升級指令碼", "Starting upgrade script", "Upgrade-Skript wird gestartet", "Lancement du script de mise à niveau"],
         "update.update_completed" => ["更新到 {ver_tag} 版本完成", "更新到 {ver_tag} 版本完成", "Updated to {ver_tag}", "Auf Version {ver_tag} aktualisiert", "Mis à jour vers la version {ver_tag}"],

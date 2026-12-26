@@ -91,6 +91,18 @@ impl EtEuiService {
                 message(lang, "update.lite_not_supported", &[]),
             ));
         }
+        if eui_platform::env::is_openwrt() {
+            return Err(ApiError::new(
+                500,
+                message(lang, "update.openwrt_use_package_manager", &[]),
+            ));
+        }
+        if cfg!(target_os = "macos") && current_exe_in_macos_app_bundle() {
+            return Err(ApiError::new(
+                500,
+                message(lang, "update.macos_desktop_use_dmg", &[]),
+            ));
+        }
 
         let task = Arc::new(UpdateTask::new(&self.layout, lang));
         task.update_progress(0, Some(&message(lang, "update.init_task", &[])));
@@ -300,6 +312,48 @@ fn refresh_release_cache(layout: &Layout) -> Value {
     fetched
 }
 
+fn release_asset_keys(filename: &str, ver: &str) -> Vec<String> {
+    let mut keys = Vec::new();
+    let generic = filename
+        .replace("EasyTier-EUI-", "")
+        .replace(&format!("-{ver}"), "")
+        .replace(".zip", "")
+        .replace(".fpk", "")
+        .replace(".apk", "");
+    if !generic.is_empty() {
+        keys.push(generic);
+    }
+    let lower = filename.to_ascii_lowercase();
+    let aliases: &[(&str, &str)] = &[
+        ("eui-linux-x64-glibc.tar.gz", "linux-x86_64"),
+        ("eui-linux-arm64-glibc.tar.gz", "linux-aarch64"),
+        ("eui-linux-armv7-glibc.tar.gz", "linux-armv7"),
+        ("eui-linux-riscv64-glibc.tar.gz", "linux-riscv64"),
+        ("eui-linux-x64-musl.tar.gz", "linux-musl-x86_64"),
+        ("eui-linux-arm64-musl.tar.gz", "linux-musl-aarch64"),
+        ("eui-linux-armv7-musl.tar.gz", "linux-musl-armv7"),
+        ("eui-linux-riscv64-musl.tar.gz", "linux-musl-riscv64"),
+        ("eui-macos-x64.tar.gz", "macos-headless-x86_64"),
+        ("eui-macos-arm64.tar.gz", "macos-headless-aarch64"),
+        ("eui-windows-x64.zip", "windows-headless-x86_64"),
+        ("eui-win7-x64.zip", "windows-win7-x86_64"),
+    ];
+    for (name, key) in aliases {
+        if lower == *name {
+            keys.push((*key).to_string());
+        }
+    }
+    if lower.starts_with("eui-desktop-") && lower.ends_with("-x64.dmg") {
+        keys.push("macos-x86_64".to_string());
+    }
+    if lower.starts_with("eui-desktop-") && lower.ends_with("-aarch64.dmg") {
+        keys.push("macos-aarch64".to_string());
+    }
+    keys.sort();
+    keys.dedup();
+    keys
+}
+
 fn fetch_release_info(layout: &Layout) -> Option<Value> {
     let mut release_info = empty_release_info();
     if let Some(obj) = release_info.as_object_mut() {
@@ -354,19 +408,14 @@ fn fetch_release_info(layout: &Layout) -> Option<Value> {
             total_download += count;
             if need_prerelease || need_release {
                 let filename = asset.get("name").and_then(|v| v.as_str()).unwrap_or("");
-                let platform_arch = filename
-                    .replace("EasyTier-EUI-", "")
-                    .replace(&format!("-{ver}"), "")
-                    .replace(".zip", "")
-                    .replace(".fpk", "")
-                    .replace(".apk", "");
-                assets.insert(
-                    platform_arch,
-                    json!({
-                        "download_url": asset.get("browser_download_url").cloned().unwrap_or(Value::Null),
-                        "download_count": count,
-                    }),
-                );
+                let asset_value = json!({
+                    "download_url": asset.get("browser_download_url").cloned().unwrap_or(Value::Null),
+                    "download_count": count,
+                    "file_name": filename,
+                });
+                for key in release_asset_keys(filename, &ver) {
+                    assets.insert(key, asset_value.clone());
+                }
             }
         }
         if need_prerelease || need_release {
@@ -460,26 +509,33 @@ fn do_update(layout: &Layout, task: &UpdateTask, ver_tag: &str, lang: Lang) -> R
             .parent()
             .map(Path::to_path_buf)
             .unwrap_or_else(|| layout.base().to_path_buf());
-        let backend_path = app_root.join("backend");
-        let frontend_path = app_root.join("frontend");
         task.update_progress(85, Some(&message(lang, "update.updating_backend", &[])));
-        copy_tree(&app_dir.join("backend"), &backend_path)?;
-        task.update_progress(92, Some(&message(lang, "update.updating_frontend", &[])));
-        copy_tree(&app_dir.join("frontend"), &frontend_path)?;
-        task.update_progress(97, Some(&message(lang, "update.installing_deps", &[])));
-        let pip = backend_path.join(".venv").join("bin").join("pip");
-        let wheels = backend_path.join("wheels");
-        let reqs = backend_path.join("requirements-base.txt");
-        let _ = eui_process::command::run_cmd(
-            &pip.to_string_lossy(),
-            &[
-                "install",
-                "--no-index",
-                &format!("--find-links={}", wheels.to_string_lossy()),
-                "-r",
-                &reqs.to_string_lossy(),
-            ],
-        );
+        if app_dir.join("backend").is_dir() {
+            // Legacy Python fnOS package layout.
+            let backend_path = app_root.join("backend");
+            let frontend_path = app_root.join("frontend");
+            copy_tree(&app_dir.join("backend"), &backend_path)?;
+            task.update_progress(92, Some(&message(lang, "update.updating_frontend", &[])));
+            copy_tree(&app_dir.join("frontend"), &frontend_path)?;
+            task.update_progress(97, Some(&message(lang, "update.installing_deps", &[])));
+            let pip = backend_path.join(".venv").join("bin").join("pip");
+            let wheels = backend_path.join("wheels");
+            let reqs = backend_path.join("requirements-base.txt");
+            let _ = eui_process::command::run_cmd(
+                &pip.to_string_lossy(),
+                &[
+                    "install",
+                    "--no-index",
+                    &format!("--find-links={}", wheels.to_string_lossy()),
+                    "-r",
+                    &reqs.to_string_lossy(),
+                ],
+            );
+        } else {
+            // Rust fnOS package layout: app.tgz contains bin/eui + core/cli,
+            // frontend/, ui/ (index.cgi/config).
+            apply_rust_fn_os_update(&app_dir, &app_root)?;
+        }
         task.set_completed(Some(&message(
             lang,
             "update.update_completed",
@@ -493,7 +549,12 @@ fn do_update(layout: &Layout, task: &UpdateTask, ver_tag: &str, lang: Lang) -> R
         Ok(())
     } else {
         task.update_progress(78, Some(&message(lang, "update.extracting", &[])));
-        zip::extract_zip(&download_file, &extract_dir).map_err(|e| e.to_string())?;
+        let is_tar_gz = filename.ends_with(".tar.gz") || filename.ends_with(".tgz");
+        if is_tar_gz {
+            extract_tar_gz(&download_file, &extract_dir)?;
+        } else {
+            zip::extract_zip(&download_file, &extract_dir).map_err(|e| e.to_string())?;
+        }
 
         task.update_progress(90, Some(&message(lang, "update.copying_files", &[])));
         let app_path = layout
@@ -503,9 +564,13 @@ fn do_update(layout: &Layout, task: &UpdateTask, ver_tag: &str, lang: Lang) -> R
             .unwrap_or_else(|| layout.base().to_path_buf());
         #[cfg(windows)]
         {
-            let app_root = find_windows_update_root(&extract_dir)?;
+            let app_root = find_update_root(&extract_dir)?;
             let current_exe = current_exe_name();
-            let update_exe = find_windows_update_exe(&app_root, &current_exe)?;
+            let update_exe = find_update_exe(
+                &app_root,
+                &current_exe,
+                &["eui-desktop.exe", "eui.exe", "EasyTier-EUI.exe"],
+            )?;
             let update_dir = app_path.join("_update");
             if update_dir.exists() {
                 std::fs::remove_dir_all(&update_dir).map_err(|e| e.to_string())?;
@@ -534,72 +599,115 @@ fn do_update(layout: &Layout, task: &UpdateTask, ver_tag: &str, lang: Lang) -> R
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null());
-            // Strip CGI/CGI-like env vars (aligned with `_clean_env_for_upgrade`).
-            for (k, _) in std::env::vars_os() {
-                let key = k.to_string_lossy().to_string();
-                if key.starts_with("_PYI")
-                    || key.starts_with("LD_LIBRARY_PATH")
-                    || key.starts_with("REQUEST_")
-                    || key.starts_with("QUERY_")
-                    || key.starts_with("CONTENT_")
-                    || key.starts_with("HTTP_")
-                    || key.starts_with("SERVER_")
-                {
-                    cmd.env_remove(&key);
-                }
-            }
+            strip_upgrade_env(&mut cmd);
             cmd.spawn().map_err(|e| e.to_string())?;
             task.set_completed(Some(&message(lang, "update.completed", &[])));
-            // Exit after the progress file is flushed so upgrade.bat can replace
-            // the running executable and start the new version.
-            std::thread::spawn(|| {
-                std::thread::sleep(std::time::Duration::from_millis(1200));
-                std::process::exit(0);
-            });
+            schedule_self_exit();
             Ok(())
         }
         #[cfg(not(windows))]
         {
-            copy_tree(&extract_dir.join("EasyTier-EUI"), &app_path.join("_update"))?;
-            let upgrade_script = layout.upgrade_script_path();
-            if upgrade_script.exists() {
-                let script_name =
-                    file_name_str(&upgrade_script).unwrap_or_else(|| "upgrade.sh".into());
-                let persistent = app_path.join(&script_name);
-                std::fs::create_dir_all(&app_path).map_err(|e| e.to_string())?;
-                std::fs::copy(&upgrade_script, &persistent).map_err(|e| e.to_string())?;
-
-                task.update_progress(
-                    97,
-                    Some(&message(lang, "update.starting_upgrade_script", &[])),
-                );
-                let mut cmd = std::process::Command::new("sh");
-                cmd.arg(&persistent);
-                cmd.arg(&app_path)
-                    .current_dir(&app_path)
-                    .stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null());
-                // Strip PyInstaller/CGI env vars (aligned with `_clean_env_for_upgrade`).
-                for (k, _) in std::env::vars_os() {
-                    let key = k.to_string_lossy().to_string();
-                    if key.starts_with("_PYI")
-                        || key.starts_with("LD_LIBRARY_PATH")
-                        || key.starts_with("REQUEST_")
-                        || key.starts_with("QUERY_")
-                        || key.starts_with("CONTENT_")
-                        || key.starts_with("HTTP_")
-                        || key.starts_with("SERVER_")
-                    {
-                        cmd.env_remove(&key);
-                    }
-                }
-                cmd.spawn().map_err(|e| e.to_string())?;
+            let app_root = find_update_root(&extract_dir)?;
+            let current_exe = current_exe_name();
+            let update_exe = find_update_exe(&app_root, &current_exe, &["eui", "EasyTier-EUI"])?;
+            let update_dir = app_path.join("_update");
+            if update_dir.exists() {
+                std::fs::remove_dir_all(&update_dir).map_err(|e| e.to_string())?;
             }
+            copy_tree(&app_root, &update_dir)?;
+            let source_name = file_name_str(&update_exe).unwrap_or_else(|| current_exe.clone());
+            if source_name != current_exe {
+                let staged = update_dir.join(&current_exe);
+                std::fs::copy(update_dir.join(&source_name), &staged).map_err(|e| e.to_string())?;
+            }
+            let script_path = app_path.join("upgrade.sh");
+            let restart_args = if current_exe == "eui" { "serve" } else { "" };
+            let script = unix_upgrade_script(&app_path, &current_exe, restart_args);
+            std::fs::create_dir_all(&app_path).map_err(|e| e.to_string())?;
+            std::fs::write(&script_path, script).map_err(|e| e.to_string())?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&script_path, std::fs::Permissions::from_mode(0o755))
+                    .map_err(|e| e.to_string())?;
+            }
+
+            task.update_progress(
+                97,
+                Some(&message(lang, "update.starting_upgrade_script", &[])),
+            );
+            let mut cmd = std::process::Command::new("sh");
+            cmd.arg(&script_path)
+                .current_dir(&app_path)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null());
+            strip_upgrade_env(&mut cmd);
+            #[cfg(unix)]
+            {
+                use std::os::unix::process::CommandExt;
+                unsafe {
+                    cmd.pre_exec(|| {
+                        libc::setsid();
+                        Ok(())
+                    });
+                }
+            }
+            cmd.spawn().map_err(|e| e.to_string())?;
             task.set_completed(Some(&message(lang, "update.completed", &[])));
+            schedule_self_exit();
             Ok(())
         }
     }
+}
+
+fn apply_rust_fn_os_update(app_dir: &Path, app_root: &Path) -> Result<(), String> {
+    for sub in ["bin", "frontend", "ui"] {
+        let src = app_dir.join(sub);
+        if src.is_dir() {
+            copy_tree(&src, &app_root.join(sub))?;
+        }
+    }
+    Ok(())
+}
+
+fn strip_upgrade_env(cmd: &mut std::process::Command) {
+    for (k, _) in std::env::vars_os() {
+        let key = k.to_string_lossy().to_string();
+        if key.starts_with("_PYI")
+            || key.starts_with("LD_LIBRARY_PATH")
+            || key.starts_with("REQUEST_")
+            || key.starts_with("QUERY_")
+            || key.starts_with("CONTENT_")
+            || key.starts_with("HTTP_")
+            || key.starts_with("SERVER_")
+        {
+            cmd.env_remove(&key);
+        }
+    }
+}
+
+fn schedule_self_exit() {
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_millis(1200));
+        std::process::exit(0);
+    });
+}
+
+fn current_exe_in_macos_app_bundle() -> bool {
+    if !cfg!(target_os = "macos") {
+        return false;
+    }
+    std::env::current_exe()
+        .map(|p| {
+            p.components().any(|c| {
+                c.as_os_str()
+                    .to_string_lossy()
+                    .to_ascii_lowercase()
+                    .ends_with(".app")
+            })
+        })
+        .unwrap_or(false)
 }
 
 fn current_exe_name() -> String {
@@ -612,8 +720,9 @@ fn current_exe_name() -> String {
 fn self_update_asset_keys_for(
     os: &str,
     exe_name: &str,
-    sys_name: &str,
     arch_name: &str,
+    is_musl: bool,
+    is_fnos: bool,
 ) -> Vec<String> {
     if os == "windows" {
         if exe_name.eq_ignore_ascii_case("eui.exe") {
@@ -632,13 +741,26 @@ fn self_update_asset_keys_for(
         } else {
             vec![format!("windows-{arch_name}")]
         }
+    } else if os == "android" {
+        vec![format!("android-{arch_name}")]
+    } else if os == "macos" {
+        vec![format!("macos-headless-{arch_name}")]
+    } else if is_fnos {
+        vec![format!("fnos-{arch_name}")]
+    } else if os == "linux" {
+        let glibc = format!("linux-{arch_name}");
+        let musl = format!("linux-musl-{arch_name}");
+        if is_musl {
+            vec![musl, glibc]
+        } else {
+            vec![glibc, musl]
+        }
     } else {
-        vec![format!("{sys_name}-{arch_name}")]
+        vec![format!("{os}-{arch_name}")]
     }
 }
 
-#[cfg(any(windows, test))]
-fn find_windows_update_root(extract_dir: &Path) -> Result<PathBuf, String> {
+fn find_update_root(extract_dir: &Path) -> Result<PathBuf, String> {
     let preferred = extract_dir.join("EasyTier-EUI");
     if preferred.is_dir() {
         return Ok(preferred);
@@ -657,19 +779,76 @@ fn find_windows_update_root(extract_dir: &Path) -> Result<PathBuf, String> {
     Ok(extract_dir.to_path_buf())
 }
 
-#[cfg(any(windows, test))]
-fn find_windows_update_exe(root: &Path, current_exe: &str) -> Result<PathBuf, String> {
+fn find_update_exe(root: &Path, current_exe: &str, candidates: &[&str]) -> Result<PathBuf, String> {
     let direct = root.join(current_exe);
     if direct.is_file() {
         return Ok(direct);
     }
-    for name in ["eui-desktop.exe", "eui.exe", "EasyTier-EUI.exe"] {
+    for name in candidates {
         let candidate = root.join(name);
         if candidate.is_file() {
             return Ok(candidate);
         }
     }
     Err(format!("更新包中未找到可执行文件（期望 {current_exe}）"))
+}
+
+#[cfg(any(unix, test))]
+fn shell_single_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+#[cfg(any(unix, test))]
+fn unix_upgrade_script(app_path: &Path, exe_name: &str, restart_args: &str) -> String {
+    format!(
+        "#!/bin/sh\n\
+set -e\n\
+APP_DIR={app_dir}\n\
+EXE_NAME={exe_name}\n\
+RESTART_ARGS={restart_args}\n\
+UPDATE_DIR=\"$APP_DIR/_update\"\n\
+LOG_DIR=\"$APP_DIR/logs\"\n\
+SCRIPT_NAME=upgrade.sh\n\
+mkdir -p \"$LOG_DIR\"\n\
+log() {{ echo \"$(date '+%Y-%m-%d %H:%M:%S') - [$SCRIPT_NAME] - $*\" >> \"$LOG_DIR/app.log\"; }}\n\
+log \"execute\"\n\
+WAIT_SEC=0\n\
+while pgrep -x \"$EXE_NAME\" >/dev/null 2>&1; do\n\
+  if [ \"$WAIT_SEC\" -ge 5 ]; then\n\
+    log \"wait timeout, force killing old process\"\n\
+    pkill -9 -x \"$EXE_NAME\" 2>/dev/null || true\n\
+    KILL_WAIT=0\n\
+    while pgrep -x \"$EXE_NAME\" >/dev/null 2>&1; do\n\
+      if [ \"$KILL_WAIT\" -ge 5 ]; then log \"ERROR old process still running\"; exit 1; fi\n\
+      sleep 1; KILL_WAIT=$((KILL_WAIT + 1))\n\
+    done\n\
+    break\n\
+  fi\n\
+  log \"waiting old process exit... ($WAIT_SEC s)\"\n\
+  sleep 1; WAIT_SEC=$((WAIT_SEC + 1))\n\
+done\n\
+log \"old process exited, replacing binary\"\n\
+if [ -f \"$UPDATE_DIR/$EXE_NAME\" ]; then\n\
+  mv -f \"$UPDATE_DIR/$EXE_NAME\" \"$APP_DIR/$EXE_NAME\"\n\
+  chmod +x \"$APP_DIR/$EXE_NAME\"\n\
+else\n\
+  log \"ERROR update file missing $UPDATE_DIR/$EXE_NAME\"\n\
+  exit 1\n\
+fi\n\
+rm -rf \"$UPDATE_DIR\"\n\
+log \"restarted\"\n\
+cd \"$APP_DIR\"\n\
+if [ -n \"$RESTART_ARGS\" ]; then\n\
+  nohup \"./$EXE_NAME\" $RESTART_ARGS >/dev/null 2>&1 &\n\
+else\n\
+  nohup \"./$EXE_NAME\" >/dev/null 2>&1 &\n\
+fi\n\
+sleep 2\n\
+rm -f -- \"$0\"\n",
+        app_dir = shell_single_quote(&app_path.to_string_lossy()),
+        exe_name = shell_single_quote(exe_name),
+        restart_args = shell_single_quote(restart_args),
+    )
 }
 
 #[cfg(any(windows, test))]
@@ -772,15 +951,6 @@ fn get_self_update_url(
     is_release: bool,
     lang: Lang,
 ) -> Result<(String, String, String), String> {
-    let mut sys_name = if eui_platform::env::is_android() {
-        "android".to_string()
-    } else if cfg!(target_os = "windows") {
-        "windows".into()
-    } else if cfg!(target_os = "macos") {
-        "macos".into()
-    } else {
-        "linux".into()
-    };
     let arch_name = match std::env::consts::ARCH {
         "x86_64" | "amd64" => "x86_64",
         "x86" => "x86",
@@ -789,12 +959,6 @@ fn get_self_update_url(
         "arm" => "armv7",
         other => other,
     };
-    if eui_platform::env::is_fn_system() {
-        sys_name = "fnos".into();
-    }
-    if eui_platform::env::is_musl() {
-        sys_name = format!("{sys_name}-musl");
-    }
     let svc = EtEuiService::new(layout);
     let info = svc.get_release_info(&json!({ "refresh": "true" }));
     let key = if is_release {
@@ -806,8 +970,9 @@ fn get_self_update_url(
     let keys = self_update_asset_keys_for(
         std::env::consts::OS,
         &current_exe_name(),
-        &sys_name,
         arch_name,
+        eui_platform::env::is_musl(),
+        eui_platform::env::is_fn_system(),
     );
     let mut download_url = String::new();
     for asset_key in &keys {
@@ -897,15 +1062,34 @@ fn do_download_eui(
         },
     )?;
 
-    if platform == "fnos" || platform == "android" {
+    if platform == "fnos" || platform == "android" || platform == "macos" {
         task.update_progress(95, Some(&message(lang, "download.preparing", &[])));
         let name = file_name_str(&download_file).unwrap_or_default();
         task.set_completed(&download_file.to_string_lossy(), &name);
         return Ok(());
     }
 
-    task.update_progress(90, Some(&message(lang, "download.merging_package", &[])));
     let name = file_name_str(&download_file).unwrap_or_default();
+    if platform == "linux" || platform == "linux-musl" {
+        if profile.is_empty() {
+            task.update_progress(95, Some(&message(lang, "download.preparing", &[])));
+            task.set_completed(&download_file.to_string_lossy(), &name);
+            return Ok(());
+        }
+        task.update_progress(90, Some(&message(lang, "download.merging_package", &[])));
+        let merge_name = if let Some(stripped) = name.strip_suffix(".tar.gz") {
+            format!("{stripped}_merge.tar.gz")
+        } else {
+            format!("{name}_merge.tar.gz")
+        };
+        let output_file = layout.download_temp_dir().join(&merge_name);
+        merge_lite_tar_gz(layout, profile, &download_file, &output_file)?;
+        task.update_progress(95, Some(&message(lang, "download.merging_package", &[])));
+        task.set_completed(&output_file.to_string_lossy(), &name);
+        return Ok(());
+    }
+
+    task.update_progress(90, Some(&message(lang, "download.merging_package", &[])));
     let merge_name = name.replace(".zip", "_merge.zip");
     let output_file = layout.download_temp_dir().join(&merge_name);
     merge_lite_package(layout, profile, &download_file, &output_file)?;
@@ -947,12 +1131,29 @@ where
             &[("arch", arch), ("list_str", &py_list_str(&arches))],
         ));
     }
-    let mut file_name = format!("EasyTier-EUI-{platform}-{arch}-{version}.zip");
-    if platform == "fnos" {
-        file_name = file_name.replace(".zip", ".fpk");
-    } else if platform == "android" {
-        file_name = file_name.replace(".zip", ".apk");
-    }
+    let url_name = download_url
+        .rsplit('/')
+        .next()
+        .filter(|name| !name.is_empty())
+        .unwrap_or("");
+    let file_name = if !url_name.is_empty() {
+        url_name.to_string()
+    } else if platform == "macos" {
+        format!(
+            "eui-desktop-{version}-{}.dmg",
+            if arch == "aarch64" { "aarch64" } else { "x64" }
+        )
+    } else {
+        let mut fallback = format!("EasyTier-EUI-{platform}-{arch}-{version}.zip");
+        if platform == "fnos" {
+            fallback = fallback.replace(".zip", ".fpk");
+        } else if platform == "android" {
+            fallback = fallback.replace(".zip", ".apk");
+        } else if platform == "linux" || platform == "linux-musl" {
+            fallback = fallback.replace(".zip", ".tar.gz");
+        }
+        fallback
+    };
     let download_file = layout.download_dir().join(&file_name);
     if download_file.exists() {
         return Ok(download_file);
@@ -966,6 +1167,52 @@ where
         progress(p);
     })?;
     Ok(download_file)
+}
+
+fn merge_lite_tar_gz(
+    layout: &Layout,
+    profile: &str,
+    lite_package: &Path,
+    output_file: &Path,
+) -> Result<(), String> {
+    let temp_dir = layout
+        .download_temp_dir()
+        .join(format!("tar-merge-{}", now_ms()));
+    let _ = std::fs::remove_dir_all(&temp_dir);
+    extract_tar_gz(lite_package, &temp_dir)?;
+    let root = find_update_root(&temp_dir)?;
+    if !profile.is_empty() {
+        let cfg = ConfigService::new(layout);
+        let tmp_copy = cfg.share_config_path(profile).map_err(|e| e.to_string())?;
+        let target = root.join("config").join(profile);
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        std::fs::copy(&tmp_copy, &target).map_err(|e| e.to_string())?;
+    }
+    let mut entries = Vec::new();
+    for entry in std::fs::read_dir(&temp_dir).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        entries.push(entry.file_name());
+    }
+    if entries.is_empty() {
+        return Err("empty update package".to_string());
+    }
+    if let Some(parent) = output_file.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let mut cmd = std::process::Command::new("tar");
+    cmd.arg("-czf").arg(output_file).arg("-C").arg(&temp_dir);
+    for entry in &entries {
+        cmd.arg(entry);
+    }
+    let status = cmd.status().map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_dir_all(&temp_dir);
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("pack {} failed", output_file.display()))
+    }
 }
 
 fn merge_lite_package(
@@ -1079,17 +1326,47 @@ mod tests {
     }
 
     #[test]
-    fn self_update_asset_keys_match_windows_desktop_and_headless() {
+    fn release_asset_keys_cover_current_artifacts() {
+        let keys = release_asset_keys("eui-linux-x64-musl.tar.gz", "2.7.020701-957009");
+        assert!(keys.contains(&"linux-musl-x86_64".to_string()));
+        let keys = release_asset_keys("eui-linux-arm64-glibc.tar.gz", "2.7.020701-957009");
+        assert!(keys.contains(&"linux-aarch64".to_string()));
+        let keys = release_asset_keys("eui-macos-arm64.tar.gz", "2.7.020701-957009");
+        assert!(keys.contains(&"macos-headless-aarch64".to_string()));
+        let keys = release_asset_keys(
+            "eui-desktop-2.7.020701-957009-aarch64.dmg",
+            "2.7.020701-957009",
+        );
+        assert!(keys.contains(&"macos-aarch64".to_string()));
+        let keys = release_asset_keys(
+            "EasyTier-EUI-windows-x86_64-2.7.020701-957009.zip",
+            "2.7.020701-957009",
+        );
+        assert!(keys.contains(&"windows-x86_64".to_string()));
+        let keys = release_asset_keys(
+            "EasyTier-EUI-fnos-x86_64-2.7.020701-957009.fpk",
+            "2.7.020701-957009",
+        );
+        assert!(keys.contains(&"fnos-x86_64".to_string()));
+        let keys = release_asset_keys(
+            "EasyTier-EUI-android-aarch64-2.7.020701-957009.apk",
+            "2.7.020701-957009",
+        );
+        assert!(keys.contains(&"android-aarch64".to_string()));
+    }
+
+    #[test]
+    fn self_update_asset_keys_match_platforms() {
         assert_eq!(
-            self_update_asset_keys_for("windows", "eui-desktop.exe", "windows", "x86_64"),
+            self_update_asset_keys_for("windows", "eui-desktop.exe", "x86_64", false, false),
             vec!["windows-x86_64"]
         );
         assert_eq!(
-            self_update_asset_keys_for("windows", "EasyTier-EUI.exe", "windows", "x86_64"),
+            self_update_asset_keys_for("windows", "EasyTier-EUI.exe", "x86_64", false, false),
             vec!["windows-x86_64"]
         );
         assert_eq!(
-            self_update_asset_keys_for("windows", "eui.exe", "windows", "x86_64"),
+            self_update_asset_keys_for("windows", "eui.exe", "x86_64", false, false),
             vec![
                 "windows-headless-x86_64",
                 "eui-windows-x64",
@@ -1097,8 +1374,24 @@ mod tests {
             ]
         );
         assert_eq!(
-            self_update_asset_keys_for("linux", "eui", "linux-musl", "aarch64"),
-            vec!["linux-musl-aarch64"]
+            self_update_asset_keys_for("linux", "eui", "x86_64", true, false),
+            vec!["linux-musl-x86_64", "linux-x86_64"]
+        );
+        assert_eq!(
+            self_update_asset_keys_for("linux", "eui", "aarch64", false, false),
+            vec!["linux-aarch64", "linux-musl-aarch64"]
+        );
+        assert_eq!(
+            self_update_asset_keys_for("macos", "eui", "aarch64", false, false),
+            vec!["macos-headless-aarch64"]
+        );
+        assert_eq!(
+            self_update_asset_keys_for("linux", "eui", "x86_64", true, true),
+            vec!["fnos-x86_64"]
+        );
+        assert_eq!(
+            self_update_asset_keys_for("android", "eui", "aarch64", false, false),
+            vec!["android-aarch64"]
         );
     }
 
@@ -1112,13 +1405,23 @@ mod tests {
         let legacy = dir.join("EasyTier-EUI");
         std::fs::create_dir_all(&legacy).unwrap();
         std::fs::write(legacy.join("eui-desktop.exe"), b"new").unwrap();
-        assert_eq!(find_windows_update_root(&dir).unwrap(), legacy);
+        assert_eq!(find_update_root(&dir).unwrap(), legacy);
         assert_eq!(
-            find_windows_update_exe(&legacy, "eui-desktop.exe").unwrap(),
+            find_update_exe(
+                &legacy,
+                "eui-desktop.exe",
+                &["eui-desktop.exe", "eui.exe", "EasyTier-EUI.exe"]
+            )
+            .unwrap(),
             legacy.join("eui-desktop.exe")
         );
         assert_eq!(
-            find_windows_update_exe(&legacy, "EasyTier-EUI.exe").unwrap(),
+            find_update_exe(
+                &legacy,
+                "EasyTier-EUI.exe",
+                &["eui-desktop.exe", "eui.exe", "EasyTier-EUI.exe"]
+            )
+            .unwrap(),
             legacy.join("eui-desktop.exe")
         );
 
@@ -1126,9 +1429,9 @@ mod tests {
         let headless = single.join("eui-windows-x64");
         std::fs::create_dir_all(&headless).unwrap();
         std::fs::write(headless.join("eui.exe"), b"new").unwrap();
-        assert_eq!(find_windows_update_root(&single).unwrap(), headless);
+        assert_eq!(find_update_root(&single).unwrap(), headless);
         assert_eq!(
-            find_windows_update_exe(&headless, "eui.exe").unwrap(),
+            find_update_exe(&headless, "eui.exe", &["eui", "EasyTier-EUI"]).unwrap(),
             headless.join("eui.exe")
         );
         let _ = std::fs::remove_dir_all(&dir);
@@ -1149,5 +1452,48 @@ mod tests {
         assert!(headless.contains(r#"set "RESTART_ARGS=serve""#));
         assert_eq!(windows_restart_args("eui.exe"), "serve");
         assert_eq!(windows_restart_args("eui-desktop.exe"), "");
+    }
+
+    #[test]
+    fn unix_upgrade_script_contains_target_and_restart_args() {
+        let script = unix_upgrade_script(Path::new("/opt/easytier-eui"), "eui", "serve");
+        assert!(script.contains("APP_DIR='/opt/easytier-eui'"));
+        assert!(script.contains("EXE_NAME='eui'"));
+        assert!(script.contains("RESTART_ARGS='serve'"));
+        assert!(script.contains("pgrep -x \"$EXE_NAME\""));
+        assert!(script.contains("pkill -9 -x \"$EXE_NAME\""));
+        assert!(script.contains("nohup \"./$EXE_NAME\" $RESTART_ARGS"));
+        assert_eq!(shell_single_quote("a'b"), "'a'\\''b'");
+    }
+
+    #[test]
+    fn fnos_rust_update_copies_bin_frontend_ui() {
+        let dir = std::env::temp_dir().join(format!(
+            "eui-fnos-update-test-{}-{}",
+            std::process::id(),
+            now_ms()
+        ));
+        let app_dir = dir.join("app");
+        let app_root = dir.join("target");
+        for (sub, file) in [
+            ("bin", "eui"),
+            ("bin", "easytier-core"),
+            ("frontend", "index.html"),
+            ("ui", "index.cgi"),
+        ] {
+            let d = app_dir.join(sub);
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join(file), b"new").unwrap();
+        }
+        apply_rust_fn_os_update(&app_dir, &app_root).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(app_root.join("bin/eui")).unwrap(),
+            "new"
+        );
+        assert!(app_root.join("bin/easytier-core").is_file());
+        assert!(app_root.join("frontend/index.html").is_file());
+        assert!(app_root.join("ui/index.cgi").is_file());
+        assert!(!app_root.join("backend").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

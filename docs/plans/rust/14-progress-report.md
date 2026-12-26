@@ -443,3 +443,24 @@
    - 真实 CI 构建 run `51960649607`（commit `933e7ac`）的 `eui-desktop-windows-x64` job success，artifact 内含 `EasyTier-EUI-windows-x86_64-2.7.020701-957009.zip`（6,059,699 B；内层 `EasyTier-EUI/eui-desktop.exe` 18,128,384 B + README + BUILD_INFO），同时含 NSIS 4,432,402 B / MSI 6,402,048 B。
    - 该 run 的非 Windows 编译暴露 Windows 专用 helper 的 dead-code（`-D warnings`），已在 `22abeb0` 用 `#[cfg(any(windows, test))]` 修复；`rust-ci.yml` run `51963495709`（commit `04603c2`）**12/12 success**；`rust-build.yml` run `51961675307`（commit `22abeb0`）25 个非 macOS job 全部 success（4 个 macOS job 因 runner 排队被取消，待后续补跑；此前 `37b1886` 的 macOS 构建已成功）。
 4. **仍待验证**：Windows 真机 NSIS 安装后的应用内自更新（下载→退出→替换→重启）与 MSI（若安装到 Program Files 可能需要管理员权限）；签名/公证。
+
+## 21. Linux / macOS / fnOS / OpenWrt / Android 同类问题审计与修复（2026-12-27）
+
+逐项对照 release asset 命名、前端下载页（`et_eui.download_easytier_eui`）与 `et_eui.update` 自更新路径，发现并修复如下同类问题：
+
+1. **Linux（glibc / musl）**：
+   - 问题：release 资产是 `eui-linux-<x64|arm64|armv7|riscv64>-<glibc|musl>.tar.gz`，但 `fetch_release_info` 只剥离 `EasyTier-EUI-` / `-<ver>` / `.zip/.fpk/.apk`，未生成 `linux-<arch>` / `linux-musl-<arch>` 键，下载页与自更新均报无 URL；`do_update` 也只按旧 zip + `EasyTier-EUI/` + `assets/upgrade.sh` 处理，不支持 tar.gz 与 `eui` 进程。
+   - 修复：`release_asset_keys` 增加 Linux/macOS/桌面 DMG/Windows headless 等别名映射；`download_easytier_eui` 支持 Linux tar.gz（文件名取 URL basename，profile 合并用 tar 解包/重打）；自更新支持 tar.gz 解包、`find_update_root`/`find_update_exe` 识别 `eui`、运行时生成 `upgrade.sh`（等待/终止旧进程、替换当前可执行文件、`nohup eui serve` 重启），完成后延迟退出当前进程。
+2. **macOS**：
+   - 问题：下载页按钮期望 `macos-aarch64` / `macos-x86_64`；自更新期望同名键；新 release 只有 `eui-macos-{x64,arm64}.tar.gz`（headless）与 `eui-desktop-<ver>-{x64,aarch64}.dmg`（桌面），均无对应键。
+   - 修复：`macos-x86_64` / `macos-aarch64` 映射到桌面 DMG（供 MacOS 下载页直接下载 `.dmg`，不再走 zip 合并）；`eui-macos-{x64,arm64}.tar.gz` 映射到 `macos-headless-*` 供 headless `eui` 自更新（复用 Linux tar.gz 更新逻辑）。**macOS 桌面 `.app`（DMG）** 自更新目前显式提示“请下载新的 DMG 安装包更新”（不误用 headless 包替换 `.app`），DMG 自动替换待后续实现。
+3. **fnOS（`.fpk`）**：
+   - 问题：标准版资产键 `fnos-x86_64` / `fnos-aarch64` 原本可解析，但 `do_update` 的 fnOS 分支仍是旧 Python 布局，尝试复制 `app/backend` 并执行 `.venv/bin/pip install`，而 Rust `.fpk` 的 `app.tgz` 只有 `bin/`（`eui`/core/cli）、`frontend/`、`ui/`，导致更新失败。
+   - 修复：fnOS 分支检测到旧 `backend/` 时保留旧逻辑；Rust 布局时复制 `bin` / `frontend` / `ui` 到 `TRIM_APPDEST`（保留数据/配置目录），不再执行 pip；新增 `apply_rust_fn_os_update` 单测。用户版 `EasyTier-EUI.User` 仍不支持自更新。
+4. **Android（APK）**：
+   - 审计：`package-android.py` 产出 `EasyTier-EUI-android-{aarch64|x86_64}-<ver>.apk`，`release_asset_keys` 生成 `android-aarch64` / `android-x86_64`，与下载页 `arch=aarch64/x86_64` 及 `get_self_update_url`（`os=android` 时忽略当前 exe 名）一致；`do_update` Android 分支只设置 `file_path` 并由前端 `AndroidBridge.installApk` 安装，链路无命名错位。
+   - 注意：`version.env` 的 `EUI_VERSION_CODE` 目前为 `1`，正式发布自升级前应按版本递增（避免系统包管理器/商店的版本比较问题）。
+5. **OpenWrt（ipk / apk）**：
+   - 审计：OpenWrt 包由 opkg/apk 管理，release 资产为 `eui_<ver>_<arch>.ipk` / `eui-<ver>-r<rev>.apk` 及 LuCI/meta 包，不参与 `et_eui.download_easytier_eui` 与通用 Linux 自更新；若放行会让 OpenWrt 误下载通用 musl tar.gz 覆盖包管理文件。
+   - 修复：新增 `eui_platform::env::is_openwrt()`（`/etc/openwrt_release`），`EtEuiService::update` 在 OpenWrt 直接返回提示“OpenWrt 请通过 opkg/apk 更新 EasyTier-EUI”；新增 `update.openwrt_use_package_manager` / `update.macos_desktop_use_dmg` 五语言文案。
+6. **本地校验**：新增 `release_asset_keys`、各平台 `self_update_asset_keys_for`、`unix_upgrade_script`、`fnos_rust_update_copies_bin_frontend_ui` 单测；`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --all-features --offline -- -D warnings`、`cargo test --workspace --all-features --offline` 全绿（eui-service 45 项单测）。仍待真机/外部环境：Linux/macOS 实际自更新、fnOS 真机 `.fpk` 升级、Android 真机 APK 自升级与 OpenWrt 包管理器升级流程。

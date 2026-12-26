@@ -88,6 +88,12 @@ python3 tools/package/package-desktop.py --skip-build --bundle-dir path/to/bundl
   替换当前可执行文件并重启（headless `eui.exe` 走 `eui-windows-x64.zip`，重启参数 `serve`）。
 - 未提供签名/公证凭据时输出 `signing=unsigned-preview` 的未签名预览包；macOS 的 `APPLE_*`
   与 Windows 的 `TAURI_WINDOWS_CERTIFICATE_THUMBPRINT` 环境变量会透传给 Tauri bundler。
+- Release 资产键映射：`EasyTier-EUI-windows-x86_64-<ver>.zip` → `windows-x86_64`（桌面绿化版）；
+  `eui-windows-x64.zip` → `windows-headless-x86_64`/`eui-windows-x64`；Linux `eui-linux-<arch>-<glibc|musl>.tar.gz`
+  → `linux-<arch>`/`linux-musl-<arch>`；`eui-macos-<x64|arm64>.tar.gz` → `macos-headless-*`；
+  `eui-desktop-<ver>-<x64|aarch64>.dmg` → `macos-x86_64`/`macos-aarch64`（下载页直接交付 DMG）；
+  fnOS/Android 保持 `fnos-<arch>`/`android-<arch>`。Linux/macOS headless 自更新使用 tar.gz + 生成的 `upgrade.sh`；
+  OpenWrt 由 opkg/apk 管理，应用内更新会提示使用包管理器；macOS 桌面 `.app` 更新提示下载新 DMG。
 
 ### Linux / macOS
 
