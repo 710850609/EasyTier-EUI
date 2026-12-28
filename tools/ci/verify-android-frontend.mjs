@@ -217,19 +217,19 @@ function prepareLayout(mode) {
   })
 
   // 模拟应用发布缓存（给 Android 软件页/更新按钮提供稳定版本；如需真刷新由后续请求覆盖）。
-  const releaseAsset = (platform, arch, version) => {
-    const ext = platform === 'android' ? 'apk' : platform === 'fnos' ? 'fpk' : 'zip'
-    return [`${platform}-${arch}`, {
-      download_url: `https://example.invalid/EasyTier-EUI-${platform}-${arch}-${version}.${ext}`,
-      download_count: 7,
-    }]
-  }
+  const releaseAsset = (key, fileName) => [key, {
+    download_url: `https://example.invalid/${fileName}`,
+    download_count: 7,
+  }]
   const mkAssets = (version) => Object.fromEntries([
-    releaseAsset('android', 'aarch64', version),
-    releaseAsset('android', 'x86_64', version),
-    releaseAsset('linux', 'x86_64', version),
-    releaseAsset('windows', 'x86_64', version),
-    releaseAsset('fnos', 'x86_64', version),
+    releaseAsset('android-aarch64', `EasyTier-EUI-android-aarch64-${version}.apk`),
+    releaseAsset('android-x86_64', `EasyTier-EUI-android-x86_64-${version}.apk`),
+    releaseAsset('linux-x86_64', 'eui-linux-x64-glibc.tar.gz'),
+    releaseAsset('linux-musl-x86_64', 'eui-linux-x64-musl.tar.gz'),
+    releaseAsset('windows-x86_64', `EasyTier-EUI-windows-x86_64-${version}.zip`),
+    releaseAsset('macos-aarch64', `EasyTier-EUI-macos-arm64-${version}.zip`),
+    releaseAsset('macos-x86_64', `EasyTier-EUI-macos-x64-${version}.zip`),
+    releaseAsset('fnos-x86_64', `EasyTier-EUI-fnos-x86_64-${version}.fpk`),
   ])
   writeJson(path.join(dataDir, 'eui_release.json'), {
     update_time: now,
@@ -277,15 +277,24 @@ function prepareLayout(mode) {
   const downloadDir = path.join(dataDir, 'download')
   fs.mkdirSync(downloadDir, { recursive: true })
   const dummyZip = makeStoredZip([{ name: 'EasyTier-EUI/verify.txt', data: 'verify\n' }])
+  const placeholderFor = (name) => {
+    if (name.endsWith('.apk')) return Buffer.from('verify-apk')
+    if (name.endsWith('.tar.gz')) return Buffer.from('verify-tar-gz\n')
+    if (name.endsWith('.fpk')) return Buffer.from('verify-fpk')
+    return dummyZip
+  }
   for (const f of [
     'EasyTier-EUI-android-aarch64-v9.9.9.apk',
     'EasyTier-EUI-android-x86_64-v9.9.9.apk',
-    'EasyTier-EUI-linux-x86_64-v9.9.9.zip',
+    'eui-linux-x64-glibc.tar.gz',
+    'eui-linux-x64-musl.tar.gz',
+    'EasyTier-EUI-windows-x86_64-v9.9.9.zip',
+    'EasyTier-EUI-macos-arm64-v9.9.9.zip',
+    'EasyTier-EUI-macos-x64-v9.9.9.zip',
     'EasyTier-EUI-android-aarch64-3.0.020701.apk',
     'EasyTier-EUI-android-x86_64-3.0.020701.apk',
-    'EasyTier-EUI-linux-x86_64-3.0.020701.zip',
   ]) {
-    fs.writeFileSync(path.join(downloadDir, f), f.endsWith('.apk') ? Buffer.from('verify-apk') : dummyZip)
+    fs.writeFileSync(path.join(downloadDir, f), placeholderFor(f))
   }
   // 日志目录放一个真实文件，供 download_log 打包。
   fs.writeFileSync(path.join(logDir, 'app_kt.log'), 'verify log line\n')
@@ -302,6 +311,7 @@ function prepareLayout(mode) {
     env,
     peerUri,
     dummyZip,
+    placeholderFor,
     base: isFfi ? files : files,
     downloadDir,
   }
@@ -785,8 +795,7 @@ async function runMode(mode) {
           const url = a?.download_url || ''
           const name = url.split('/').pop()
           if (name && !fs.existsSync(path.join(layout.downloadDir, name))) {
-            const content = name.endsWith('.apk') || name.endsWith('.fpk') ? Buffer.from('verify-binary') : layout.dummyZip
-            fs.writeFileSync(path.join(layout.downloadDir, name), content)
+            fs.writeFileSync(path.join(layout.downloadDir, name), layout.placeholderFor(name))
           }
         }
       }
@@ -934,11 +943,12 @@ async function runMode(mode) {
       if (r.status !== 200 || r.buf.length === 0) throw new Error(`result status=${r.status} bytes=${r.buf.length}`)
       return `bytes=${r.buf.length} file=${prog.file_name || '-'}`
     })
-    await check('D5', 'Linux 包下载任务（合并）', async () => {
+    await check('D5', 'Linux tar.gz 下载任务', async () => {
       const info = expectOk(await api('GET', 'et_eui', 'get_release_info', { query: { refresh: 'false' } }), 'D5-prep')
-      const ver = info.latest_release?.version || 'unknown'
+      const asset = info.latest_release?.assets?.['linux-x86_64']
+      const assetName = asset?.download_url?.split('/').pop() || 'eui-linux-x64-glibc.tar.gz'
       fs.mkdirSync(layout.downloadDir, { recursive: true })
-      fs.writeFileSync(path.join(layout.downloadDir, `EasyTier-EUI-linux-x86_64-${ver}.zip`), layout.dummyZip)
+      fs.writeFileSync(path.join(layout.downloadDir, assetName), layout.placeholderFor(assetName))
       const { download_id: id } = expectOk(await api('POST', 'et_eui', 'download_easytier_eui', { body: { platform: 'linux', arch: 'x86_64', profile: '' } }), 'D5-start')
       let prog = null
       for (let i = 0; i < 50; i++) {
@@ -947,6 +957,7 @@ async function runMode(mode) {
         if (prog.status === 1 || prog.status === 2) break
       }
       if (prog?.status !== 1) throw new Error(`linux download failed: ${JSON.stringify(prog)}`)
+      if (!String(prog.file_name || assetName).endsWith('.tar.gz')) throw new Error(`unexpected linux file: ${prog.file_name}`)
       return `file=${prog.file_name || '-'}`
     })
     await check('S24', '下载结果错误路径 download_result', async () => {

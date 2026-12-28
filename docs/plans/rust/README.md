@@ -8,7 +8,7 @@
 | 02 | `02-et-adapter.md` | ET 调用层（`EtAdapter` trait + facade + 统一模型 + 统一映射）+ Process/FFI/系统服务实现 + `check_peers` 双路径 + 版本/多库 |
 | 03 | `03-control-plane.md` | HTTP/CGI/Unix-Socket 网关、base_uri 契约、路由、鉴权/限流、静态/下载 |
 | 04 | `04-config-storage.md` | 目录布局、TOML/JSON/任务、legacy 兼容、迁移、`backend/utils` 映射 |
-| 05 | `05-gui-desktop.md` | 桌面 GUI（已定 Tauri 2）、托盘、JS 桥、Win7、macOS |
+| 05 | `05-gui-desktop.md` | 桌面 GUI（已定 Tauri 2）、托盘、JS 桥、Windows/macOS 打包与自更新 |
 | 06 | `06-android.md` | Kotlin + JNI + FFI、VpnService、AndroidBridge、通知/磁贴、APK 自升级 |
 | 07 | `07-fnos-openwrt.md` | fnOS CGI（+ 可选网关）、OpenWrt mips/mipsel 一等目标、libc 基线 |
 | 08 | `08-api-contract.md` | 完整 API/功能映射、前后端契约、i18n、JS 桥 |

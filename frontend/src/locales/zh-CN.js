@@ -1065,6 +1065,7 @@ export default {
     macOSGuiVersion: 'EasyTier',
     macOSAppDownload: 'EasyTier Mac 桌面客户端',
     macOSAppDesc: '用 SwiftUI 写的 Mac 原生桌面客户端，底层通过 Rust FFI 调用 EasyTier Core。需要 aarch64、 macOS15及其以上系统',
+    macOSDirectDownloadNote: 'macOS 版直接下载 .app.zip，不合并内置配置；解压后将 EasyTier-EUI.app 拖入「应用程序」即可。',
     linuxGuiVersion: 'EasyTier',
     x64Version: 'x86_64版',
     arm64Version: 'arm64版',

@@ -67,7 +67,7 @@ jobs:
 
       - name: eui feature builds
         run: |
-          for features in serve cgi core-host win7 serve,win7; do
+          for features in serve cgi core-host serve,core-host desktop; do
             cargo check -p eui --no-default-features --features "$features"
           done
 

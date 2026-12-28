@@ -86,23 +86,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: eui-windows-x64
-            os: windows-2022
-            target: x86_64-pc-windows-msvc
-            artifact: eui-windows-x64.zip
-            kind: windows
-          - name: eui-macos-x64
-            os: macos-15
-            target: x86_64-apple-darwin
-            artifact: eui-macos-x64.tar.gz
-            kind: macos
-            arch: x64
-          - name: eui-macos-arm64
-            os: macos-15
-            target: aarch64-apple-darwin
-            artifact: eui-macos-arm64.tar.gz
-            kind: macos
-            arch: arm64
           - name: eui-linux-x64-glibc
             os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
@@ -187,12 +170,6 @@ jobs:
           toolchain: "1.100.1"
           target: ${{ matrix.target }}
 
-      - name: Setup Python (Windows)
-        if: runner.os == 'Windows'
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
       - name: Set up Docker Buildx (glibc 2.28)
         if: matrix.libc == 'glibc'
         uses: docker/setup-buildx-action@v3
@@ -228,20 +205,6 @@ jobs:
             "rust/target/${{ matrix.target }}/release/eui" \
             --libc glibc --max-glibc 2.28
 
-      - name: Package Windows (unified script)
-        if: matrix.kind == 'windows'
-        env:
-          VERSION: ${{ needs.version-info.outputs.version }}
-          ET_VERSION: ${{ needs.version-info.outputs.et_version }}
-        run: |
-          set -euo pipefail
-          python tools/package/package-windows.py \
-            --version "$VERSION" \
-            --et-version "$ET_VERSION" \
-            --target "${{ matrix.target }}" \
-            --out-dir "artifacts/${{ matrix.name }}" \
-            --skip-desktop
-
       - name: Package Linux (unified script)
         if: matrix.kind == 'linux'
         env:
@@ -269,20 +232,6 @@ jobs:
               --out-dir "artifacts/${{ matrix.name }}"
           fi
 
-      - name: Package macOS (unified script)
-        if: matrix.kind == 'macos'
-        env:
-          VERSION: ${{ needs.version-info.outputs.version }}
-          ET_VERSION: ${{ needs.version-info.outputs.et_version }}
-        run: |
-          set -euo pipefail
-          bash tools/package/package-macos.sh \
-            --arch "${{ matrix.arch }}" \
-            --target "${{ matrix.target }}" \
-            --version "$VERSION" \
-            --et-version "$ET_VERSION" \
-            --out-dir "artifacts/${{ matrix.name }}"
-
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -292,75 +241,6 @@ jobs:
             artifacts/${{ matrix.name }}/BUILD_INFO.txt
             artifacts/${{ matrix.name }}/checksums.txt
             artifacts/${{ matrix.name }}/artifact-sizes.json
-          if-no-files-found: error
-
-  build-win7:
-    name: eui-win7-x64
-    needs: [version-info, build-frontend]
-    runs-on: windows-2022
-    env:
-      # Force the pinned nightly even inside rust/ (rust-toolchain.toml pins 1.100.1).
-      RUSTUP_TOOLCHAIN: nightly-2025-11-01
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Download frontend artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: frontend-dist
-          path: frontend/dist
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Setup Rust (nightly, rust-src for build-std)
-        uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          # Pinned nightly matching MIPS CI; does not affect workspace 1.100.1
-          toolchain: nightly-2025-11-01
-          components: rust-src
-          cache: false
-
-      - name: Build eui for Windows 7 SP1 (build-std, fixed Process)
-        working-directory: rust
-        env:
-          EUI_BUILD_VERSION: ${{ needs.version-info.outputs.version }}
-          EUI_ET_VERSION: ${{ needs.version-info.outputs.et_version }}
-          EUI_FRONTEND_DIST: ${{ github.workspace }}/frontend/dist
-          EUI_REQUIRE_FRONTEND_EMBED: "1"
-        run: |
-          set -euo pipefail
-          cargo build --release -p eui --no-default-features \
-            --features serve,win7,embed-frontend \
-            --target x86_64-win7-windows-msvc \
-            -Z build-std=std,panic_abort
-
-      - name: Package Windows 7 (unified script)
-        env:
-          VERSION: ${{ needs.version-info.outputs.version }}
-          ET_VERSION: ${{ needs.version-info.outputs.et_version }}
-        run: |
-          set -euo pipefail
-          python tools/package/package-windows.py \
-            --variant win7 \
-            --version "$VERSION" \
-            --et-version "$ET_VERSION" \
-            --target x86_64-win7-windows-msvc \
-            --skip-build \
-            --eui-exe "rust/target/x86_64-win7-windows-msvc/release/eui.exe" \
-            --out-dir "artifacts/eui-win7-x64"
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: eui-win7-x64
-          path: |
-            artifacts/eui-win7-x64/eui-win7-x64.zip
-            artifacts/eui-win7-x64/BUILD_INFO.txt
-            artifacts/eui-win7-x64/checksums.txt
-            artifacts/eui-win7-x64/artifact-sizes.json
           if-no-files-found: error
 
   build-desktop:
@@ -374,12 +254,15 @@ jobs:
           - name: eui-desktop-windows-x64
             os: windows-2022
             target: x86_64-pc-windows-msvc
+            artifact: EasyTier-EUI-windows-x86_64-*.zip
           - name: eui-desktop-macos-x64
             os: macos-15
             target: x86_64-apple-darwin
+            artifact: EasyTier-EUI-macos-x64-*.zip
           - name: eui-desktop-macos-arm64
             os: macos-15
             target: aarch64-apple-darwin
+            artifact: EasyTier-EUI-macos-arm64-*.zip
     steps:
       - uses: actions/checkout@v4
 
@@ -433,8 +316,7 @@ jobs:
         with:
           name: ${{ matrix.name }}
           path: |
-            artifacts/${{ matrix.name }}/eui-desktop-*
-            artifacts/${{ matrix.name }}/EasyTier-EUI-windows-x86_64-*.zip
+            artifacts/${{ matrix.name }}/${{ matrix.artifact }}
             artifacts/${{ matrix.name }}/BUILD_INFO.txt
             artifacts/${{ matrix.name }}/checksums.txt
             artifacts/${{ matrix.name }}/artifact-sizes.json
@@ -479,7 +361,6 @@ jobs:
     needs:
       - version-info
       - build-eui
-      - build-win7
       - build-desktop
       - call-mips
       - call-openwrt
@@ -500,9 +381,9 @@ jobs:
           set -euo pipefail
           mkdir -p release
           shopt -s nullglob
-          for dir in dist/eui-* dist/fnos-* dist/openwrt-* dist/EasyTier-EUI-*-android; do
+          for dir in dist/eui-linux-* dist/eui-desktop-* dist/eui-mips_24kc dist/eui-mipsel_24kc dist/fnos-* dist/openwrt-* dist/EasyTier-EUI-*-android; do
             [ -d "$dir" ] || continue
-            find "$dir" -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.fpk' -o -name '*.apk' -o -name '*.exe' -o -name '*.msi' -o -name '*.dmg' -o -name '*.ipk' \) -exec cp -v {} release/ \;
+            find "$dir" -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.fpk' -o -name '*.apk' -o -name '*.ipk' \) -exec cp -v {} release/ \;
           done
           test -n "$(find release -type f -print -quit)"
           (cd release && sha256sum * > checksums.txt)

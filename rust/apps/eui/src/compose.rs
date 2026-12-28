@@ -52,9 +52,9 @@ pub fn ffi_lib_path(core_path: &Path) -> std::path::PathBuf {
 
 /// 组合根：按平台/部署解析后端，注入具体 adapter。
 ///
-/// - Process：`ProcessAdapter`（OpenWrt/飞牛/Win7 固定，不编译 FFI）；
+/// - Process：`ProcessAdapter`（OpenWrt/飞牛固定，不编译 FFI）；
 /// - Ffi：仅 `core-host` feature 编译，PC 可选 FFI 通过 `RpcFfiClient` 调用独立宿主进程；
-/// - 未编译 `core-host` 的构建（Linux/Win7/最小 `serve`/`cgi`）不提供 FFI 后端。
+/// - 未编译 `core-host` 的构建（Linux/最小 `serve`/`cgi`）不提供 FFI 后端。
 pub fn compose(
     layout: &Layout,
     cli_path: &Path,

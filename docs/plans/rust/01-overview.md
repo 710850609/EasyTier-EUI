@@ -12,11 +12,11 @@
 - 保留现有 Vue 3 + Varlet 前端，保持现有 `/api/{module}/{function}` 契约与 `base_uri` 路由（见 `03-control-plane.md`）。
 - 控制面与数据面解耦：控制面（HTTP/CGI/桌面 WebView 本地 HTTP/浏览器访问）可按需启停；数据面为独立 `easytier-core` 进程或长生命周期 FFI host。
 - 核心后端（Process / FFI）是内部实现选择，按平台与部署能力推导，不作为所有平台共享的用户模式：
-  - Android 固定内置 FFI；OpenWrt、飞牛、Windows 7 固定 Process；
+  - Android 固定内置 FFI；OpenWrt、飞牛固定 Process；
   - Windows 10/11、macOS（及部署了 host 的 Linux）可用高级配置请求可选 FFI。
 - 飞牛 fnOS 以 **CGI 为默认/必选入口**（请求级进程，对齐现有 `app/ui/index.cgi`）；Unix Socket 统一网关作为**可选**模式，见 `07-fnos-openwrt.md`。
-- Linux 统一 `eui serve` + 浏览器；提供 glibc（>= 2.28）与静态 musl（1.2.6+）两套构建。
-- Windows 10/11 x86_64 提供 Tauri 桌面壳；Windows 7 SP1 x64 提供 `eui-win7-x64`（系统托盘 + 浏览器模式）。
+- Linux 统一 `eui serve` + 浏览器；仅无头版，四架构（x64/arm64/armv7/riscv64）各提供 glibc（>= 2.28）与静态 musl（1.2.6+）两套构建。
+- Windows 10/11 x86_64 与 macOS arm64/x64 仅提供 Tauri 桌面壳；Windows 不再提供 Win7 构建/安装器/headless 发布包，macOS 不再提供 DMG/headless 发布包。
 - 原 P2 功能（自升级、STUN/natmap、Windows 打包下载等）全部纳入首版迁移。
 
 ### 1.2 非目标
@@ -24,7 +24,7 @@
 - 不重写 EasyTier 内核，不重新实现组网协议。
 - 不要求 iPhone、鸿蒙。
 - Linux 不提供 Tauri 桌面壳/系统托盘；统一浏览器访问。
-- 不为 Windows 7 提供 Tauri 桌面壳、WebView2 窗口或 FFI 模式；Windows 7 仅系统托盘 + 浏览器模式。
+- 不支持 Windows 7；Windows 10/11 与 macOS 不发布 headless 包。
 - 不引入 Go 后端混编。
 
 ### 1.3 关键约束
@@ -74,7 +74,6 @@
 | 平台 | 控制面入口 | 数据面 | 控制面退出影响 |
 |---|---|---|---|
 | Windows 10/11 / macOS | 桌面 WebView + 托盘 + 本地 HTTP | 默认独立 `easytier-core`；可选 FFI 由 `eui core-host` 承载 | 不影响核心 |
-| Windows 7 SP1 x64 | 系统托盘 + 打开浏览器（`eui-win7-x64`，无 WebView2） | 固定独立 `easytier-core` | 浏览器退出不影响核心 |
 | Linux（glibc/musl） | `eui serve` + 浏览器 | 默认独立 `easytier-core`；可选 FFI（部署 host） | HTTP 退出不影响核心 |
 | OpenWrt | `eui serve` HTTP | 固定独立 `easytier-core` | HTTP 退出不影响核心 |
 | 飞牛 fnOS | `eui cgi`（默认/必选）；`eui` Unix Socket 网关（可选） | 固定独立 `easytier-core` / 系统服务 | 请求结束不影响核心 |
@@ -82,28 +81,30 @@
 
 ### 2.3 发布产物
 
-收敛为 **3 类**：
+收敛为 **3 类**（每平台单一清晰产物）：
 
 ```text
 1. eui               无界面统一程序：serve / cgi / core-host 子命令（feature 裁剪）
-   └─ eui-win7-x64   同一源码的 Win7 专用构建（serve + 托盘、固定 Process、浏览器模式）
-2. eui-desktop       Tauri 2 桌面壳：仅 Windows 10/11、macOS
+                     Linux（四架构 × glibc/musl）、OpenWrt、fnOS 发布；Windows/macOS 仅本地开发包
+2. eui-desktop       Tauri 2 桌面壳：仅 Windows 10/11 x64、macOS arm64/x64
+                     Windows：EasyTier-EUI-windows-x86_64-<ver>.zip
+                     macOS：EasyTier-EUI-macos-<arm64|x64>-<ver>.zip（顶层 EasyTier-EUI.app）
 3. libeui_android.so Android 原生库；与 libeasytier_ffi.so 一起打进 APK
 ```
 
+- 不再发布 NSIS/MSI、Windows headless、Win7、macOS DMG/macOS headless 产物。
 - `server`/`cgi` 不单独建 crate，作为 `eui-http` 的 feature 模块；`eui-core-host` 为内部 library crate。
 - 内部共享库：`eui-domain`、`eui-platform`、`eui-config`、`eui-process`、`eui-et`、`eui-et-process`、`eui-et-ffi`、`eui-service`、`eui-http`。
 
 ## 3. 后端选择（CoreBackend）
 
-`CoreBackend { Process, Ffi }` 由平台、部署形态与能力推导，不作为 Android/OpenWrt/飞牛/Win7 的用户配置，也不做热切换。
+`CoreBackend { Process, Ffi }` 由平台、部署形态与能力推导，不作为 Android/OpenWrt/飞牛的用户配置，也不做热切换。
 
 | 平台 | 后端规则 |
 |---|---|
 | Android | 固定 `Ffi`；FFI 随 APK 内置，无 Process 选项 |
 | OpenWrt | 固定 `Process`；不部署 FFI host/库 |
 | 飞牛 fnOS | 固定 `Process`；不部署 `eui core-host` |
-| Windows 7 SP1 | 固定 `Process`；浏览器模式，不提供 FFI |
 | Windows 10/11、macOS | 默认 `Process`；显式请求 `ffi` 且 host/库可用时启用 `Ffi` |
 | Linux | 默认 `Process`；部署 host 且显式配置时请求 `Ffi` |
 
@@ -123,10 +124,10 @@ crate 按 `foundation / et / control / apps` 四组组织。ET 相关严格遵�
 | et | `eui-et` | **ET 调用层**：`EtAdapter` trait + `BackendResolver`/facade + 统一模型 + 统一映射助手 | 无 unsafe、无 IO/进程/FFI 细节 |
 | et | `eui-et-process` | **Process 实现**：`easytier-core`/`easytier-cli` 子进程 + 系统服务 | 依赖 eui-et + eui-process |
 | et | `eui-et-ffi` | **FFI 实现**：libloading、C ABI、FFI actor、实例注册 | unsafe 集中在此；依赖 eui-et |
-| et | `eui-core-host` | PC 可选 FFI 的跨进程宿主 + 本地 IPC | 依赖 eui-et-ffi；不进入 Android/OpenWrt/飞牛/Win7 |
+| et | `eui-core-host` | PC 可选 FFI 的跨进程宿主 + 本地 IPC | 依赖 eui-et-ffi；不进入 Android/OpenWrt/飞牛 |
 | control | `eui-http` | 请求/响应、路由、鉴权、静态、下载、错误格式；feature `server`（TCP/TLS）+ `cgi`（CGI） | 基础部分与监听器无关 |
 | control | `eui-service` | 业务用例：配置/服务/监控/认证/设置/版本/节点/任务/下载/STUN/升级/Windows 打包/生命周期/TLS | 只依赖 eui-et（trait+facade） |
-| apps | `eui` | 唯一 headless 可执行文件：`serve`/`cgi`/`core-host` 子命令 | 唯一 headless 发布产物 |
+| apps | `eui` | 唯一 headless 可执行文件：`serve`/`cgi`/`core-host` 子命令 | Linux/OpenWrt/fnOS 无头发布产物；Windows/macOS 仅本地开发包 |
 | apps | `eui-desktop` | 桌面壳（托盘、窗口、窗口生命周期内 HTTP） | 仅 Windows 10/11、macOS |
 | apps | `eui-android` | JNI/UniFFI 导出、fd 注入、状态查询、HTTP 启停 | Android 原生库；内置 FFI |
 
@@ -134,7 +135,7 @@ crate 按 `foundation / et / control / apps` 四组组织。ET 相关严格遵�
 
 - 业务 crate 禁止 `unsafe`；FFI/JNI/平台 syscall 只在少数适配 crate。
 - `eui-service` 只依赖 `eui-et`（trait + facade），不 import `eui-et-process`/`eui-et-ffi` 具体类型；组合根在 `rust/apps/` 注入具体实现。
-- `eui` 通过 feature 裁剪子命令，OpenWrt/飞牛/Win7 不带入 GUI、FFI host 或多余传输依赖。
+- `eui` 通过 feature 裁剪子命令（`serve`/`cgi`/`core-host`/`embed-frontend`/`desktop`），OpenWrt/飞牛不带入 GUI、FFI host 或多余传输依赖；`desktop` feature 由 `eui-desktop` 启用，在编译期内嵌 `product_variant=desktop` 供自更新选择资产。
 
 ### 4.1 目录结构（代码工程，逐文件）
 
@@ -148,7 +149,7 @@ EasyTier-EUI/
 │  ├─ Cargo.toml                   # workspace 根（成员、依赖版本、profile）
 │  ├─ Cargo.lock
 │  ├─ rust-toolchain.toml          # 主线固定工具链（仅作用于 rust/）
-│  ├─ .cargo/config.toml           # MIPS/Win7 target、build-std、链接器（可选）
+│  ├─ .cargo/config.toml           # MIPS target、build-std、链接器（可选）
 │  ├─ crates/
 │  │  ├─ foundation/
 │  │  │  ├─ eui-domain/
@@ -247,12 +248,12 @@ EasyTier-EUI/
 │  │           ├─ tls/             # 自签证书
 │  │           └─ share/           # 二维码/分享
 │  └─ apps/
-│     ├─ eui/                      # headless 二进制：Cargo.toml(features: serve/cgi/core-host/win7) + src/main.rs
+│     ├─ eui/                      # headless 二进制：Cargo.toml(features: serve/cgi/core-host/embed-frontend/desktop) + src/main.rs
 │     ├─ eui-desktop/              # Tauri 2（src-tauri/：tauri.conf.json、main.rs、capabilities、icons）
 │     └─ eui-android/              # JNI cdylib → libeui_android.so（src/lib.rs）
 ├─ resources/frontend-dist/        # 前端构建产物（不提交）
 ├─ packaging/
-│  ├─ windows/ win7/ macos/ linux/ openwrt/ fnos/
+│  ├─ windows/ macos/ linux/ openwrt/ fnos/
 │  └─ android/                     # 构建 eui-android → 放入 android-rust/app/src/main/jniLibs/<abi> + 签名
 ├─ tests/{contract,fixtures/legacy-data}/
 ├─ tools/{ci,mips-toolchain,compat-check}/
@@ -265,7 +266,7 @@ EasyTier-EUI/
 - `eui-android`（Rust cdylib）由 `rust/` 工作区构建，产物 `libeui_android.so` 由 `packaging/android` 放入 `android-rust/app/src/main/jniLibs/<abi>/`；迁移完成后删除 `android/`，`android-rust/` 取代其位。
 - 兼容逻辑集中在 `eui-config`，OS 环境/路径差异在 `eui-platform`；业务 crate 不直接拼接磁盘路径。
 - `eui-service` 的每个子模块对应 `08-api-contract.md` 的一个服务；`eui-et`/`eui-et-process`/`eui-et-ffi` 细节见 `02-et-adapter.md`。
-- MIPS、Win7 的 target/build-std/链接器配置放 `rust/.cargo/config.toml` + CI（`tools/ci`、`tools/mips-toolchain`），工具链版本固定；生成物（`rust/target/`、`frontend-dist/`、`jniLibs/` 中 `.so`、打包输出）不入库。
+- MIPS 的 target/build-std/链接器配置放 `rust/.cargo/config.toml` + CI（`tools/ci`、`tools/mips-toolchain`），工具链版本固定；生成物（`rust/target/`、`frontend-dist/`、`jniLibs/` 中 `.so`、打包输出）不入库。
 
 ## 5. ET 调用层接口摘要
 
@@ -290,7 +291,7 @@ EasyTier-EUI/
 | `02-et-adapter.md` | ET 调用层（trait/facade/模型/映射）+ Process/FFI/系统服务实现 + `check_peers` 双路径 + 版本/多库 |
 | `03-control-plane.md` | HTTP/CGI/Unix-Socket 网关、base_uri 契约、路由、鉴权/限流、静态/下载 |
 | `04-config-storage.md` | 目录布局、TOML/JSON/任务、legacy 兼容、迁移 |
-| `05-gui-desktop.md` | 桌面 GUI 选型、托盘、JS 桥、Win7、macOS |
+| `05-gui-desktop.md` | 桌面 GUI 选型、托盘、JS 桥、Windows/macOS 打包与自更新 |
 | `06-android.md` | Kotlin+JNI+FFI、VpnService、AndroidBridge、通知/磁贴、APK 自升级 |
 | `07-fnos-openwrt.md` | fnOS CGI（+ 可选网关）、OpenWrt mips/mipsel 一等目标、libc 基线 |
 | `08-api-contract.md` | 完整 API/功能映射、前后端契约、i18n、JS 桥 |
@@ -303,18 +304,18 @@ EasyTier-EUI/
 
 - **Phase 0**：按 4.1 初始化 workspace、legacy 布局/配置模型、日志、错误类型、`eui` 子命令骨架 + feature 裁剪；旧数据夹具兼容测试；API 契约与 HTTP/CGI 适配器。
 - **Phase 1**：`eui-et` 调用层 + `eui-et-process`（含系统服务、`check_peers` Process 路径）；配置 CRUD、鉴权、单实例、设置基础接口；Linux/浏览器模式、Win/mac 开发模式跑通。
-- **Phase 2**：`eui-et-ffi` + `eui-core-host`；Android 原生库 + 前台服务/VpnService 闭环；Win7 专用 target/`eui-win7-x64`。
-- **Phase 3**：Tauri 桌面壳（Win10/11、macOS）、Linux glibc/musl 打包、Win7 兼容包、OpenWrt 全架构（含 mips/mipsel 一等目标）、飞牛 CGI（+ 可选网关）、Android APK、签名/公证。
+- **Phase 2**：`eui-et-ffi` + `eui-core-host`；Android 原生库 + 前台服务/VpnService 闭环。
+- **Phase 3**：Tauri 桌面壳（Win10/11 zip、macOS `.app.zip`）、Linux 四架构 glibc/musl 无头 tar.gz、OpenWrt 全架构（含 mips/mipsel 一等目标）、飞牛 CGI（+ 可选网关）、Android APK、签名/公证。
 - **Phase 4**：P2 全部迁入（版本下载/安装、自升级、STUN/natmap、Windows 打包下载、节点测速），作为首版发布门禁。
 
 ## 8. 已确认决策与待确认项
 
 已确认（2026-12-23）：
 
-1. 后端由平台/部署推导，不做全局 `et_mode` 热切换；Android 固定 FFI，OpenWrt/飞牛/Win7 固定 Process，PC 可选 FFI。
+1. 后端由平台/部署推导，不做全局 `et_mode` 热切换；Android 固定 FFI，OpenWrt/飞牛固定 Process，PC 可选 FFI。
 2. `mips_24kc`/`mipsel_24kc` 为一等发布目标。
-3. Linux 无桌面壳，统一 `eui serve` + 浏览器；glibc >= 2.28、musl 1.2.6+。
-4. Windows 7 SP1 x64 提供系统托盘 + 浏览器模式 `eui-win7-x64`（无 WebView2/Tauri/FFI）。
+3. Linux 无桌面壳，统一 `eui serve` + 浏览器；仅无头版，四架构各保留 glibc >= 2.28、musl 1.2.6+ 两套包。
+4. Windows 仅支持 Windows 10/11 x64 Tauri 桌面壳（绿化 zip 唯一发布产物）；macOS 仅 arm64/x64 Tauri 桌面 `.app.zip`（不再发布 DMG/headless）；Windows 7 不再支持。
 5. P2 全部纳入首版。
 6. ET 采用「调用层（trait+facade+统一映射）+ 实现（process/ffi/系统服务）」两层，对齐现有 `et_adapters/`。
 7. `check_peers` 必须同时支持 CLI（临时 core）与 FFI（临时实例）两条路径。
@@ -335,8 +336,8 @@ EasyTier-EUI/
 |---|---|
 | FFI host 生命周期错误导致断网 | FFI 只在长期宿主；控制面只发命令；明确 owner |
 | MIPS 交叉编译/依赖不支持 | 专用镜像固定 nightly/musl-cross/build-std；限制依赖；编译/打包/QEMU 阻塞发布；真机 TUN 验证 |
-| Win7 目标/核心/TUN 兼容 | 固定 win7 工具链；验证 core/wintun/WinDivert/Packet 并随包固定；Win7 虚拟机 + Edge/Chromium 109 回归 |
-| Win7 浏览器停更安全 | 仅浏览器模式；强制访问密码；默认 127.0.0.1；提示浏览器无安全更新 |
+| Windows 绿化目录只读 | 启动/更新前检查可写性并提示迁移/管理员运行；用户目录 `EUI_HOME`/`EUI_BASE_DIR` 覆盖 |
+| macOS `.app.zip` 元数据/签名 | 仅用 `ditto -c -k --keepParent --sequesterRsrc` 打包并回环解压校验；自更新用 `ditto -x -k` + `codesign --verify --deep --strict`，辅助脚本整包替换/回滚 |
 | Linux glibc/musl 兼容 | glibc 2.28 基线 + 符号检查；musl 1.2.6+ 静态；不依赖 WebKitGTK/GTK |
 | 旧数据兼容/`et_mode` 旧值 | legacy 布局；保未知字段；`ffi2` 等旧值不静默当 `ffi`；固定平台不切换 |
 | PC 可选 FFI 激活失败 | 预检 host/库后再停实例；失败回滚旧后端与配置 |
@@ -345,7 +346,7 @@ EasyTier-EUI/
 | CGI 超时/无状态缺失 | 长任务独立 worker；状态落盘；请求级测试 |
 | TOML 保存破坏注释 | `toml_edit` + 回归 + 原子写 |
 | PID 复用误杀 | 启动时间 + 可执行路径校验；文件锁；系统服务单一 owner |
-| 依赖过多/包体大 | crate 分层；`eui` feature 裁剪；OpenWrt/飞牛/Win7 不带 GUI |
+| 依赖过多/包体大 | crate 分层；`eui` feature 裁剪；OpenWrt/飞牛与桌面无头构建不带 GUI |
 | 快照映射重复/不一致 | 映射上移到 `eui-et` 统一助手；契约测试对齐前端字段 |
 
 ## 10. 验收标准
@@ -353,5 +354,5 @@ EasyTier-EUI/
 - 功能：现有 `/api/{module}/{function}` 全量端点通过契约测试（HTTP 与 CGI/socket 网关同响应）。
 - 兼容：脱敏旧数据夹具读写回后仍可被 Python 版读取；未知字段/注释/profile 名不变。
 - 内存：Python `eui serve` 空闲 VmRSS 基线 **34.0 MB**，Rust 版目标 **≤ 17 MB**、绝对上限 **20 MB**；glibc 下按需 `mallopt(M_ARENA_MAX=2)` 或换 mimalloc/jemalloc（见 `tools/ci/memory-baseline.md`）。
-- 体积：各 target 产物、`eui-win7-x64`、APK 每 ABI 逐 release 记录大小，超阈值告警（基线稳定后收紧为硬门禁）。
-- 平台：Win7 SP1 冒烟、OpenWrt mips/mipsel QEMU + 真机、飞牛 CGI（+ 可选网关）、Android 授权/撤销/通知均通过对应子文档测试矩阵。
+- 体积：Windows 桌面 zip、macOS `.app.zip`、Linux 8 个 tar.gz、APK 每 ABI 逐 release 记录大小，超阈值告警（基线稳定后收紧为硬门禁）。
+- 平台：Windows 10/11 桌面绿化版、macOS `.app.zip` 自更新整包替换、OpenWrt mips/mipsel QEMU + 真机、飞牛 CGI（+ 可选网关）、Android 授权/撤销/通知均通过对应子文档测试矩阵。

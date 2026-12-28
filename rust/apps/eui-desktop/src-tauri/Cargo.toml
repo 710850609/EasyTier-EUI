@@ -16,7 +16,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-eui = { path = "../../eui", default-features = false, features = ["serve", "core-host", "embed-frontend"] }
+eui = { path = "../../eui", default-features = false, features = ["serve", "core-host", "embed-frontend", "desktop"] }
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }

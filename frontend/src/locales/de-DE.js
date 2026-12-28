@@ -1084,6 +1084,7 @@ export default {
     macOSGuiVersion: 'EasyTier',
     macOSAppDownload: 'EasyTier Mac Desktop-Client',
     macOSAppDesc: 'Nativer Mac Desktop-Client, geschrieben in SwiftUI, nutzt EasyTier Core über Rust FFI. Benötigt aarch64, macOS 15 oder höher',
+    macOSDirectDownloadNote: 'macOS wird direkt als .app.zip ohne Zusammenführung integrierter Konfigurationen geliefert; entpacken und EasyTier-EUI.app in Programme verschieben.',
     x64Version: 'x86_64',
     arm64Version: 'arm64',
     armv7Version: 'armv7',

@@ -1084,6 +1084,7 @@ export default {
     macOSGuiVersion: 'EasyTier macOS GUI',
     macOSAppDownload: 'EasyTier Mac Client de bureau',
     macOSAppDesc: 'Client de bureau natif pour Mac écrit en SwiftUI, utilisant EasyTier Core via Rust FFI. Nécessite aarch64, macOS 15 ou supérieur',
+    macOSDirectDownloadNote: 'macOS est fourni directement en .app.zip sans fusionner les configurations intégrées ; décompressez et placez EasyTier-EUI.app dans Applications.',
     x64Version: 'x86_64',
     arm64Version: 'arm64',
     armv7Version: 'armv7',

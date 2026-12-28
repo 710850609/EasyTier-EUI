@@ -13,8 +13,18 @@
 
 ## 单可执行文件打包
 
-`tools/package/package-windows.py` 生成的桌面 zip 只包含 `eui-desktop.exe` + `README.txt` + `BUILD_INFO.txt`，
-不再附带 `eui.exe` 与 `data/frontend`。`eui-desktop` 编译时启用 `eui` 的 `serve,core-host,embed-frontend` feature。
+正式桌面产物由 `tools/package/package-desktop.py` 生成：
+
+- Windows x64：`EasyTier-EUI-windows-x86_64-<ver>.zip`，内含 `EasyTier-EUI/eui-desktop.exe` + `README.txt` +
+  `BUILD_INFO.txt`，不附带 `eui.exe` 与 `data/frontend`（不再发布 NSIS/MSI）；`BUILD_INFO` 标注
+  `product_variant=desktop`。
+- macOS arm64/x64：`EasyTier-EUI-macos-<arm64|x64>-<ver>.zip`，顶层 `EasyTier-EUI.app`，使用
+  `ditto -c -k --keepParent --sequesterRsrc` 打包并回环解压校验可执行位与 `codesign --verify --deep --strict`
+  （不再发布 DMG）。无 Apple 签名凭据时自动 ad-hoc 签名（`signing=unsigned-preview`）。
+
+`eui-desktop` 编译时启用 `eui` 的 `serve,core-host,embed-frontend,desktop` feature（`desktop` 编译期内嵌
+`product_variant=desktop`，自更新据此选择桌面资产）。`package-windows.py` / `package-macos.py` 仅用于本地
+headless 开发包，不参与 GitHub Release。
 
 ## 结构
 
@@ -49,5 +59,5 @@ cargo tauri build                          # 产出安装器（bundler 目标在
 - [x] 图标：`icon.ico`（16–256 9 尺寸）、`icon.icns`（16–1024 含 Retina/icp4-6/ic07-14）、PNG 与 macOS 单色模板托盘图标；生成脚本 `assets/generate_icons.py`。
 - [x] base 目录解析不依赖 CWD 的单元测试（Windows/Linux 可执行文件目录、macOS Application Support、环境变量优先）。
 - [x] `--core-host` 同文件隐藏子命令与 FFI 子进程隔离/回退 Process；单测 `cargo test --lib` 通过。
-- [ ] 打包：bundler 目标（Windows NSIS/MSI、macOS `.app`/`.dmg`）、签名/公证（需证书与 CI 环境）。
-- [ ] Windows 10/11 与 macOS 实机托盘/WebView 交互回归。
+- [x] 打包：`package-desktop.py` 产出 Windows 桌面绿化 zip 与 macOS `.app.zip`（`ditto` 打包/回验、自更新整包替换）。
+- [ ] 签名/公证正式凭据（`APPLE_*` / `TAURI_WINDOWS_CERTIFICATE_THUMBPRINT`）与 Windows 10/11、macOS 实机托盘/WebView 交互回归（含 macOS 自更新整包替换）。

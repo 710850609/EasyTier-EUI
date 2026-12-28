@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""EasyTier-EUI macOS 发行包统一打包脚本（本地 / GitHub Actions 共用）。
+"""EasyTier-EUI macOS headless 本地开发打包脚本。
+
+仅用于本地调试/冒烟，不参与 GitHub Release，也不发布 macOS headless 产物。
+正式发布的 macOS 桌面产物由 `package-desktop.py` 生成
+`EasyTier-EUI-macos-<arm64|x64>-<version>.zip`（内含 `EasyTier-EUI.app`）。
 
 产出 `<out-dir>/eui-macos-<x64|arm64>.tar.gz`，
-包含 `eui`（内嵌前端）、`eui.toml.example`、`README.txt`、`BUILD_INFO.txt`，不含外置 `data/frontend`。
+包含 `eui`（内嵌前端）、`eui.toml.example`、`README.txt`、`BUILD_INFO.txt`（标注
+`product_variant=headless`、`release=false`），不含外置 `data/frontend`。
 """
 
 import argparse
@@ -47,7 +52,7 @@ def normalize_arch(raw):
 
 def main():
     load_version_defaults()
-    parser = argparse.ArgumentParser(description="EasyTier-EUI macOS tar.gz 统一打包")
+    parser = argparse.ArgumentParser(description="EasyTier-EUI macOS headless 本地开发包打包（不参与发布）")
     parser.add_argument("--version", dest="build_version", default=None, help="应用版本号")
     parser.add_argument("--et-version", default=None, help="EasyTier 内核版本")
     parser.add_argument("--arch", default="arm64", help="x64/arm64（兼容 x86_64/aarch64）")
@@ -124,6 +129,9 @@ def main():
             {
                 "arch": dist_arch,
                 "target": target,
+                "variant": "local-headless-dev",
+                "product_variant": "headless",
+                "release": "false",
                 "features": args.features,
             },
         )
@@ -135,6 +143,9 @@ def main():
             "arch": dist_arch,
             "target": target,
             "artifact": tarball.name,
+            "variant": "local-headless-dev",
+            "product_variant": "headless",
+            "release": "false",
         },
     )
     write_artifact_manifest(PREFIX, out_dir)

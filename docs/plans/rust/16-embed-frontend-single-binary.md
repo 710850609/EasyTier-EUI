@@ -12,9 +12,9 @@
 
 | 平台 / 产物 | 前端来源 | 是否保留外置 `data/frontend` | 说明 |
 |---|---|---|---|
-| Windows headless `eui.exe` | 内嵌 | 否 | 支持 `EUI_FRONTEND_DIR` 显式覆盖 |
-| Windows 桌面 `eui-desktop.exe` | 内嵌 | 否 | 单可执行文件，不再附带 `eui.exe` |
-| macOS `eui` / 桌面 `.app` | 内嵌 | 否 | 桌面壳与 headless 共用内嵌资源 |
+| Windows headless `eui.exe`（仅本地开发包） | 内嵌 | 否 | 支持 `EUI_FRONTEND_DIR` 显式覆盖；不发布 |
+| Windows 桌面 `eui-desktop.exe` | 内嵌 | 否 | 单可执行文件，不再附带 `eui.exe`；唯一 Windows 发布产物 |
+| macOS 桌面 `.app` | 内嵌 | 否 | 唯一 macOS 发布产物（`.app.zip`）；headless `eui` 仅本地开发包 |
 | Linux glibc/musl `eui` | 内嵌 | 否 | 无 WebKit/GTK 依赖；无界面，浏览器访问 |
 | OpenWrt / iStoreOS `eui` | 内嵌 | 否 | ipk/apk 只装二进制与 init/config，不复制前端目录 |
 | Android APK | APK assets（现状） | 由 Kotlin 解包到应用私有目录 | 本轮不改动 Android 资源交付方式 |
@@ -25,7 +25,7 @@
 - `eui-desktop` 直接链接共享 `eui` 库，进程内启动 `127.0.0.1` 随机端口的 HTTP 服务。
 - 不再 `spawn eui serve`、不再解析 stdout 的 `eui serve listening on ...`。
 - WebView 加载进程内服务地址；退出/「停止组网并退出」时直接停止 HTTP 服务并回收资源。
-- 保留独立 `eui` headless 二进制给服务器、Linux、路由器、Android、fnOS、Win7 与无界面场景。
+- 保留独立 `eui` headless 二进制给 Linux 服务器/路由器、OpenWrt、fnOS（以及 Windows/macOS 本地开发包）；Android 使用独立 `libeui_android.so`；Windows/macOS 正式发布不提供 headless 包。
 - 不把 Tauri 编进 `eui` 主二进制，避免服务端/交叉编译背负 Tauri/WebKit 依赖。
 - 桌面端 FFI 模式保留进程隔离：桌面可执行文件支持隐藏子命令 `--core-host`，由桌面壳按设置启动同文件子进程；未启动/端点不可用时仍回退 Process 后端。
 
@@ -126,8 +126,10 @@ pub fn resolve_frontend_source(layout: &Layout) -> FrontendSource
 `rust/apps/eui-desktop/src-tauri/Cargo.toml` 增加 path 依赖：
 
 ```toml
-eui = { path = "../eui", default-features = false, features = ["serve", "core-host", "embed-frontend"] }
+eui = { path = "../eui", default-features = false, features = ["serve", "core-host", "embed-frontend", "desktop"] }
 ```
+
+其中 `desktop` feature 由 `eui-service` 定义并透传，在编译期内嵌 `product_variant=desktop`，自更新据此选择桌面资产。
 
 桌面壳改动：
 
@@ -153,15 +155,17 @@ eui = { path = "../eui", default-features = false, features = ["serve", "core-ho
 ### 2.6 打包脚本与 CI
 
 - 各脚本 features 默认值：
-  - `package-windows.py`：`serve,cgi,core-host,embed-frontend`
-  - `package-linux.py` / `package-macos.py`：`serve,embed-frontend`
+  - `package-desktop.py`（Windows/macOS 正式发布）：`serve,core-host,embed-frontend,desktop`
+  - `package-windows.py` / `package-macos.py`（本地 headless 开发包）：`serve,cgi,core-host,embed-frontend` / `serve,embed-frontend`
+  - `package-linux.py`：`serve,embed-frontend`
   - `package-openwrt.py`：`serve,embed-frontend`
   - `package-fnos.py`：保持 `cgi`（不内嵌前端，继续外置）
 - 打包脚本在 cargo 构建前调用 `ensure_frontend` 并注入 `EUI_FRONTEND_DIST` 与 `EUI_REQUIRE_FRONTEND_EMBED=1`。
 - 产物布局去掉外置 `data/frontend`：
-  - Windows headless zip：`eui.exe` + `start-eui.bat` + `eui.toml.example` + `README.txt` + `BUILD_INFO.txt`；
-  - Windows desktop 绿化版 zip（`EasyTier-EUI-windows-x86_64-<ver>.zip`）：`EasyTier-EUI/eui-desktop.exe` + `README.txt` + `BUILD_INFO.txt`（不再带 `eui.exe` 与 `data/frontend`）；
-  - Linux/macOS tar.gz：`eui` + `eui.toml.example` + `README.txt` + `BUILD_INFO.txt`；
+  - Windows 桌面绿化 zip（`EasyTier-EUI-windows-x86_64-<ver>.zip`，唯一 Windows 发布产物）：`EasyTier-EUI/eui-desktop.exe` + `README.txt` + `BUILD_INFO.txt`（不再带 `eui.exe` 与 `data/frontend`）；
+  - macOS 桌面 zip（`EasyTier-EUI-macos-<arm64|x64>-<ver>.zip`，唯一 macOS 发布产物）：顶层 `EasyTier-EUI.app`（`ditto` 打包，保留可执行位/符号链接/签名）；
+  - Linux tar.gz（4 架构 × glibc/musl 共 8 包）：`eui` + `eui.toml.example` + `README.txt` + `BUILD_INFO.txt`；
+  - Windows/macOS 本地 headless 开发包（不发布）：`eui-windows-x64.zip` / `eui-macos-<x64|arm64>.tar.gz`，`BUILD_INFO` 标注 `product_variant=headless`、`release=false`；
   - OpenWrt ipk：`/opt/easytier-eui/eui` + init/config/core 目录，无前端目录。
 - `rust-build.yml` 各作业先下载 `frontend-dist` 再执行打包脚本；`rust-ci.yml` quick-gate 构建前端后跑 `cargo test --workspace --all-features`，使内嵌单测覆盖真实 `frontend/dist`。
 - `rust-mips.yml` 在 `cargo build` 前构建前端，并传 `EUI_FRONTEND_DIST`、`EUI_REQUIRE_FRONTEND_EMBED=1` 与 `--features serve,embed-frontend`。
@@ -172,7 +176,7 @@ eui = { path = "../eui", default-features = false, features = ["serve", "core-ho
 2. `eui-http`：新增 `BytesBody` / `FrontendSource` / `embed-frontend` / `build.rs` / 静态与 transport 支持及单测。
 3. `eui`：新增 `serve.rs`、`core_host.rs`，`main.rs` 改为薄入口；补齐 `resolve_base_dir` 与前端来源选择测试。
 4. `eui-desktop`：接入 `eui` path 依赖，改为进程内服务、显式 base 目录、`--core-host` 隔离与生命周期清理；更新 README。
-5. 打包脚本：更新 `package_common.py`、`package-windows.py`、`package-linux.py`、`package-macos.py`、`package-openwrt.py` 与 README/模板；保持 `package-fnos.py` 外置前端。
+5. 打包脚本：更新 `package_common.py`、`package-desktop.py`、`package-linux.py`、`package-openwrt.py` 与 README/模板；`package-windows.py`/`package-macos.py` 保留为本地 headless 开发包脚本；保持 `package-fnos.py` 外置前端。
 6. Workflows：更新 `rust-ci.yml`、`rust-build.yml`、`rust-mips.yml`；确保前端覆盖全部 embedding 构建。
 7. 本地验证、重打产物与文档回填。
 
@@ -197,15 +201,16 @@ eui = { path = "../eui", default-features = false, features = ["serve", "core-ho
 - `cargo fmt --all -- --check`
 - `cargo clippy --workspace --all-targets --all-features --offline -- -D warnings`
 - `cargo test --workspace --all-features --offline`
-- `eui` 各 feature 独立 `cargo check`：`serve`、`cgi`、`core-host`、`win7`、`serve,win7`、`serve,embed-frontend`
+- `eui` 各 feature 独立 `cargo check`：`serve`、`cgi`、`core-host`、`desktop`、`serve,embed-frontend`（`win7` feature 已移除）
 - 如环境允许：`eui-desktop` `cargo test --lib` / `cargo check`（离线）
 - 生成的 `eui` / `eui-desktop` 可执行文件包含前端标记字符串（如 `index.html` 内容片段）或去掉 `data/frontend` 后能正常提供 `/` 与静态资源。
 
 ### 4.3 冒烟
 
 - Linux musl `eui serve`：目录中只有 `eui`，请求 `/`、JS/CSS 资源返回 200；设置 `EUI_FRONTEND_DIR` 指向覆盖目录时返回覆盖内容。
-- Windows headless zip：解压后仅 `eui.exe` 等，直接 `eui.exe serve` 可加载前端。
+- Windows 本地 headless 开发包 zip：解压后仅 `eui.exe` 等，直接 `eui.exe serve` 可加载前端。
 - Windows desktop：确认 zip 中不再含 `eui.exe` 与 `data/frontend`；本地具备 Tauri 构建环境时验证 `eui-desktop.exe` 启动、WebView 加载随机端口、托盘退出释放监听。
+- macOS desktop：在 macOS runner 上验证 `EasyTier-EUI.app` 顶层结构、可执行位、符号链接、`codesign --verify --deep --strict` 与 `ditto` 回环解压。
 - fnOS `.fpk`：仍保留 `app/frontend`，`smoke-fnos-fpk.sh` 通过。
 
 ## 5. 验收标准

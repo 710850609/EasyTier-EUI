@@ -2,14 +2,16 @@
 # -*- coding: utf-8 -*-
 """EasyTier-EUI Tauri 2 桌面壳统一打包脚本（Windows 10/11 + macOS）。
 
-产物：
-- Windows x64：`eui-desktop-<version>-x64-setup.exe`（NSIS）+ `eui-desktop-<version>-x64.msi`
-- macOS x64/aarch64：`eui-desktop-<version>-<x64|aarch64>.dmg`
+每平台只输出一个桌面产物：
+- Windows x64：`EasyTier-EUI-windows-x86_64-<version>.zip`（`EasyTier-EUI/eui-desktop.exe`）
+- macOS arm64/x64：`EasyTier-EUI-macos-<arm64|x64>-<version>.zip`（顶层 `EasyTier-EUI.app`，
+  使用 `ditto -c -k --keepParent --sequesterRsrc` 保留可执行位、符号链接与签名）
 - `<out-dir>/BUILD_INFO.txt` / `checksums.txt` / `artifact-sizes.json`
 
 桌面壳链接共享 `eui` crate，构建时注入 `EUI_FRONTEND_DIST` + `EUI_REQUIRE_FRONTEND_EMBED=1`，
 将前端内嵌进单可执行文件；版本号从统一配置解析并转换为合法 semver 传给 Tauri bundler。
-无签名证书/公证凭据时输出 unsigned 预览包（BUILD_INFO 标注 signing=unsigned-preview）。
+无签名证书/公证凭据时输出 unsigned 预览包（BUILD_INFO 标注 signing=unsigned-preview；
+macOS 预览包会执行 ad-hoc codesign 以保证整包自更新的 codesign 校验可执行）。
 
 用法：
   python3 tools/package/package-desktop.py --target x86_64-pc-windows-msvc
@@ -21,7 +23,10 @@ import argparse
 import json
 import os
 import platform
+import plistlib
 import shutil
+import stat
+import subprocess
 import sys
 import tempfile
 import zipfile
@@ -44,11 +49,11 @@ from package_common import (  # noqa: E402
 
 PREFIX = "package-desktop"
 DESKTOP_DIR = ROOT / "rust" / "apps" / "eui-desktop" / "src-tauri"
-DESKTOP_FEATURES = "serve,core-host,embed-frontend"
+DESKTOP_FEATURES = "serve,core-host,embed-frontend,desktop"
 
 
 def normalize_semver(raw, prefix=PREFIX):
-    """把统一版本号（如 2.7.020701-957009）转成 Tauri/MSI 可接受的 semver。
+    """把统一版本号（如 2.7.020701-957009）转成 Tauri 可接受的 semver。
 
     SemVer 数值标识符不允许前导零：2.7.020701 -> 2.7.20701。
     """
@@ -79,25 +84,6 @@ def normalize_semver(raw, prefix=PREFIX):
     return result
 
 
-def normalize_windows_msi_semver(version, prefix=PREFIX):
-    """Windows Installer's optional numeric prerelease field is a 16-bit value.
-
-    Tauri rejects numeric prerelease identifiers > 65535 for the MSI target.
-    Fold large build identifiers into 1..65535; installer filenames and
-    BUILD_INFO keep the original unified version.
-    """
-    core, sep, pre = version.partition("-")
-    if not sep:
-        return version
-    parts = pre.split(".")
-    if len(parts) == 1 and parts[0].isdigit():
-        number = int(parts[0])
-        if number > 65535:
-            number = number % 65535 or 65535
-            return "%s-%d" % (core, number)
-    return version
-
-
 def resolve_target(raw):
     value = str(raw or "").strip()
     if not value:
@@ -119,7 +105,7 @@ def resolve_target(raw):
     mapping = {
         "x86_64-pc-windows-msvc": ("windows", "x64"),
         "x86_64-apple-darwin": ("macos", "x64"),
-        "aarch64-apple-darwin": ("macos", "aarch64"),
+        "aarch64-apple-darwin": ("macos", "arm64"),
     }
     if value not in mapping:
         fail(
@@ -186,34 +172,77 @@ def sanitize_signing_env(env):
 
 
 def build_config_override(platform_name, tauri_version, env):
-    bundle_targets = ["nsis", "msi"] if platform_name == "windows" else ["app", "dmg"]
-    config = {
+    if platform_name == "windows":
+        # Only the portable desktop zip is published; no NSIS/MSI bundles.
+        return {
+            "version": tauri_version,
+            "bundle": {
+                "active": False,
+                "targets": [],
+            },
+        }
+    return {
         "version": tauri_version,
         "bundle": {
             "active": True,
-            "targets": bundle_targets,
+            "targets": ["app"],
         },
     }
+
+
+def find_signtool(env):
+    explicit = env.get("EUI_SIGNTOOL", "").strip()
+    if explicit:
+        path = Path(explicit)
+        if path.is_file():
+            return path
+        found = shutil.which(explicit)
+        if found:
+            return Path(found)
+        fail(PREFIX, "EUI_SIGNTOOL 不存在: %s" % explicit)
+    found = shutil.which("signtool")
+    if found:
+        return Path(found)
+    roots = []
+    for key in ("ProgramFiles(x86)", "ProgramFiles"):
+        value = env.get(key, "").strip()
+        if value:
+            roots.append(Path(value) / "Windows Kits" / "10" / "bin")
+    candidates = []
+    for root in roots:
+        if root.is_dir():
+            for version_dir in root.iterdir():
+                for arch_dir in ("x64", "x86"):
+                    candidate = version_dir / arch_dir / "signtool.exe"
+                    if candidate.is_file():
+                        candidates.append(candidate)
+    if candidates:
+        candidates.sort(key=lambda p: (str(p.parent.parent.name), str(p)), reverse=True)
+        return candidates[0]
+    fail(
+        PREFIX,
+        "已配置 TAURI_WINDOWS_CERTIFICATE_THUMBPRINT，但未找到 signtool.exe；"
+        "请安装 Windows SDK 或通过 EUI_SIGNTOOL 指定",
+    )
+
+
+def sign_windows_exe(prefix, exe, env):
+    """Optionally Authenticode-sign the portable desktop exe with signtool."""
     thumbprint = env.get("TAURI_WINDOWS_CERTIFICATE_THUMBPRINT", "").strip()
-    if platform_name == "windows":
-        windows_cfg = config["bundle"].setdefault("windows", {})
-        # Per-user NSIS install keeps the install directory writable so the
-        # in-app self-update (portable exe replacement) works without UAC.
-        windows_cfg.setdefault("nsis", {})["installMode"] = "currentUser"
-        if thumbprint:
-            windows_cfg.update(
-                {
-                    "certificateThumbprint": thumbprint,
-                    "digestAlgorithm": env.get(
-                        "TAURI_WINDOWS_DIGEST_ALGORITHM", "sha256"
-                    ).strip()
-                    or "sha256",
-                    "timestampUrl": env.get(
-                        "TAURI_WINDOWS_TIMESTAMP_URL", "http://timestamp.digicert.com"
-                    ).strip(),
-                }
-            )
-    return config
+    if not thumbprint:
+        return "unsigned-preview"
+    digest = env.get("TAURI_WINDOWS_DIGEST_ALGORITHM", "sha256").strip() or "sha256"
+    timestamp = env.get(
+        "TAURI_WINDOWS_TIMESTAMP_URL", "http://timestamp.digicert.com"
+    ).strip()
+    signtool = find_signtool(env)
+    cmd = [str(signtool), "sign", "/sha1", thumbprint, "/fd", digest]
+    if timestamp:
+        cmd.extend(["/tr", timestamp, "/td", digest])
+    cmd.append(str(exe))
+    out(prefix, "使用证书签名 Windows 桌面 exe: %s" % exe)
+    run_cmd(prefix, cmd, ROOT, env)
+    return "certificate-thumbprint"
 
 
 def bundle_search_roots(explicit):
@@ -233,7 +262,7 @@ def bundle_search_roots(explicit):
     return roots
 
 
-def locate_bundle_root(bundle_dir, target, platform_name):
+def locate_macos_bundle_root(bundle_dir, target):
     if bundle_dir:
         root = Path(bundle_dir)
         if not root.is_absolute():
@@ -246,62 +275,68 @@ def locate_bundle_root(bundle_dir, target, platform_name):
         candidates.append(base / target / "release" / "bundle")
         candidates.append(base / "release" / "bundle")
     for candidate in candidates:
-        if platform_name == "windows":
-            if (candidate / "nsis").is_dir() or (candidate / "msi").is_dir():
-                return candidate
-        else:
-            if (candidate / "dmg").is_dir():
-                return candidate
+        if (candidate / "macos").is_dir():
+            return candidate
     fail(
         PREFIX,
-        "未找到 Tauri bundler 产物目录；已检查: %s"
+        "未找到 Tauri macOS app bundle 目录；已检查: %s"
         % ", ".join(str(p) for p in candidates),
     )
 
 
-def latest_file(directory, pattern):
-    if not directory.is_dir():
-        return None
-    files = [p for p in directory.glob(pattern) if p.is_file() and p.stat().st_size > 0]
-    if not files:
-        return None
-    files.sort(key=lambda p: (p.stat().st_mtime, p.name), reverse=True)
-    return files[0]
+def find_macos_app(bundle_root, explicit=None):
+    if explicit:
+        root = Path(explicit)
+        if not root.is_absolute():
+            root = ROOT / root
+        if root.is_dir() and root.suffix == ".app":
+            return root
+    search = [Path(bundle_root)]
+    if explicit:
+        root = Path(explicit)
+        if not root.is_absolute():
+            root = ROOT / root
+        search.extend([root, root / "macos", root / "bundle" / "macos", root / "bundle"])
+    search.extend([Path(bundle_root) / "macos", Path(bundle_root) / "bundle" / "macos"])
+    seen = set()
+    for root in search:
+        key = str(root)
+        if key in seen:
+            continue
+        seen.add(key)
+        preferred = root / "EasyTier-EUI.app"
+        if preferred.is_dir():
+            return preferred
+        if root.is_dir():
+            apps = sorted(p for p in root.glob("*.app") if p.is_dir())
+            if apps:
+                return apps[0]
+    fail(PREFIX, "未找到 EasyTier-EUI.app: %s" % bundle_root)
 
 
-def package_bundles(bundle_root, out_dir, platform_name, arch, build_version):
-    out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    artifacts = []
-    if platform_name == "windows":
-        setup = latest_file(bundle_root / "nsis", "*.exe")
-        msi = latest_file(bundle_root / "msi", "*.msi")
-        if setup is None:
-            fail(PREFIX, "Tauri NSIS 安装包缺失: %s/nsis/*.exe" % bundle_root)
-        if msi is None:
-            fail(PREFIX, "Tauri MSI 安装包缺失: %s/msi/*.msi" % bundle_root)
-        out_setup = out_dir / ("eui-desktop-%s-x64-setup.exe" % build_version)
-        out_msi = out_dir / ("eui-desktop-%s-x64.msi" % build_version)
-        shutil.copy2(str(setup), str(out_setup))
-        shutil.copy2(str(msi), str(out_msi))
-        artifacts.extend([out_setup, out_msi])
-        out(PREFIX, "已生成: %s (%d B)" % (out_setup, out_setup.stat().st_size))
-        out(PREFIX, "已生成: %s (%d B)" % (out_msi, out_msi.stat().st_size))
-    else:
-        dmg = latest_file(bundle_root / "dmg", "*.dmg")
-        if dmg is None:
-            fail(PREFIX, "Tauri DMG 安装包缺失: %s/dmg/*.dmg" % bundle_root)
-        out_dmg = out_dir / ("eui-desktop-%s-%s.dmg" % (build_version, arch))
-        shutil.copy2(str(dmg), str(out_dmg))
-        artifacts.append(out_dmg)
-        out(PREFIX, "已生成: %s (%d B)" % (out_dmg, out_dmg.stat().st_size))
-    return artifacts
-
-
-def find_desktop_exe(bundle_root):
-    """Locate the built Tauri desktop executable next to the bundle directory."""
-    roots = [bundle_root.parent, bundle_root.parent.parent]
+def find_desktop_exe(explicit, target):
+    if explicit:
+        p = Path(explicit)
+        if not p.is_absolute():
+            p = ROOT / p
+        if p.is_file() and p.stat().st_size > 0:
+            return p
+    roots = []
+    if explicit:
+        p = Path(explicit)
+        if not p.is_absolute():
+            p = ROOT / p
+        if p.is_dir():
+            roots.extend([p, p.parent, p.parent.parent])
+    for base in bundle_search_roots(""):
+        roots.extend([base / target / "release", base / "release"])
+    seen = set()
     for root in roots:
+        root = Path(root)
+        key = str(root)
+        if key in seen:
+            continue
+        seen.add(key)
         for name in ("eui-desktop.exe", "EasyTier-EUI.exe"):
             candidate = root / name
             if candidate.is_file() and candidate.stat().st_size > 0:
@@ -309,8 +344,107 @@ def find_desktop_exe(bundle_root):
     return None
 
 
-def write_portable_zip(out_dir, build_version, et_version, desktop_exe):
-    """Create the green/portable Windows desktop zip expected by download/self-update.
+def _macos_bundle_executable(app_dir):
+    info_path = app_dir / "Contents" / "Info.plist"
+    if not info_path.is_file():
+        fail(PREFIX, "macOS .app 缺少 Contents/Info.plist: %s" % app_dir)
+    try:
+        with info_path.open("rb") as fh:
+            info = plistlib.load(fh)
+    except Exception as exc:
+        fail(PREFIX, "无法解析 macOS Info.plist: %s" % exc)
+    exe_name = str(info.get("CFBundleExecutable", "")).strip()
+    macos_dir = app_dir / "Contents" / "MacOS"
+    if exe_name:
+        exe = macos_dir / exe_name
+        if not exe.is_file():
+            fail(PREFIX, "macOS .app 缺少可执行文件: %s" % exe)
+        return exe
+    executables = (
+        [
+            p
+            for p in sorted(macos_dir.iterdir())
+            if p.is_file() and (p.stat().st_mode & 0o111)
+        ]
+        if macos_dir.is_dir()
+        else []
+    )
+    if not executables:
+        fail(PREFIX, "macOS .app 缺少可执行文件: %s" % macos_dir)
+    return executables[0]
+
+
+def check_macos_codesign(app_dir, env):
+    proc = subprocess.run(
+        ["codesign", "--verify", "--deep", "--strict", str(app_dir)],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    detail = (proc.stderr or proc.stdout or "").strip()
+    return proc.returncode == 0, detail
+
+
+def verify_macos_app(app_dir, env, allow_adhoc_sign=False):
+    app_dir = Path(app_dir)
+    if not app_dir.is_dir() or app_dir.name != "EasyTier-EUI.app":
+        fail(PREFIX, "macOS 产物必须包含顶层 EasyTier-EUI.app: %s" % app_dir)
+    exe = _macos_bundle_executable(app_dir)
+    mode = exe.stat().st_mode
+    if not (mode & stat.S_IXUSR):
+        fail(PREFIX, "macOS .app 可执行位缺失: %s (mode=%o)" % (exe, mode & 0o777))
+    ok, detail = check_macos_codesign(app_dir, env)
+    if not ok and allow_adhoc_sign:
+        out(PREFIX, "未配置 Apple 签名身份，执行 ad-hoc 签名以保证自更新校验: %s" % app_dir)
+        run_cmd(
+            PREFIX,
+            ["codesign", "--force", "--deep", "--sign", "-", str(app_dir)],
+            ROOT,
+            env,
+        )
+        ok, detail = check_macos_codesign(app_dir, env)
+    if not ok:
+        fail(PREFIX, "macOS .app codesign 校验失败: %s (%s)" % (app_dir, detail))
+    out(PREFIX, "macOS codesign 校验通过: %s" % app_dir)
+    return True
+
+
+def write_macos_zip(out_dir, arch, build_version, app_dir, env, allow_adhoc_sign):
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    app_dir = Path(app_dir)
+    if app_dir.name != "EasyTier-EUI.app":
+        fail(PREFIX, "macOS .app 名称必须为 EasyTier-EUI.app: %s" % app_dir.name)
+    verify_macos_app(app_dir, env, allow_adhoc_sign)
+    zip_path = out_dir / ("EasyTier-EUI-macos-%s-%s.zip" % (arch, build_version))
+    if zip_path.exists():
+        zip_path.unlink()
+    run_cmd(
+        PREFIX,
+        [
+            "ditto",
+            "-c",
+            "-k",
+            "--keepParent",
+            "--sequesterRsrc",
+            str(app_dir),
+            str(zip_path),
+        ],
+        ROOT,
+        env,
+    )
+    with tempfile.TemporaryDirectory(prefix="eui-macos-verify-") as tmp:
+        run_cmd(PREFIX, ["ditto", "-x", "-k", str(zip_path), tmp], ROOT, env)
+        extracted = Path(tmp) / "EasyTier-EUI.app"
+        if not extracted.is_dir():
+            fail(PREFIX, "macOS zip 回环解压未找到 EasyTier-EUI.app: %s" % zip_path)
+        verify_macos_app(extracted, env, False)
+    out(PREFIX, "已生成: %s (%d B)" % (zip_path, zip_path.stat().st_size))
+    return zip_path
+
+
+def write_portable_zip(out_dir, build_version, et_version, desktop_exe, signing):
+    """Create the Windows desktop portable zip expected by download/self-update.
 
     Layout matches the historical `EasyTier-EUI/` root so profile merging and
     self-update extraction stay compatible.
@@ -332,11 +466,12 @@ def write_portable_zip(out_dir, build_version, et_version, desktop_exe):
     build_info = (
         "version=%s\n"
         "et_version=%s\n"
-        "platform=windows-x64\n"
+        "platform=windows-x86_64\n"
         "variant=portable-desktop\n"
+        "product_variant=desktop\n"
         "desktop=%s\n"
         "single_executable=true\n"
-        "signing=unsigned-preview\n" % (build_version, et_version, exe_name)
+        "signing=%s\n" % (build_version, et_version, exe_name, signing)
     )
     with zipfile.ZipFile(str(zip_path), "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         zf.write(str(desktop_exe), "EasyTier-EUI/" + exe_name)
@@ -364,7 +499,7 @@ def main():
         "x86_64-apple-darwin / aarch64-apple-darwin）",
     )
     parser.add_argument("--features", default=DESKTOP_FEATURES,
-                        help="eui cargo features（桌面壳固定 serve,core-host,embed-frontend）")
+                        help="eui cargo features（桌面壳固定 serve,core-host,embed-frontend,desktop）")
     parser.add_argument("--bundle-dir", default="",
                         help="已有 Tauri bundle 根目录（跳过构建时可直接指定）")
     parser.add_argument("--tauri-bin", default="",
@@ -381,12 +516,24 @@ def main():
     et_version = resolve_et_version(args.et_version)
     target, platform_name, arch = resolve_target(args.target)
     tauri_version = normalize_semver(build_version)
-    if platform_name == "windows":
-        tauri_version = normalize_windows_msi_semver(tauri_version)
 
     env = sanitize_signing_env(os.environ.copy())
     env["EUI_BUILD_VERSION"] = build_version
     env["EUI_ET_VERSION"] = et_version
+
+    if platform_name == "macos":
+        if env.get("APPLE_SIGNING_IDENTITY", "").strip() or env.get(
+            "APPLE_CERTIFICATE", ""
+        ).strip():
+            signing = "apple-signing-configured"
+        else:
+            signing = "unsigned-preview"
+    else:
+        signing = (
+            "certificate-thumbprint"
+            if env.get("TAURI_WINDOWS_CERTIFICATE_THUMBPRINT", "").strip()
+            else "unsigned-preview"
+        )
 
     out(PREFIX, "版本: version=%s et_version=%s target=%s tauri_semver=%s" % (
         build_version, et_version, target, tauri_version
@@ -402,9 +549,15 @@ def main():
         out_dir = ROOT / out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    bundle_root = ""
     if not will_build:
-        bundle_root = locate_bundle_root(args.bundle_dir, target, platform_name)
-        out(PREFIX, "跳过 Tauri 构建，整理已有 bundle: %s" % bundle_root)
+        if platform_name == "windows":
+            out(PREFIX, "跳过 Tauri 构建，从已有产物整理 Windows 桌面 exe（bundle=%s target=%s）" % (
+                args.bundle_dir or "<auto>", target
+            ))
+        else:
+            bundle_root = locate_macos_bundle_root(args.bundle_dir, target)
+            out(PREFIX, "跳过 Tauri 构建，整理已有 macOS app bundle: %s" % bundle_root)
     else:
         if args.bundle_dir:
             out(PREFIX, "提示: 构建模式下 --bundle-dir 仅用于限定查找根目录")
@@ -424,41 +577,48 @@ def main():
                 target,
             ]
             run_cmd(PREFIX, cmd, DESKTOP_DIR, env)
-        bundle_root = locate_bundle_root("", target, platform_name)
+        if platform_name == "macos":
+            bundle_root = locate_macos_bundle_root(args.bundle_dir, target)
         if args.bundle_dir:
             explicit_root = Path(args.bundle_dir)
             if not explicit_root.is_absolute():
                 explicit_root = ROOT / explicit_root
-            if explicit_root.is_dir():
+            if not explicit_root.is_dir():
+                fail(PREFIX, "构建后 --bundle-dir 不存在: %s" % explicit_root)
+            if platform_name == "macos":
                 bundle_root = explicit_root
 
-    artifacts = package_bundles(
-        bundle_root, out_dir, platform_name, arch, build_version
-    )
     if platform_name == "windows":
-        portable_exe = find_desktop_exe(bundle_root)
-        if portable_exe is None:
-            if will_build:
-                fail(
-                    PREFIX,
-                    "未找到桌面可执行文件（eui-desktop.exe / EasyTier-EUI.exe），"
-                    "无法生成绿化版 zip: %s" % bundle_root.parent,
-                )
-            out(PREFIX, "提示: 未找到桌面可执行文件，跳过绿化版 zip")
-        else:
-            artifacts.append(
-                write_portable_zip(out_dir, build_version, et_version, portable_exe)
+        desktop_exe = find_desktop_exe(args.bundle_dir, target)
+        if desktop_exe is None:
+            fail(
+                PREFIX,
+                "未找到桌面可执行文件（eui-desktop.exe / EasyTier-EUI.exe）：target=%s bundle=%s"
+                % (target, args.bundle_dir or "<auto>"),
             )
-
-    if platform_name == "windows" and env.get("TAURI_WINDOWS_CERTIFICATE_THUMBPRINT", "").strip():
-        signing = "certificate-thumbprint"
-    elif platform_name == "macos" and (
-        env.get("APPLE_SIGNING_IDENTITY", "").strip()
-        or env.get("APPLE_CERTIFICATE", "").strip()
-    ):
-        signing = "apple-signing-configured"
+        out(PREFIX, "桌面可执行文件: %s (%d B)" % (desktop_exe, desktop_exe.stat().st_size))
+        with tempfile.TemporaryDirectory(prefix="eui-win-sign-") as sign_tmp:
+            packed_exe = desktop_exe
+            if signing == "certificate-thumbprint":
+                packed_exe = Path(sign_tmp) / desktop_exe.name
+                shutil.copy2(str(desktop_exe), str(packed_exe))
+                signing = sign_windows_exe(PREFIX, packed_exe, env)
+            artifacts = [
+                write_portable_zip(out_dir, build_version, et_version, packed_exe, signing)
+            ]
     else:
-        signing = "unsigned-preview"
+        app_dir = find_macos_app(bundle_root, args.bundle_dir)
+        out(PREFIX, "macOS app bundle: %s" % app_dir)
+        artifacts = [
+            write_macos_zip(
+                out_dir,
+                arch,
+                build_version,
+                app_dir,
+                env,
+                signing == "unsigned-preview",
+            )
+        ]
 
     write_build_info(
         out_dir / "BUILD_INFO.txt",
@@ -471,6 +631,7 @@ def main():
             "tauri_version": tauri_version,
             "features": args.features,
             "frontend_embed": "true",
+            "product_variant": "desktop",
             "signing": signing,
             "artifacts": ",".join(p.name for p in artifacts),
         },

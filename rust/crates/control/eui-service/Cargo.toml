@@ -4,6 +4,10 @@ version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-only"
 
+[features]
+# 编译期产品形态：desktop=Windows/macOS 桌面壳；默认 headless（Linux/fnOS/Android 等）。
+desktop = []
+
 [dependencies]
 eui-domain = { path = "../../foundation/eui-domain" }
 eui-config = { path = "../../foundation/eui-config" }

@@ -97,12 +97,6 @@ impl EtEuiService {
                 message(lang, "update.openwrt_use_package_manager", &[]),
             ));
         }
-        if cfg!(target_os = "macos") && current_exe_in_macos_app_bundle() {
-            return Err(ApiError::new(
-                500,
-                message(lang, "update.macos_desktop_use_dmg", &[]),
-            ));
-        }
 
         let task = Arc::new(UpdateTask::new(&self.layout, lang));
         task.update_progress(0, Some(&message(lang, "update.init_task", &[])));
@@ -333,21 +327,18 @@ fn release_asset_keys(filename: &str, ver: &str) -> Vec<String> {
         ("eui-linux-arm64-musl.tar.gz", "linux-musl-aarch64"),
         ("eui-linux-armv7-musl.tar.gz", "linux-musl-armv7"),
         ("eui-linux-riscv64-musl.tar.gz", "linux-musl-riscv64"),
-        ("eui-macos-x64.tar.gz", "macos-headless-x86_64"),
-        ("eui-macos-arm64.tar.gz", "macos-headless-aarch64"),
-        ("eui-windows-x64.zip", "windows-headless-x86_64"),
-        ("eui-win7-x64.zip", "windows-win7-x86_64"),
     ];
     for (name, key) in aliases {
         if lower == *name {
             keys.push((*key).to_string());
         }
     }
-    if lower.starts_with("eui-desktop-") && lower.ends_with("-x64.dmg") {
-        keys.push("macos-x86_64".to_string());
-    }
-    if lower.starts_with("eui-desktop-") && lower.ends_with("-aarch64.dmg") {
-        keys.push("macos-aarch64".to_string());
+    if lower.starts_with("easytier-eui-macos-") && lower.ends_with(".zip") {
+        if lower.contains("-arm64-") {
+            keys.push("macos-aarch64".to_string());
+        } else if lower.contains("-x64-") {
+            keys.push("macos-x86_64".to_string());
+        }
     }
     keys.sort();
     keys.dedup();
@@ -548,6 +539,10 @@ fn do_update(layout: &Layout, task: &UpdateTask, ver_tag: &str, lang: Lang) -> R
         task.set_completed(Some(&message(lang, "update.completed", &[])));
         Ok(())
     } else {
+        #[cfg(target_os = "macos")]
+        if product_variant() == "desktop" {
+            return do_macos_desktop_update(layout, task, lang, &download_file);
+        }
         task.update_progress(78, Some(&message(lang, "update.extracting", &[])));
         let is_tar_gz = filename.ends_with(".tar.gz") || filename.ends_with(".tgz");
         if is_tar_gz {
@@ -661,6 +656,285 @@ fn do_update(layout: &Layout, task: &UpdateTask, ver_tag: &str, lang: Lang) -> R
     }
 }
 
+#[cfg(target_os = "macos")]
+fn macos_app_bundle_from_exe(exe: &Path) -> Option<PathBuf> {
+    exe.ancestors()
+        .find(|path| {
+            path.extension()
+                .and_then(|ext| ext.to_str())
+                .map(|ext| ext.eq_ignore_ascii_case("app"))
+                .unwrap_or(false)
+        })
+        .map(Path::to_path_buf)
+}
+
+#[cfg(target_os = "macos")]
+fn extract_macos_app_zip(archive: &Path, dest: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dest).map_err(|e| e.to_string())?;
+    let status = std::process::Command::new("ditto")
+        .args(["-x", "-k"])
+        .arg(archive)
+        .arg(dest)
+        .status()
+        .map_err(|e| format!("ditto: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!(
+            "extract macOS app zip failed: {}",
+            archive.display()
+        ))
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn find_macos_app_bundle(root: &Path) -> Result<PathBuf, String> {
+    if root
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(|ext| ext.eq_ignore_ascii_case("app"))
+        .unwrap_or(false)
+        && root.is_dir()
+    {
+        return Ok(root.to_path_buf());
+    }
+    let preferred = root.join("EasyTier-EUI.app");
+    if preferred.is_dir() {
+        return Ok(preferred);
+    }
+    let mut apps = Vec::new();
+    for entry in std::fs::read_dir(root).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let path = entry.path();
+        if path.is_dir()
+            && path
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .map(|ext| ext.eq_ignore_ascii_case("app"))
+                .unwrap_or(false)
+        {
+            apps.push(path);
+        }
+    }
+    apps.sort();
+    apps.into_iter()
+        .next()
+        .ok_or_else(|| format!("macOS update package missing .app: {}", root.display()))
+}
+
+#[cfg(target_os = "macos")]
+fn verify_macos_app_bundle(app: &Path, lang: Lang) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let contents = app.join("Contents");
+    if !contents.join("Info.plist").is_file() {
+        return Err(message(lang, "update.macos_app_not_found", &[]));
+    }
+    let macos_dir = contents.join("MacOS");
+    let mut has_executable = false;
+    if let Ok(entries) = std::fs::read_dir(&macos_dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_file() {
+                if let Ok(meta) = std::fs::metadata(&path) {
+                    if meta.permissions().mode() & 0o111 != 0 {
+                        has_executable = true;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    if !has_executable {
+        return Err(message(lang, "update.macos_app_not_found", &[]));
+    }
+    let output = std::process::Command::new("codesign")
+        .args(["--verify", "--deep", "--strict"])
+        .arg(app)
+        .output()
+        .map_err(|e| format!("codesign: {e}"))?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        let detail = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        Err(message(
+            lang,
+            "update.macos_invalid_signature",
+            &[("error", &detail)],
+        ))
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn do_macos_desktop_update(
+    layout: &Layout,
+    task: &UpdateTask,
+    lang: Lang,
+    download_file: &Path,
+) -> Result<(), String> {
+    task.update_progress(80, Some(&message(lang, "update.extracting", &[])));
+    let current_exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let old_app = macos_app_bundle_from_exe(&current_exe)
+        .ok_or_else(|| message(lang, "update.macos_app_not_found", &[]))?;
+    let parent = old_app
+        .parent()
+        .ok_or_else(|| message(lang, "update.macos_app_not_found", &[]))?
+        .to_path_buf();
+    let staging = parent.join(format!(".eui-update-{}", now_ms()));
+    let prepared = (|| -> Result<PathBuf, String> {
+        let _ = std::fs::remove_dir_all(&staging);
+        std::fs::create_dir_all(&staging).map_err(|e| {
+            message(
+                lang,
+                "update.macos_dir_not_writable",
+                &[
+                    ("path", &parent.to_string_lossy()),
+                    ("error", &e.to_string()),
+                ],
+            )
+        })?;
+        extract_macos_app_zip(download_file, &staging)?;
+        let new_app = find_macos_app_bundle(&staging)?;
+        verify_macos_app_bundle(&new_app, lang)?;
+        Ok(new_app)
+    })();
+    let new_app = match prepared {
+        Ok(app) => app,
+        Err(err) => {
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err(err);
+        }
+    };
+    let script_path = layout
+        .download_temp_dir()
+        .join(format!("upgrade-macos-{}.sh", now_ms()));
+    if let Some(dir) = script_path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let log_path = layout.base().join("logs").join("app.log");
+    let exe_name = file_name_str(&current_exe).unwrap_or_else(|| "EasyTier-EUI".to_string());
+    let script = macos_upgrade_script(&old_app, &new_app, &staging, &exe_name, &log_path);
+    std::fs::write(&script_path, script).map_err(|e| e.to_string())?;
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&script_path, std::fs::Permissions::from_mode(0o755))
+            .map_err(|e| e.to_string())?;
+    }
+    task.update_progress(
+        97,
+        Some(&message(lang, "update.starting_upgrade_script", &[])),
+    );
+    let mut cmd = std::process::Command::new("sh");
+    cmd.arg(&script_path)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    strip_upgrade_env(&mut cmd);
+    {
+        use std::os::unix::process::CommandExt;
+        unsafe {
+            cmd.pre_exec(|| {
+                libc::setsid();
+                Ok(())
+            });
+        }
+    }
+    cmd.spawn().map_err(|e| e.to_string())?;
+    task.set_completed(Some(&message(lang, "update.completed", &[])));
+    schedule_self_exit();
+    Ok(())
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn macos_upgrade_script(
+    old_app: &Path,
+    new_app: &Path,
+    staging_dir: &Path,
+    exe_name: &str,
+    log_path: &Path,
+) -> String {
+    format!(
+        "#!/bin/sh\n\
+set -e\n\
+OLD_APP={old_app}\n\
+NEW_APP={new_app}\n\
+STAGE_DIR={stage_dir}\n\
+EXE_NAME={exe_name}\n\
+LOG_FILE={log_file}\n\
+SCRIPT_NAME=upgrade-macos.sh\n\
+mkdir -p \"$(dirname \"$LOG_FILE\")\"\n\
+log() {{ echo \"$(date '+%Y-%m-%d %H:%M:%S') - [$SCRIPT_NAME] - $*\" >> \"$LOG_FILE\"; }}\n\
+log \"execute macOS app update\"\n\
+WAIT_SEC=0\n\
+while pgrep -x \"$EXE_NAME\" >/dev/null 2>&1; do\n\
+  if [ \"$WAIT_SEC\" -ge 10 ]; then\n\
+    log \"wait timeout, force killing old process\"\n\
+    pkill -9 -x \"$EXE_NAME\" 2>/dev/null || true\n\
+    KILL_WAIT=0\n\
+    while pgrep -x \"$EXE_NAME\" >/dev/null 2>&1; do\n\
+      if [ \"$KILL_WAIT\" -ge 5 ]; then log \"ERROR old process still running\"; exit 1; fi\n\
+      sleep 1; KILL_WAIT=$((KILL_WAIT + 1))\n\
+    done\n\
+    break\n\
+  fi\n\
+  log \"waiting old process exit... ($WAIT_SEC s)\"\n\
+  sleep 1; WAIT_SEC=$((WAIT_SEC + 1))\n\
+done\n\
+if [ ! -x \"$NEW_APP/Contents/MacOS/$EXE_NAME\" ]; then\n\
+  log \"ERROR new app executable missing: $NEW_APP/Contents/MacOS/$EXE_NAME\"\n\
+  rm -rf \"$STAGE_DIR\"\n\
+  open -n \"$OLD_APP\" >/dev/null 2>&1 || true\n\
+  rm -f -- \"$0\"\n\
+  exit 1\n\
+fi\n\
+BACKUP=\"${{OLD_APP}}.backup-$(date +%s)\"\n\
+if ! mv \"$OLD_APP\" \"$BACKUP\"; then\n\
+  log \"ERROR move old app to backup failed\"\n\
+  rm -rf \"$STAGE_DIR\"\n\
+  rm -f -- \"$0\"\n\
+  exit 1\n\
+fi\n\
+if ! mv \"$NEW_APP\" \"$OLD_APP\"; then\n\
+  log \"move new app failed, rolling back\"\n\
+  mv \"$BACKUP\" \"$OLD_APP\" 2>/dev/null || true\n\
+  open -n \"$OLD_APP\" >/dev/null 2>&1 || true\n\
+  rm -rf \"$STAGE_DIR\"\n\
+  rm -f -- \"$0\"\n\
+  exit 1\n\
+fi\n\
+if ! codesign --verify --deep --strict \"$OLD_APP\" >/dev/null 2>&1; then\n\
+  log \"codesign verify failed after swap, rolling back\"\n\
+  FAILED=\"${{OLD_APP}}.failed-$(date +%s)\"\n\
+  mv \"$OLD_APP\" \"$FAILED\" 2>/dev/null || true\n\
+  mv \"$BACKUP\" \"$OLD_APP\" 2>/dev/null || true\n\
+  rm -rf \"$FAILED\" \"$STAGE_DIR\"\n\
+  open -n \"$OLD_APP\" >/dev/null 2>&1 || true\n\
+  rm -f -- \"$0\"\n\
+  exit 1\n\
+fi\n\
+if [ ! -x \"$OLD_APP/Contents/MacOS/$EXE_NAME\" ]; then\n\
+  log \"executable bit missing after swap, rolling back\"\n\
+  FAILED=\"${{OLD_APP}}.failed-$(date +%s)\"\n\
+  mv \"$OLD_APP\" \"$FAILED\" 2>/dev/null || true\n\
+  mv \"$BACKUP\" \"$OLD_APP\" 2>/dev/null || true\n\
+  rm -rf \"$FAILED\" \"$STAGE_DIR\"\n\
+  open -n \"$OLD_APP\" >/dev/null 2>&1 || true\n\
+  rm -f -- \"$0\"\n\
+  exit 1\n\
+fi\n\
+rm -rf \"$BACKUP\" \"$STAGE_DIR\"\n\
+log \"restarted\"\n\
+open -n \"$OLD_APP\" >/dev/null 2>&1 || nohup \"$OLD_APP/Contents/MacOS/$EXE_NAME\" >/dev/null 2>&1 &\n\
+sleep 2\n\
+rm -f -- \"$0\"\n",
+        old_app = shell_single_quote(&old_app.to_string_lossy()),
+        new_app = shell_single_quote(&new_app.to_string_lossy()),
+        stage_dir = shell_single_quote(&staging_dir.to_string_lossy()),
+        exe_name = shell_single_quote(exe_name),
+        log_file = shell_single_quote(&log_path.to_string_lossy()),
+    )
+}
+
 fn apply_rust_fn_os_update(app_dir: &Path, app_root: &Path) -> Result<(), String> {
     for sub in ["bin", "frontend", "ui"] {
         let src = app_dir.join(sub);
@@ -694,57 +968,49 @@ fn schedule_self_exit() {
     });
 }
 
-fn current_exe_in_macos_app_bundle() -> bool {
-    if !cfg!(target_os = "macos") {
-        return false;
-    }
-    std::env::current_exe()
-        .map(|p| {
-            p.components().any(|c| {
-                c.as_os_str()
-                    .to_string_lossy()
-                    .to_ascii_lowercase()
-                    .ends_with(".app")
-            })
-        })
-        .unwrap_or(false)
-}
-
 fn current_exe_name() -> String {
     std::env::current_exe()
         .ok()
         .and_then(|p| file_name_str(&p))
-        .unwrap_or_else(|| "eui.exe".to_string())
+        .unwrap_or_else(|| {
+            if cfg!(windows) {
+                "eui.exe".to_string()
+            } else {
+                "eui".to_string()
+            }
+        })
+}
+
+/// 编译期产品形态：`desktop` = Windows/macOS 桌面壳；`headless` = Linux/fnOS/Android 等。
+fn product_variant() -> &'static str {
+    if cfg!(feature = "desktop") {
+        "desktop"
+    } else {
+        "headless"
+    }
 }
 
 fn self_update_asset_keys_for(
     os: &str,
-    exe_name: &str,
+    product_variant: &str,
     arch_name: &str,
     is_musl: bool,
     is_fnos: bool,
 ) -> Vec<String> {
     if os == "windows" {
-        if exe_name.eq_ignore_ascii_case("eui.exe") {
-            vec![
-                format!("windows-headless-{arch_name}"),
-                format!(
-                    "eui-windows-{}",
-                    if arch_name == "x86_64" {
-                        "x64"
-                    } else {
-                        arch_name
-                    }
-                ),
-                format!("windows-{arch_name}"),
-            ]
-        } else {
+        if product_variant == "desktop" {
             vec![format!("windows-{arch_name}")]
+        } else {
+            Vec::new()
         }
     } else if os == "android" {
         vec![format!("android-{arch_name}")]
     } else if os == "macos" {
-        vec![format!("macos-headless-{arch_name}")]
+        if product_variant == "desktop" {
+            vec![format!("macos-{arch_name}")]
+        } else {
+            Vec::new()
+        }
     } else if is_fnos {
         vec![format!("fnos-{arch_name}")]
     } else if os == "linux" {
@@ -967,9 +1233,14 @@ fn get_self_update_url(
         "latest_prerelease"
     };
     let assets = info.get(key).and_then(|v| v.get("assets"));
+    let os = if eui_platform::env::is_android() {
+        "android"
+    } else {
+        std::env::consts::OS
+    };
     let keys = self_update_asset_keys_for(
-        std::env::consts::OS,
-        &current_exe_name(),
+        os,
+        product_variant(),
         arch_name,
         eui_platform::env::is_musl(),
         eui_platform::env::is_fn_system(),
@@ -1140,8 +1411,12 @@ where
         url_name.to_string()
     } else if platform == "macos" {
         format!(
-            "eui-desktop-{version}-{}.dmg",
-            if arch == "aarch64" { "aarch64" } else { "x64" }
+            "EasyTier-EUI-macos-{}-{version}.zip",
+            if arch == "aarch64" || arch == "arm64" {
+                "arm64"
+            } else {
+                "x64"
+            }
         )
     } else {
         let mut fallback = format!("EasyTier-EUI-{platform}-{arch}-{version}.zip");
@@ -1327,72 +1602,79 @@ mod tests {
 
     #[test]
     fn release_asset_keys_cover_current_artifacts() {
-        let keys = release_asset_keys("eui-linux-x64-musl.tar.gz", "2.7.020701-957009");
+        let ver = "2.7.020701-957009";
+        let keys = release_asset_keys("eui-linux-x64-musl.tar.gz", ver);
         assert!(keys.contains(&"linux-musl-x86_64".to_string()));
-        let keys = release_asset_keys("eui-linux-arm64-glibc.tar.gz", "2.7.020701-957009");
+        let keys = release_asset_keys("eui-linux-arm64-glibc.tar.gz", ver);
         assert!(keys.contains(&"linux-aarch64".to_string()));
-        let keys = release_asset_keys("eui-macos-arm64.tar.gz", "2.7.020701-957009");
-        assert!(keys.contains(&"macos-headless-aarch64".to_string()));
-        let keys = release_asset_keys(
-            "eui-desktop-2.7.020701-957009-aarch64.dmg",
-            "2.7.020701-957009",
-        );
-        assert!(keys.contains(&"macos-aarch64".to_string()));
-        let keys = release_asset_keys(
-            "EasyTier-EUI-windows-x86_64-2.7.020701-957009.zip",
-            "2.7.020701-957009",
-        );
+        let keys = release_asset_keys("eui-windows-x64.zip", ver);
+        assert!(!keys.iter().any(|k| k.contains("headless")));
+        let keys = release_asset_keys(&format!("EasyTier-EUI-windows-x86_64-{ver}.zip"), ver);
         assert!(keys.contains(&"windows-x86_64".to_string()));
-        let keys = release_asset_keys(
-            "EasyTier-EUI-fnos-x86_64-2.7.020701-957009.fpk",
-            "2.7.020701-957009",
-        );
+        let keys = release_asset_keys(&format!("EasyTier-EUI-macos-arm64-{ver}.zip"), ver);
+        assert!(keys.contains(&"macos-aarch64".to_string()));
+        let keys = release_asset_keys(&format!("EasyTier-EUI-macos-x64-{ver}.zip"), ver);
+        assert!(keys.contains(&"macos-x86_64".to_string()));
+        let keys = release_asset_keys(&format!("EasyTier-EUI-fnos-x86_64-{ver}.fpk"), ver);
         assert!(keys.contains(&"fnos-x86_64".to_string()));
-        let keys = release_asset_keys(
-            "EasyTier-EUI-android-aarch64-2.7.020701-957009.apk",
-            "2.7.020701-957009",
-        );
+        let keys = release_asset_keys(&format!("EasyTier-EUI-android-aarch64-{ver}.apk"), ver);
         assert!(keys.contains(&"android-aarch64".to_string()));
     }
 
     #[test]
     fn self_update_asset_keys_match_platforms() {
         assert_eq!(
-            self_update_asset_keys_for("windows", "eui-desktop.exe", "x86_64", false, false),
+            self_update_asset_keys_for("windows", "desktop", "x86_64", false, false),
             vec!["windows-x86_64"]
         );
-        assert_eq!(
-            self_update_asset_keys_for("windows", "EasyTier-EUI.exe", "x86_64", false, false),
-            vec!["windows-x86_64"]
+        assert!(
+            self_update_asset_keys_for("windows", "headless", "x86_64", false, false).is_empty()
         );
         assert_eq!(
-            self_update_asset_keys_for("windows", "eui.exe", "x86_64", false, false),
-            vec![
-                "windows-headless-x86_64",
-                "eui-windows-x64",
-                "windows-x86_64"
-            ]
+            self_update_asset_keys_for("macos", "desktop", "aarch64", false, false),
+            vec!["macos-aarch64"]
         );
         assert_eq!(
-            self_update_asset_keys_for("linux", "eui", "x86_64", true, false),
+            self_update_asset_keys_for("macos", "desktop", "x86_64", false, false),
+            vec!["macos-x86_64"]
+        );
+        assert!(
+            self_update_asset_keys_for("macos", "headless", "aarch64", false, false).is_empty()
+        );
+        assert_eq!(
+            self_update_asset_keys_for("linux", "headless", "x86_64", true, false),
             vec!["linux-musl-x86_64", "linux-x86_64"]
         );
         assert_eq!(
-            self_update_asset_keys_for("linux", "eui", "aarch64", false, false),
+            self_update_asset_keys_for("linux", "headless", "aarch64", false, false),
             vec!["linux-aarch64", "linux-musl-aarch64"]
         );
         assert_eq!(
-            self_update_asset_keys_for("macos", "eui", "aarch64", false, false),
-            vec!["macos-headless-aarch64"]
-        );
-        assert_eq!(
-            self_update_asset_keys_for("linux", "eui", "x86_64", true, true),
+            self_update_asset_keys_for("linux", "headless", "x86_64", true, true),
             vec!["fnos-x86_64"]
         );
         assert_eq!(
-            self_update_asset_keys_for("android", "eui", "aarch64", false, false),
+            self_update_asset_keys_for("android", "headless", "aarch64", false, false),
             vec!["android-aarch64"]
         );
+    }
+
+    #[test]
+    fn macos_upgrade_script_replaces_bundle_and_rolls_back() {
+        let script = macos_upgrade_script(
+            Path::new("/Applications/EasyTier-EUI.app"),
+            Path::new("/Applications/.eui-update-1/EasyTier-EUI.app"),
+            Path::new("/Applications/.eui-update-1"),
+            "EasyTier-EUI",
+            Path::new("/Users/demo/Library/Application Support/EasyTier-EUI/logs/app.log"),
+        );
+        assert!(script.contains("OLD_APP='/Applications/EasyTier-EUI.app'"));
+        assert!(script.contains("NEW_APP='/Applications/.eui-update-1/EasyTier-EUI.app'"));
+        assert!(script.contains("codesign --verify --deep --strict"));
+        assert!(script.contains("mv \"$OLD_APP\" \"$BACKUP\""));
+        assert!(script.contains("rolling back"));
+        assert!(script.contains("rm -f -- \"$0\""));
+        assert!(script.contains("open -n \"$OLD_APP\""));
     }
 
     #[test]

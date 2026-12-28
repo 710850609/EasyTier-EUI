@@ -65,14 +65,14 @@
 | Android release `arm64-v8a` APK | 11.90 MB (12,474,545 B) | 双 ABI 分包；`versionName=2.7.020701-957009` |
 | Android release `x86_64` APK | 12.52 MB (13,130,119 B) | 同上 |
 | Android debug `arm64-v8a` / `x86_64` APK | 18.13 MB / 19.17 MB (19,006,542 / 20,097,650 B) | 同上 |
-| Windows headless `eui-windows-x64.zip` | 2.47 MB (2,590,175 B) | `eui.exe + frontend + start-eui.bat` |
-| Windows desktop `eui-desktop-windows-x64.zip` | 5.13 MB (5,375,185 B) | `eui-desktop.exe`（含新 9 尺寸 app 图标）+ `eui.exe` + frontend |
-| Linux musl x64 `eui-linux-x64-musl.tar.gz` | 2.67 MB (2,797,765 B) | `smoke-linux-eui.sh` 通过 |
-| macOS x64/arm64 `eui-macos-*.tar.gz` | 脚本产出（本地结构校验通过） | 交叉构建待 CI runner |
+| Windows 桌面发布 `EasyTier-EUI-windows-x86_64-<ver>.zip` | 待新矩阵 CI 回填 | 内含 `EasyTier-EUI/eui-desktop.exe`（单一桌面产物；原 NSIS/MSI 与 `eui-desktop-windows-x64.zip` 已移除） |
+| Windows headless 本地开发 `eui-windows-x64.zip` | 不参与发布 | `eui.exe + frontend + start-eui.bat`，`release=false` |
+| Linux 发布 `eui-linux-<arch>-<glibc\|musl>.tar.gz` | 2.67 MB（musl x64 历史值）；其余待 CI 回填 | 四架构 × glibc/musl 共 8 包 |
+| macOS 桌面发布 `EasyTier-EUI-macos-<arm64\|x64>-<ver>.zip` | 待新矩阵 CI 回填 | 顶层 `EasyTier-EUI.app`（`ditto` 打包，原 DMG / headless tar.gz 已移出发布） |
 | 飞牛标准/用户版 `.fpk` | 12.13 MB / 12.13 MB (12,717,749 / 12,718,297 B) | 签名 + `smoke-fnos-fpk.sh` 通过 |
 | OpenWrt `eui` ipk | 12.09 MB (12,681,262 B) | `smoke-openwrt-ipk.sh` 通过 |
 | OpenWrt LuCI ipk | 1.5 KB (1,512 B) | 结构校验通过 |
 
-尚未记录的 target：Windows 7 `eui-win7-x64`、Linux arm64/armv7/riscv64、glibc 2.28 基线、
+尚未记录的 target：Windows 桌面 zip/macOS `.app.zip` 新命名产物、Linux arm64/armv7/riscv64、glibc 2.28 基线、
 OpenWrt mips/mipsel/a53/a7/riscv64/loongarch64，需 CI 矩阵或对应交叉工具链产出后回填。
 

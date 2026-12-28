@@ -16,7 +16,6 @@ pub enum Platform {
     Android,
     OpenWrt,
     FnOs,
-    Windows7,
 }
 
 pub struct BackendInput {
@@ -27,11 +26,11 @@ pub struct BackendInput {
     pub ffi_host_available: bool,
 }
 
-/// 推导生效后端：Android 固定 FFI；OpenWrt/飞牛/Win7 固定 Process；PC 可选 FFI。
+/// 推导生效后端：Android 固定 FFI；OpenWrt/飞牛固定 Process；PC 可选 FFI。
 pub fn resolve(input: &BackendInput) -> CoreBackend {
     match input.platform {
         Platform::Android => CoreBackend::Ffi,
-        Platform::OpenWrt | Platform::FnOs | Platform::Windows7 => CoreBackend::Process,
+        Platform::OpenWrt | Platform::FnOs => CoreBackend::Process,
         Platform::Windows | Platform::Macos | Platform::Linux => {
             if input.pc_advanced_choice == Some(CoreBackend::Ffi)
                 && input.ffi_available
@@ -63,7 +62,6 @@ mod tests {
         assert_eq!(resolve(&input(Platform::Android)), CoreBackend::Ffi);
         assert_eq!(resolve(&input(Platform::OpenWrt)), CoreBackend::Process);
         assert_eq!(resolve(&input(Platform::FnOs)), CoreBackend::Process);
-        assert_eq!(resolve(&input(Platform::Windows7)), CoreBackend::Process);
     }
 
     #[test]

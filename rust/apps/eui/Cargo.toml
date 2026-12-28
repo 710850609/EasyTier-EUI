@@ -9,8 +9,8 @@ default = ["serve"]
 serve = ["dep:eui-http", "eui-http/server", "dep:eui-service"]
 cgi = ["dep:eui-http", "eui-http/cgi", "dep:eui-service"]
 core-host = ["dep:eui-core-host", "dep:eui-et-ffi"]
-win7 = []
 embed-frontend = ["eui-http?/embed-frontend"]
+desktop = ["eui-service?/desktop"]
 
 [dependencies]
 eui-domain = { path = "../../crates/foundation/eui-domain" }

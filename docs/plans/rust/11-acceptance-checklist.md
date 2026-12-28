@@ -32,7 +32,9 @@
 
 ## D. 平台（虚拟机 / 真机）
 
-- [ ] 【真机】Win7 SP1 虚拟机：`eui-win7-x64` 托盘 + 浏览器 + 启动/停止核心 + Edge/Chromium 109 前端
+- Windows 7 已移出支持范围（不构建、不发布；原 `eui-win7-x64` 验收项废弃）
+- [ ] 【自动/真机】Windows 10/11 x64 唯一桌面产物 `EasyTier-EUI-windows-x86_64-<ver>.zip`（`EasyTier-EUI/eui-desktop.exe`）打包结构、绿化自更新替换/重启；Windows 真机托盘/WebView2
+- [ ] 【自动/真机】macOS arm64/x64 唯一桌面产物 `EasyTier-EUI-macos-<arm64|x64>-<ver>.zip`（顶层 `EasyTier-EUI.app`）：`ditto` 打包、可执行位/符号链接/`codesign --verify --deep --strict` 回环校验、自更新 `ditto -x -k` + 整包替换/回滚/重启；需 GitHub macOS runner 实跑
 - [ ] 【真机】OpenWrt `mips_24kc`/`mipsel_24kc`：QEMU 冒烟 + 真机核心/TUN
 - [ ] 【真机】OpenWrt 其余架构：x86_64 / a53 / a7 / riscv64 / loongarch64 冒烟
 - [ ] 【真机】飞牛：CGI 同请求集 + 开机恢复 +（可选）socket 网关
@@ -44,13 +46,13 @@
 - [x] 【自动】内存：Rust `eui serve` 空闲 VmRSS **2.7 MB**（glibc 2.43 权威实测）≤ **17MB** ✅（`tools/ci/memory-baseline.md` 已回填）
 - [x] 【自动】内存（Windows 冒烟）：WorkingSet 5.41 MB / PrivateBytes 1.04 MB（`tools/ci/memory-baseline.md`）
 - [x] 【自动】体积（首个 target）：`eui.exe`（strip+lto+z）**422 KB**（记录 `tools/ci/memory-baseline.md`）
-- [ ] 【自动】体积：各 target 产物记录 + 超阈值告警（已实现 `checksums.txt`/`artifact-sizes.json`/`size-baseline.json` 与 `memory-baseline.md` 记录；尚缺 Windows 7/arm64/armv7/riscv64/OpenWrt 其余架构等 CI 产物回填）
+- [ ] 【自动】体积：各 target 产物记录 + 超阈值告警（已实现 `checksums.txt`/`artifact-sizes.json`/`size-baseline.json` 与 `memory-baseline.md` 记录；新矩阵 Windows/macOS 桌面 zip、Linux 其余架构、OpenWrt 其余架构等 CI 产物待回填；Win7 不再记录）
 - [x] 【自动】压测：轮询并发 / `get_peers` 缓存 / 日志 tail / 下载流式，无锁竞争/内存泄漏（`eui-service/tests/stress.rs`：`concurrent_polling_and_log_tail_no_race` 8 线程并发调用配置/状态/节点/日志 tail、`download_streaming_multiple_connections` 4 连接 1MB 流式下载；全量 workspace 206 passed）
 
 ## F. 灰度（发布前）
 
 - [ ] 【真机】Android Python 版 vs Rust 版同批灰度（崩溃率 / 关键路径）
-- [ ] 【真机】桌面 Win10/11 + macOS 内测：托盘 / 单实例 / 自启动 / 下载桥 / HTTPS
+- [ ] 【真机】桌面 Win10/11 + macOS 内测：托盘 / 单实例 / 自启动 / 下载桥 / HTTPS / 整包自更新（macOS `ditto` + codesign 回滚）
 
 ## G. 验证夹具与测试桩清单（按里程碑补齐）
 
@@ -75,4 +77,4 @@
 
 > GitHub Actions 全平台打包实跑（2026-12-26）：`rust-build` run `51882817462`（commit `ade9513`，attempt 2）23/23 job success、21 个产物全部上传，含 OpenWrt 24.10.8 ipk / 25.12.7 apk（x86_64 + aarch64_generic）、MIPS 双端、fnOS 双架构、Windows/macOS/Linux 全矩阵及 Android APK；`rust-ci` run `51882817500` 9/9、`rust-android` run `51882817484` 4/4。OpenWrt CI 使用交叉编译预构建 `eui` + `EUI_PREBUILT_EUI`（标准源码路径 `rust/host` 保持不变），包级 `EUI_PKG_VERSION`/`EUI_PKG_RELEASE`、`NO_DEPS=1` 与显式主机工具构建策略详见 `14-progress-report.md` §16。
 >
-> 发布判定：A/B/C/E + PR 门禁全绿，D/F 按平台覆盖（Win7/OpenWrt/飞牛/Android 为发布阻塞项，须真机/灰度通过）。
+> 发布判定：A/B/C/E + PR 门禁全绿，D/F 按平台覆盖（Windows 10/11/macOS 桌面、OpenWrt/飞牛/Android 为发布阻塞项，须真机/灰度通过；Windows 7 已移出支持矩阵）。当前唯一发布矩阵：Windows 仅桌面绿化 zip、macOS 仅 `.app.zip`、Linux 仅无头 tar.gz（每架构 glibc/musl 各一包）、Android/fnOS/OpenWrt 保持现有包。

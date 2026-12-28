@@ -96,7 +96,7 @@ cargo new --lib crates/control/eui-service
 
 ### M7 组合根：`apps/eui`（初级）
 
-- `Cargo.toml` features：`serve`/`cgi`/`core-host`/`win7`；`src/main.rs` 子命令分发 + 注入具体 `EtAdapter`。
+- `Cargo.toml` features：`serve`/`cgi`/`core-host`/`embed-frontend`/`desktop`；`src/main.rs` 子命令分发 + 注入具体 `EtAdapter`。
 
 **验证**：各 feature 独立 `cargo build -p eui --no-default-features --features serve|cgi|core-host`，确认无多余依赖 → `11` B（feature）。
 
@@ -121,7 +121,7 @@ cargo new --lib crates/control/eui-service
 
 1. **代码骨架**：按 `10-implementation-contract.md` 生成 13 crate + trait/struct 签名，函数体 `todo!()`，初级只填实现。
 2. **senior 先写 unsafe 核心**：`eui-et-ffi` actor + 安全 trait、`eui-android` JNI 薄层，暴露成初级可调用的安全接口。
-3. **交叉编译全部走 CI**：MIPS/Win7/glibc 基线交给 `rust-*.yml` + Docker 镜像，初级只保证本机 `cargo build`。
+3. **交叉编译全部走 CI**：MIPS/glibc 基线交给 `rust-*.yml` + Docker 镜像，初级只保证本机 `cargo build`。
 4. **黄金夹具先行**：脱敏 legacy 数据（`tests/fixtures/legacy-data`）+ CLI `route list`/`peer`/`collect_network_infos` 的 JSON 样本，让「行为等价双跑」自动判分。
 
 ## 5. 关键风险 crate 与缓解
@@ -131,7 +131,7 @@ cargo new --lib crates/control/eui-service
 | `eui-et-ffi` | unsafe UB / 崩溃 / 内存泄漏 | senior 写 actor + 安全 trait；`catch_unwind`；字符串复制后立即 `free_string`；mock cdylib 全覆盖 |
 | `eui-android` | JNI attach / fd / VpnService 生命周期 | senior 写 JNI 薄层；批量低频调用；fd 所有权文档化 |
 | `eui-et-process` | PID 复用 / 进程树 kill / 端口竞态 | 启动时间+可执行路径校验；文件锁；原子端口分配；假进程桩测试 |
-| 交叉编译 | MIPS build-std / Win7 Tier-3 / glibc 符号 | 固定工具链+镜像；CI 自动化；不本机手编 |
+| 交叉编译 | MIPS build-std / glibc 符号 / macOS `.app.zip` 元数据 | 固定工具链+镜像；CI 自动化；macOS 必须用 `ditto` 与 `codesign` 在 macOS runner 验证 |
 | `eui-service` | 量大、边界多 | 按 `08-api-contract.md` 全量表逐函数移植；每服务一测 |
 
 ## 6. 一句话结论

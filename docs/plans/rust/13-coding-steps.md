@@ -85,7 +85,7 @@ cargo new --lib apps/eui-android            # cdylib
 
 ## 步骤 8（M7）：`apps/eui` 组合根
 
-- `Cargo.toml` features：`serve`/`cgi`/`core-host`/`win7`；`src/main.rs` 子命令分发 + 注入具体 `EtAdapter`。
+- `Cargo.toml` features：`serve`/`cgi`/`core-host`/`embed-frontend`/`desktop`；`src/main.rs` 子命令分发 + 注入具体 `EtAdapter`。
 - **验证**：各 feature 独立 `cargo build -p eui --no-default-features --features serve|cgi|core-host`，确认无多余依赖 → `11` B（feature）。
 
 ## 步骤 9（M8，senior）：`eui-desktop` + `eui-android`
