@@ -536,4 +536,6 @@
   - OpenWrt：`EasyTier-EUI_<ver>_<arch>.ipk`、`EasyTier-EUI-luci-app-easytier-eui_*.ipk`、`EasyTier-EUI-app-meta-easytier-eui_*.ipk`；SDK 25.12 apk 在收集阶段按 `EasyTier-EUI*` 重命名；
   - Windows/macOS 桌面 zip、Android APK、fnOS 标准/用户版 `.fpk` 原已为 `EasyTier-EUI*`，保持不变。
 - **同步修改**：`package-linux.py`、`package-windows.py`、`package-macos.py`、`package-openwrt.py`；`rust-build.yml` / `rust-mips.yml` / `rust-fnos.yml` / `rust-openwrt.yml` / `rust-ci.yml` 的 artifact 名、输出目录、发布收集与 smoke glob；`et_eui.rs` 的 Linux release asset 映射（新增 `EasyTier-EUI-linux-*` 别名并保留旧 `eui-linux-*` 兼容解析）与单测；`verify-android-frontend.mjs` 模拟资产、`size-baseline.json`、`memory-baseline.md`、`tools/package/README.md` 与规划/验收文档。
-- **说明**：`14` 中 2026-12-28 及更早的 CI 实跑记录保留当时产物名作为历史证据；本轮改名后的新产物名以本节与 `09-testing-ci.md` §5.9 为准，后续实跑 CI 时回填新 run 结果。
+- **本地验证**：`py_compile`、`node --check`、`check-openwrt-sources.py`（69 checks）、`cargo fmt --check`、`cargo clippy -D warnings`、`cargo test --workspace --all-features --offline` **224 passed / 0 failed**；隔离临时目录实跑 `package-linux.py` / `package-windows.py` / `package-macos.py` / `package-openwrt.py`，产物分别为 `EasyTier-EUI-linux-x64-musl.tar.gz`、`EasyTier-EUI-windows-x64.zip`、`EasyTier-EUI-macos-arm64.tar.gz`、`EasyTier-EUI_9.9.9-1_x86_64.ipk` + `EasyTier-EUI-luci-app-easytier-eui_*` + `EasyTier-EUI-app-meta-easytier-eui_*`。
+- **CI 实跑**：`rust-ci.yml` run `52491434343`（commit `0e48a06`）**14/14 success**（含 OpenWrt smoke 新文件名与 MIPS 编译冒烟）。
+- **说明**：`14` 中 2026-12-28 及更早的 CI 实跑记录保留当时产物名作为历史证据；本轮改名后的新产物名以本节与 `09-testing-ci.md` §5.9 为准。
