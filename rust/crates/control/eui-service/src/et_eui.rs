@@ -319,6 +319,18 @@ fn release_asset_keys(filename: &str, ver: &str) -> Vec<String> {
     }
     let lower = filename.to_ascii_lowercase();
     let aliases: &[(&str, &str)] = &[
+        ("easytier-eui-linux-x64-glibc.tar.gz", "linux-x86_64"),
+        ("easytier-eui-linux-arm64-glibc.tar.gz", "linux-aarch64"),
+        ("easytier-eui-linux-armv7-glibc.tar.gz", "linux-armv7"),
+        ("easytier-eui-linux-riscv64-glibc.tar.gz", "linux-riscv64"),
+        ("easytier-eui-linux-x64-musl.tar.gz", "linux-musl-x86_64"),
+        ("easytier-eui-linux-arm64-musl.tar.gz", "linux-musl-aarch64"),
+        ("easytier-eui-linux-armv7-musl.tar.gz", "linux-musl-armv7"),
+        (
+            "easytier-eui-linux-riscv64-musl.tar.gz",
+            "linux-musl-riscv64",
+        ),
+        // 兼容旧版 eui-linux-* 发布资产。
         ("eui-linux-x64-glibc.tar.gz", "linux-x86_64"),
         ("eui-linux-arm64-glibc.tar.gz", "linux-aarch64"),
         ("eui-linux-armv7-glibc.tar.gz", "linux-armv7"),
@@ -1603,11 +1615,14 @@ mod tests {
     #[test]
     fn release_asset_keys_cover_current_artifacts() {
         let ver = "2.7.020701-957009";
+        let keys = release_asset_keys("EasyTier-EUI-linux-x64-musl.tar.gz", ver);
+        assert!(keys.contains(&"linux-musl-x86_64".to_string()));
+        let keys = release_asset_keys("EasyTier-EUI-linux-arm64-glibc.tar.gz", ver);
+        assert!(keys.contains(&"linux-aarch64".to_string()));
+        // 旧版 eui-linux-* 资产名继续兼容解析。
         let keys = release_asset_keys("eui-linux-x64-musl.tar.gz", ver);
         assert!(keys.contains(&"linux-musl-x86_64".to_string()));
-        let keys = release_asset_keys("eui-linux-arm64-glibc.tar.gz", ver);
-        assert!(keys.contains(&"linux-aarch64".to_string()));
-        let keys = release_asset_keys("eui-windows-x64.zip", ver);
+        let keys = release_asset_keys("EasyTier-EUI-windows-x64.zip", ver);
         assert!(!keys.iter().any(|k| k.contains("headless")));
         let keys = release_asset_keys(&format!("EasyTier-EUI-windows-x86_64-{ver}.zip"), ver);
         assert!(keys.contains(&"windows-x86_64".to_string()));
@@ -1708,7 +1723,7 @@ mod tests {
         );
 
         let single = dir.join("single");
-        let headless = single.join("eui-windows-x64");
+        let headless = single.join("EasyTier-EUI-windows-x64");
         std::fs::create_dir_all(&headless).unwrap();
         std::fs::write(headless.join("eui.exe"), b"new").unwrap();
         assert_eq!(find_update_root(&single).unwrap(), headless);

@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """EasyTier-EUI Linux 发行包统一打包脚本（本地 / GitHub Actions 共用）。
 
-产出 `<out-dir>/eui-linux-<x64|arm64|armv7|riscv64>-<musl|glibc>.tar.gz`，
+产出 `<out-dir>/EasyTier-EUI-linux-<x64|arm64|armv7|riscv64>-<musl|glibc>.tar.gz`，
 包含 `eui`（内嵌前端）、`eui.toml.example`、`README.txt`、`BUILD_INFO.txt`，不含外置 `data/frontend`。
 
 用法：
@@ -161,9 +161,9 @@ def main():
             check_cmd.extend(["--max-glibc", args.max_glibc])
         run_cmd(PREFIX, check_cmd, ROOT, env)
 
-    bundle_name = "eui-linux-%s-%s" % (dist_arch(arch), args.libc)
+    bundle_name = "EasyTier-EUI-linux-%s-%s" % (dist_arch(arch), args.libc)
     tarball = out_dir / (bundle_name + ".tar.gz")
-    with tempfile.TemporaryDirectory(prefix="eui-linux-pkg-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="EasyTier-EUI-linux-pkg-") as tmp:
         write_unix_bundle(
             PREFIX,
             Path(tmp),

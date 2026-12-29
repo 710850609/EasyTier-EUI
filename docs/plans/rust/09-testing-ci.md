@@ -44,7 +44,7 @@
 
 - 每个 PR：格式、clippy、单元测试、HTTP/CGI/socket 集成、旧数据夹具、`check_peers` 双路径、PC FFI 激活/回滚；MIPS 构建 + QEMU；Linux glibc/musl 构建冒烟。
 - 发布矩阵（每平台单一清晰产物）：
-  - `eui`（无头）：仅 Linux 四架构（x86_64/aarch64/armv7/riscv64）× glibc 2.28 / musl 1.2.6+ 共 8 个 `eui-linux-<arch>-<glibc|musl>.tar.gz`，以及 OpenWrt 全架构（含 mips/mipsel）、飞牛标准/用户版；Linux 不提供桌面壳，OpenWrt/飞牛不发布桌面包。
+  - `eui`（无头）：仅 Linux 四架构（x86_64/aarch64/armv7/riscv64）× glibc 2.28 / musl 1.2.6+ 共 8 个 `EasyTier-EUI-linux-<arch>-<glibc|musl>.tar.gz`，以及 OpenWrt 全架构（含 mips/mipsel）、飞牛标准/用户版；Linux 不提供桌面壳，OpenWrt/飞牛不发布桌面包。
   - `eui-desktop`（桌面）：仅 Windows 10/11 x64（`EasyTier-EUI-windows-x86_64-<ver>.zip`）与 macOS arm64/x64（`EasyTier-EUI-macos-<arm64|x64>-<ver>.zip`），不发布 NSIS/MSI/DMG、Win7、Windows/macOS headless 包。
   - Android APK：按 ABI 内置 `libeui_android.so` + `libeasytier_ffi.so`，无运行时下载。
   - `package-windows.py` / `package-macos.py` 仅保留为本地 headless 开发包脚本（`BUILD_INFO` 标注 `product_variant=headless`、`release=false`），不参与 Release。
@@ -102,7 +102,7 @@
 - **缓存**：`Swatinem/rust-cache`（按 target/toolchain 分离）；glibc 使用 Debian 10 buster 容器（glibc 2.28）与 buster 交叉工具链，由 `tools/ci/build-linux-glibc228.sh` 拒绝非 2.28 环境，`package-linux.py` 与 CI 均执行 `--max-glibc 2.28` 符号校验；musl 用固定 musl-cross 工具链，`riscv64gc-unknown-linux-musl` 由 `package-linux.py` 在 `RUSTFLAGS` 强制 `-C target-feature=+crt-static`（CI 的 `-D warnings` 不覆盖），`rust/.cargo/config.toml` 为直接 cargo 构建兜底。
 - **签名/公证 secret**：桌面发布读取 `TAURI_WINDOWS_CERTIFICATE_THUMBPRINT`（`package-desktop.py` 用 `signtool` 对绿化 exe 做 Authenticode 签名）与 `APPLE_CERTIFICATE`/`APPLE_CERTIFICATE_PASSWORD`/`APPLE_SIGNING_IDENTITY`/`APPLE_ID`/`APPLE_PASSWORD`/`APPLE_TEAM_ID`（macOS 签名/公证）；空 secret 会在 `package-desktop.py` 中剔除，按 `unsigned-preview` 处理。macOS 无 Apple 凭据时会自动 ad-hoc 签名以保证自更新 `codesign` 校验可通过。
 - **内存/体积门禁**：`rust-ci.yml` 或 `rust-build.yml` 加一个 Linux job 跑 `tools/ci/mem_baseline.py`，对比 `tools/ci/memory-baseline.md` 基线（Rust `eui serve` ≤ 17 MB），超阈值告警；体积逐 release 记录到产物清单。
-- **交付格式**：Windows 仅 `EasyTier-EUI-windows-x86_64-<ver>.zip`（内含 `EasyTier-EUI/eui-desktop.exe`）；macOS 仅 `EasyTier-EUI-macos-<arm64|x64>-<ver>.zip`（顶层 `EasyTier-EUI.app`，`ditto -c -k --keepParent --sequesterRsrc` 打包并回环解压校验）；Linux 8 个 `eui-linux-<arch>-<glibc|musl>.tar.gz`。
+- **交付格式**：Windows 仅 `EasyTier-EUI-windows-x86_64-<ver>.zip`（内含 `EasyTier-EUI/eui-desktop.exe`）；macOS 仅 `EasyTier-EUI-macos-<arm64|x64>-<ver>.zip`（顶层 `EasyTier-EUI.app`，`ditto -c -k --keepParent --sequesterRsrc` 打包并回环解压校验）；Linux 8 个 `EasyTier-EUI-linux-<arch>-<glibc|musl>.tar.gz`。
 
 ### 5.4 过渡与收尾
 
@@ -111,15 +111,15 @@
 
 ### 5.5 产出物清单（GitHub Actions 上传的包）
 
-统一命名：Linux 无头 `eui-linux-<x64|arm64|armv7|riscv64>-<glibc|musl>.tar.gz`；Windows 桌面 `EasyTier-EUI-windows-x86_64-<ver>.zip`；macOS 桌面 `EasyTier-EUI-macos-<arm64|x64>-<ver>.zip`；Android `...-android.apk`、fnOS `...-fnos-<arch>.fpk`、OpenWrt `eui_<ver>_<arch>.ipk`；全部附 `checksums.txt`。
+统一命名（所有发布/打包产物均以 `EasyTier-EUI` 开头）：Linux 无头 `EasyTier-EUI-linux-<x64|arm64|armv7|riscv64>-<glibc|musl>.tar.gz`；Windows 桌面 `EasyTier-EUI-windows-x86_64-<ver>.zip`；macOS 桌面 `EasyTier-EUI-macos-<arm64|x64>-<ver>.zip`；Android `EasyTier-EUI-android-<arch>-<ver>.apk`、fnOS `EasyTier-EUI-fnos-<arch>-<ver>.fpk`、OpenWrt `EasyTier-EUI_<ver>_<arch>.ipk` / `EasyTier-EUI-luci-app-easytier-eui_*.ipk` / `EasyTier-EUI-app-meta-easytier-eui_*.ipk`；全部附 `checksums.txt`。
 
 | 工作流 | 目标 | 产出物 |
 |---|---|---|
-| `rust-build.yml` | Windows 10/11 x64 | `EasyTier-EUI-windows-x86_64-<ver>.zip`（唯一 Windows 发布产物；内含 `EasyTier-EUI/eui-desktop.exe` + README + BUILD_INFO；不再发布 `eui-windows-x64.zip`、NSIS/MSI 或 Win7 包） |
+| `rust-build.yml` | Windows 10/11 x64 | `EasyTier-EUI-windows-x86_64-<ver>.zip`（唯一 Windows 发布产物；内含 `EasyTier-EUI/eui-desktop.exe` + README + BUILD_INFO；不再发布 Windows headless、NSIS/MSI 或 Win7 包） |
 | | macOS arm64 / x64 | `EasyTier-EUI-macos-arm64-<ver>.zip` / `EasyTier-EUI-macos-x64-<ver>.zip`（唯一 macOS 发布产物；顶层 `EasyTier-EUI.app`，`ditto` 打包并回环校验；不再发布 DMG 或 headless tar.gz） |
-| | Linux glibc x64 / arm64 / armv7 / riscv64 | `eui-linux-x64-glibc.tar.gz` / `eui-linux-arm64-glibc.tar.gz` / `eui-linux-armv7-glibc.tar.gz` / `eui-linux-riscv64-glibc.tar.gz`（Debian 10 buster 容器构建，最高符号 `GLIBC_2.28`） |
-| | Linux musl x64 / arm64 / armv7 / riscv64 | `eui-linux-x64-musl.tar.gz` / `eui-linux-arm64-musl.tar.gz` / `eui-linux-armv7-musl.tar.gz` / `eui-linux-riscv64-musl.tar.gz` |
-| | OpenWrt（当前矩阵） | 24.10.8 `eui_<ver>_<arch>.ipk` / 25.12.7 `<arch>.apk`（x86_64 / aarch64_generic）+ LuCI JS view 包；MIPS `mips_24kc` / `mipsel_24kc` 由 `rust-mips.yml` 构建；`easytier-core` 以官方 release 为准，不内置 FFI；armv7/riscv64/loongarch64 等其余架构尚未接入矩阵 |
+| | Linux glibc x64 / arm64 / armv7 / riscv64 | `EasyTier-EUI-linux-x64-glibc.tar.gz` / `EasyTier-EUI-linux-arm64-glibc.tar.gz` / `EasyTier-EUI-linux-armv7-glibc.tar.gz` / `EasyTier-EUI-linux-riscv64-glibc.tar.gz`（Debian 10 buster 容器构建，最高符号 `GLIBC_2.28`） |
+| | Linux musl x64 / arm64 / armv7 / riscv64 | `EasyTier-EUI-linux-x64-musl.tar.gz` / `EasyTier-EUI-linux-arm64-musl.tar.gz` / `EasyTier-EUI-linux-armv7-musl.tar.gz` / `EasyTier-EUI-linux-riscv64-musl.tar.gz` |
+| | OpenWrt（当前矩阵） | 24.10.8 `EasyTier-EUI_<ver>_<arch>.ipk` / 25.12.7 `EasyTier-EUI-<ver>-r<rev>.apk`（x86_64 / aarch64_generic）+ `EasyTier-EUI-luci-app-easytier-eui_*` / `EasyTier-EUI-app-meta-easytier-eui_*`；MIPS `mips_24kc` / `mipsel_24kc` 由 `rust-mips.yml` 构建；`easytier-core` 以官方 release 为准，不内置 FFI；armv7/riscv64/loongarch64 等其余架构尚未接入矩阵 |
 | | fnOS | `EasyTier-EUI-fnos-<arch>-<ver>.fpk` + `EasyTier-EUI.User-fnos-<arch>-<ver>.fpk`（x86_64/aarch64；`eui cgi` + `index.cgi` 包装入口；用户版使用 `dist-user` 前端与 `BASE_URI=/cgi/ThirdParty/EasyTier-EUI.User/index.cgi`） |
 | `rust-android.yml` | `android-rust` | `EasyTier-EUI-<ver>-android.apk`（分 ABI：arm64-v8a / x86_64 必选，armeabi-v7a 可选），内置 `libeui_android.so` + `libeasytier_ffi.so` |
 | `build-ffi.yml`（复用） | 各平台 | `libeasytier_ffi.so` / `easytier_ffi.dll` / `libeasytier_ffi.dylib`（作为 rust-build / APK 的内置输入） |
@@ -160,3 +160,8 @@
 - **PR MIPS 编译门禁**：`rust-ci.yml` 新增 `mips-compile-smoke` 复用 `rust-mips.yml`，并将 `rust-mips.yml` 纳入 push/PR 路径触发；2026-12-29 run `52485140698`（commit `88b8a88`）**14/14 success**（新增 `mips_24kc`/`mipsel_24kc` 两个 MIPS job 均通过）。
 - **重装后本地打包/环境核验**：Windows 原生 `package-desktop.py --skip-build --skip-frontend --out-dir <隔离临时目录>` 成功产出 `EasyTier-EUI-windows-x86_64-2.7.020701-957009.zip`（2,785,911 B，内含 `EasyTier-EUI/eui-desktop.exe`）及 `BUILD_INFO.txt`/`checksums.txt`/`artifact-sizes.json`；Android 本地 `package-android.py --skip-rust --offline --skip-frontend --skip-lint` 在 Gradle 配置阶段因离线缓存缺 `com.android.application:8.9.0` 失败，且本机缺 `cargo-ndk` 与 Rust Android targets（仅能复用已有 `jniLibs`），记录为本地依赖阻塞；WSL 可选功能 `VirtualMachinePlatform`/`Microsoft-Windows-Subsystem-Linux` 为禁用状态且当前 shell 非管理员，未启用/重启，`D:\wsl\backups` 与 `ext4.vhdx` 未触碰。
 - **仍待外部环境**：真实 Windows Authenticode 证书、Apple 签名/公证 secrets、Windows/macOS/Android/fnOS/OpenWrt 真机、真实 tag Release 与 iStore 提交；按验收清单如实保持未勾选，不伪造证据。
+
+### 5.9 统一 `EasyTier-EUI` 打包命名（2026-12-29）
+
+- 所有打包产物文件名与 CI artifact 名称统一以 `EasyTier-EUI` 开头：Linux `EasyTier-EUI-linux-<arch>-<glibc|musl>.tar.gz`、Windows/macOS 本地 headless `EasyTier-EUI-windows-x64.zip` / `EasyTier-EUI-macos-<arch>.tar.gz`、OpenWrt `EasyTier-EUI_<ver>_<arch>.ipk` / `EasyTier-EUI-luci-app-easytier-eui_*` / `EasyTier-EUI-app-meta-easytier-eui_*`（SDK 产物在收集时按同规则重命名，内部包名 `eui` / `luci-app-easytier-eui` / `app-meta-easytier-eui` 保持不变以兼容 opkg/apk）；Windows/macOS 桌面、Android、fnOS 原有 `EasyTier-EUI-*` 命名保持一致。
+- `rust-build.yml` / `rust-mips.yml` / `rust-fnos.yml` / `rust-openwrt.yml` 的 artifact 名与发布收集目录同步改为 `EasyTier-EUI-*`；`release_asset_keys` 支持新 Linux 资产名并保留旧 `eui-linux-*` 兼容解析；体积阈值规则与 `verify-android-frontend.mjs` 模拟资产同步更新。

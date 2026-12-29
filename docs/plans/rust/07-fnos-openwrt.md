@@ -47,7 +47,7 @@ luci-app-easytier-eui/           # 包构建根（PKG_NAME=luci-app-easytier-eui
 
 - 安装后：`/usr/lib/lua/luci/{controller,view}/easytier_eui.*`（LuCI 菜单「服务→易组网」+ 状态 + 新标签跳转）；`/opt/easytier-eui/{eui,frontend/}`；`/etc/init.d/easytier-eui`、`/etc/config/easytier-eui`、`/etc/easytier-eui/config/*.toml`；`/var/lib/easytier-eui/data`、`/var/log/easytier-eui`。
 - Rust 版差异：procd 的 `command` 改为 `eui serve --host --port`（musl 静态），替代 `python3 main_noui.py`；OpenWrt 固定 Process 后端，`eui` 子进程调用 `easytier-core`（独立 `.ipk`，`+easytier-core`）。
-- 包拆分：`eui_<ver>_<arch>.ipk`（每架构 musl）+ `luci-app-easytier-eui_<ver>-<rev>_all.ipk`（壳 + 前端 + UCI，全架构）。
+- 包拆分：`EasyTier-EUI_<ver>_<arch>.ipk`（每架构 musl）+ `EasyTier-EUI-luci-app-easytier-eui_<ver>-<rev>_all.ipk`（壳 + 前端 + UCI，全架构）。
 - 安装 UX：用户只需 **`opkg install luci-app-easytier-eui`**，`eui` 与 `easytier-core` 通过 `DEPENDS` **自动安装**（`+eui +easytier-core`）；单独装 `eui` 可手动 `eui serve` 运行但无 LuCI 菜单/UCI/自启；强制单独装壳（`--nodeps`）则菜单可用但后端缺失、状态显示"未运行"。
 - 版本矩阵：主线支持 **24.10 ipk** 与 **25.12 apk**，最低兼容承诺 22.03；LuCI 统一使用新版客户端 JS view（不再依赖 Lua/`luci-compat`）。完整方案见 `17-openwrt-istore-packaging.md`。
 - 前端资源：除 fnOS 外全部内嵌到 `eui` 可执行文件，OpenWrt 包不包含外置 `data/frontend`；详见 `16-embed-frontend-single-binary.md`。
@@ -55,7 +55,7 @@ luci-app-easytier-eui/           # 包构建根（PKG_NAME=luci-app-easytier-eui
 ### 2.2 已确认决策
 
 1. LuCI 壳**保留**（薄壳：菜单 + 状态 + 新标签跳转，不嵌入 Vue UI）。
-2. **拆两个包**：`eui_<ver>_<arch>.ipk`（每架构 musl）+ `luci-app-easytier-eui_<ver>_all.ipk`（壳 + 前端 + UCI，全架构）。
+2. **拆两个包**：`EasyTier-EUI_<ver>_<arch>.ipk`（每架构 musl）+ `EasyTier-EUI-luci-app-easytier-eui_<ver>_all.ipk`（壳 + 前端 + UCI，全架构）。
 3. `easytier-core` **以官方 release 支持为准，不自己构建**；OpenWrt **不内置 FFI**（固定 Process 后端，`eui` 子进程调用官方 `easytier-core`）。
 4. **内存结论更新**：Rust `eui` ~17MB + 官方 `easytier-core` ~15-30MB ≈ 35-50MB，**128MB 设备可行**（Python 版 ~50-80MB 不可行）。
 5. 端口 15666，UCI 可配 host/port/log_level（沿用现有设计）。

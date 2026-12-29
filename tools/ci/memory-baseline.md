@@ -66,8 +66,8 @@
 | Android release `x86_64` APK | 12.72 MB (13,337,123 B) | 同上 |
 | Android debug `arm64-v8a` / `x86_64` APK | 18.13 MB / 19.17 MB (19,006,542 / 20,097,650 B) | 本地历史产物（`versionName=2.7.020701-957009`） |
 | Windows 桌面发布 `EasyTier-EUI-windows-x86_64-<ver>.zip` | 5.78 MB (6,064,603 B) | 内含 `EasyTier-EUI/{eui-desktop.exe,README.txt,BUILD_INFO.txt}`；`product_variant=desktop`、`signing=unsigned-preview` |
-| Windows headless 本地开发 `eui-windows-x64.zip` | 不参与发布 | `eui.exe + frontend + start-eui.bat`，`release=false` |
-| Linux 发布 `eui-linux-<arch>-<glibc\|musl>.tar.gz` | 8 包 2.23–2.86 MB（2,341,464–2,997,015 B）：x64 2.79/2.86、arm64 2.69/2.73、armv7 2.34/2.37、riscv64 2.50/2.55 | 四架构 × glibc 2.28/musl 各一包；glibc 符号上限与 musl 静态校验通过 |
+| Windows headless 本地开发 `EasyTier-EUI-windows-x64.zip` | 不参与发布 | `eui.exe + frontend + start-eui.bat`，`release=false` |
+| Linux 发布 `EasyTier-EUI-linux-<arch>-<glibc\|musl>.tar.gz` | 8 包 2.23–2.86 MB（2,341,464–2,997,015 B）：x64 2.79/2.86、arm64 2.69/2.73、armv7 2.34/2.37、riscv64 2.50/2.55 | 四架构 × glibc 2.28/musl 各一包；glibc 符号上限与 musl 静态校验通过 |
 | macOS 桌面发布 `EasyTier-EUI-macos-<arm64\|x64>-<ver>.zip` | arm64 6.17 MB (6,466,171 B)；x64 6.48 MB (6,794,388 B) | 顶层 `EasyTier-EUI.app`；`ditto` 打包/回环解压验签、可执行位 `0755`、`signing=unsigned-preview` |
 | 飞牛标准/用户版 `.fpk` | x86_64 12.33 MB (12,931,747 / 12,932,361 B)；aarch64 10.44 MB (10,944,209 / 10,944,467 B) | 签名 + `smoke-fnos-fpk.sh` 通过 |
 | OpenWrt `eui` 24.10 ipk（x86_64 / aarch64_generic） | 2.87 / 2.73 MB (3,006,226 / 2,865,182 B) | `max_glibc`/musl 静态由 `package-openwrt.py` 校验；`smoke-openwrt-ipk.sh` 通过 |

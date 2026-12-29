@@ -3,9 +3,9 @@
 """OpenWrt .ipk 统一打包脚本（本地 / GitHub Actions 共用，Python 3.7+）。
 
 产出：
-- `<out-dir>/eui_<version>_<arch>.ipk`（Rust `eui serve` 内嵌前端 + procd/UCI）
-- `<out-dir>/luci-app-easytier-eui_<version>-1_all.ipk`（LuCI 客户端 JS view + menu/acl）
-- 可选 `<out-dir>/app-meta-easytier-eui_<version>-1_all.ipk`（`--include-meta`）
+- `<out-dir>/EasyTier-EUI_<version>_<arch>.ipk`（Rust `eui serve` 内嵌前端 + procd/UCI）
+- `<out-dir>/EasyTier-EUI-luci-app-easytier-eui_<version>-1_all.ipk`（LuCI 客户端 JS view + menu/acl）
+- 可选 `<out-dir>/EasyTier-EUI-app-meta-easytier-eui_<version>-1_all.ipk`（`--include-meta`）
 
 默认 `--features serve,embed-frontend`，前端通过 `EUI_FRONTEND_DIST` 编译进
 `eui` 可执行文件，包内不复制 `data/frontend`；OpenWrt 固定 Process 后端，
@@ -396,7 +396,7 @@ def main():
     luci_version = version_norm + "-1"
     meta_version = version_norm + "-1"
 
-    with tempfile.TemporaryDirectory(prefix="eui-openwrt-pkg-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="EasyTier-EUI-openwrt-pkg-") as tmp:
         work = Path(tmp)
         et_core_dir = None
         if args.et_core_dir or args.et_zip or args.include_et_core:
@@ -428,8 +428,8 @@ def main():
             "etc/init.d/easytier-eui": 0o755,
         }
 
-        eui_ipk = out_dir / ("eui_%s_%s.ipk" % (build_version, arch))
-        luci_ipk = out_dir / ("luci-app-easytier-eui_%s-1_all.ipk" % build_version)
+        eui_ipk = out_dir / ("EasyTier-EUI_%s_%s.ipk" % (build_version, arch))
+        luci_ipk = out_dir / ("EasyTier-EUI-luci-app-easytier-eui_%s-1_all.ipk" % build_version)
         build_ipk(work / "eui", eui_ipk, eui_ctl, eui_data, eui_data_modes)
         build_ipk(work / "luci", luci_ipk, luci_ctl, luci_data, {})
         artifacts = [eui_ipk.name, luci_ipk.name]
@@ -439,7 +439,7 @@ def main():
             meta_ctl = work / "meta" / "control"
             write_meta_package(meta_data, build_version)
             write_meta_control(meta_ctl, meta_version, dir_size_kb(meta_data))
-            meta_ipk = out_dir / ("app-meta-easytier-eui_%s-1_all.ipk" % build_version)
+            meta_ipk = out_dir / ("EasyTier-EUI-app-meta-easytier-eui_%s-1_all.ipk" % build_version)
             build_ipk(
                 work / "meta",
                 meta_ipk,

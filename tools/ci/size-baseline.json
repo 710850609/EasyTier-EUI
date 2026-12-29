@@ -4,9 +4,10 @@
     {"match": "*.apk", "max_mb": 40, "note": "Android 单 ABI APK"},
     {"match": "EasyTier-EUI-windows-*.zip", "max_mb": 25, "note": "Windows 桌面绿化 zip"},
     {"match": "EasyTier-EUI-macos-*.zip", "max_mb": 25, "note": "macOS 桌面 .app zip"},
-    {"match": "eui-linux-*.tar.gz", "max_mb": 20, "note": "Linux 无头 tar.gz"},
+    {"match": "EasyTier-EUI-linux-*.tar.gz", "max_mb": 20, "note": "Linux 无头 tar.gz"},
     {"match": "*.fpk", "max_mb": 30, "note": "飞牛 fpk"},
-    {"match": "eui_*.ipk", "max_mb": 30, "note": "OpenWrt eui ipk"},
-    {"match": "luci-*.ipk", "max_mb": 2, "note": "OpenWrt LuCI ipk"}
+    {"match": "EasyTier-EUI_*.ipk", "max_mb": 30, "note": "OpenWrt EasyTier-EUI ipk"},
+    {"match": "EasyTier-EUI-luci-*.ipk", "max_mb": 2, "note": "OpenWrt LuCI ipk"},
+    {"match": "EasyTier-EUI-app-meta-*.ipk", "max_mb": 2, "note": "OpenWrt iStore meta ipk"}
   ]
 }

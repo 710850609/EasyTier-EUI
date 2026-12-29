@@ -273,6 +273,6 @@ jobs:
       - name: Smoke test ipk structure, init, API and embedded frontend
         run: |
           bash tools/ci/smoke-openwrt-ipk.sh \
-            artifacts/openwrt/eui_*.ipk \
-            artifacts/openwrt/luci-app-easytier-eui_*.ipk \
-            artifacts/openwrt/app-meta-easytier-eui_*.ipk
+            artifacts/openwrt/EasyTier-EUI_*.ipk \
+            artifacts/openwrt/EasyTier-EUI-luci-app-easytier-eui_*.ipk \
+            artifacts/openwrt/EasyTier-EUI-app-meta-easytier-eui_*.ipk

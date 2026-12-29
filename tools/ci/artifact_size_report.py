@@ -4,7 +4,7 @@
 
 用法:
   python3 tools/ci/artifact_size_report.py --root artifacts --out artifacts/SIZE_REPORT.md
-  python3 tools/ci/artifact_size_report.py --root artifacts/eui-linux-x64-musl
+  python3 tools/ci/artifact_size_report.py --root artifacts/EasyTier-EUI-linux-x64-musl
 """
 
 import argparse

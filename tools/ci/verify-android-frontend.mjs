@@ -224,8 +224,8 @@ function prepareLayout(mode) {
   const mkAssets = (version) => Object.fromEntries([
     releaseAsset('android-aarch64', `EasyTier-EUI-android-aarch64-${version}.apk`),
     releaseAsset('android-x86_64', `EasyTier-EUI-android-x86_64-${version}.apk`),
-    releaseAsset('linux-x86_64', 'eui-linux-x64-glibc.tar.gz'),
-    releaseAsset('linux-musl-x86_64', 'eui-linux-x64-musl.tar.gz'),
+    releaseAsset('linux-x86_64', 'EasyTier-EUI-linux-x64-glibc.tar.gz'),
+    releaseAsset('linux-musl-x86_64', 'EasyTier-EUI-linux-x64-musl.tar.gz'),
     releaseAsset('windows-x86_64', `EasyTier-EUI-windows-x86_64-${version}.zip`),
     releaseAsset('macos-aarch64', `EasyTier-EUI-macos-arm64-${version}.zip`),
     releaseAsset('macos-x86_64', `EasyTier-EUI-macos-x64-${version}.zip`),
@@ -286,8 +286,8 @@ function prepareLayout(mode) {
   for (const f of [
     'EasyTier-EUI-android-aarch64-v9.9.9.apk',
     'EasyTier-EUI-android-x86_64-v9.9.9.apk',
-    'eui-linux-x64-glibc.tar.gz',
-    'eui-linux-x64-musl.tar.gz',
+    'EasyTier-EUI-linux-x64-glibc.tar.gz',
+    'EasyTier-EUI-linux-x64-musl.tar.gz',
     'EasyTier-EUI-windows-x86_64-v9.9.9.zip',
     'EasyTier-EUI-macos-arm64-v9.9.9.zip',
     'EasyTier-EUI-macos-x64-v9.9.9.zip',
@@ -946,7 +946,7 @@ async function runMode(mode) {
     await check('D5', 'Linux tar.gz 下载任务', async () => {
       const info = expectOk(await api('GET', 'et_eui', 'get_release_info', { query: { refresh: 'false' } }), 'D5-prep')
       const asset = info.latest_release?.assets?.['linux-x86_64']
-      const assetName = asset?.download_url?.split('/').pop() || 'eui-linux-x64-glibc.tar.gz'
+      const assetName = asset?.download_url?.split('/').pop() || 'EasyTier-EUI-linux-x64-glibc.tar.gz'
       fs.mkdirSync(layout.downloadDir, { recursive: true })
       fs.writeFileSync(path.join(layout.downloadDir, assetName), layout.placeholderFor(assetName))
       const { download_id: id } = expectOk(await api('POST', 'et_eui', 'download_easytier_eui', { body: { platform: 'linux', arch: 'x86_64', profile: '' } }), 'D5-start')

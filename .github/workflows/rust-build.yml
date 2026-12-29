@@ -86,59 +86,59 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: eui-linux-x64-glibc
+          - name: EasyTier-EUI-linux-x64-glibc
             os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
-            artifact: eui-linux-x64-glibc.tar.gz
+            artifact: EasyTier-EUI-linux-x64-glibc.tar.gz
             kind: linux
             arch: x86_64
             libc: glibc
-          - name: eui-linux-arm64-glibc
+          - name: EasyTier-EUI-linux-arm64-glibc
             os: ubuntu-22.04
             target: aarch64-unknown-linux-gnu
-            artifact: eui-linux-arm64-glibc.tar.gz
+            artifact: EasyTier-EUI-linux-arm64-glibc.tar.gz
             kind: linux
             arch: aarch64
             libc: glibc
-          - name: eui-linux-armv7-glibc
+          - name: EasyTier-EUI-linux-armv7-glibc
             os: ubuntu-22.04
             target: armv7-unknown-linux-gnueabihf
-            artifact: eui-linux-armv7-glibc.tar.gz
+            artifact: EasyTier-EUI-linux-armv7-glibc.tar.gz
             kind: linux
             arch: armv7
             libc: glibc
-          - name: eui-linux-riscv64-glibc
+          - name: EasyTier-EUI-linux-riscv64-glibc
             os: ubuntu-22.04
             target: riscv64gc-unknown-linux-gnu
-            artifact: eui-linux-riscv64-glibc.tar.gz
+            artifact: EasyTier-EUI-linux-riscv64-glibc.tar.gz
             kind: linux
             arch: riscv64
             libc: glibc
-          - name: eui-linux-x64-musl
+          - name: EasyTier-EUI-linux-x64-musl
             os: ubuntu-22.04
             target: x86_64-unknown-linux-musl
-            artifact: eui-linux-x64-musl.tar.gz
+            artifact: EasyTier-EUI-linux-x64-musl.tar.gz
             kind: linux
             arch: x86_64
             libc: musl
-          - name: eui-linux-arm64-musl
+          - name: EasyTier-EUI-linux-arm64-musl
             os: ubuntu-22.04-arm
             target: aarch64-unknown-linux-musl
-            artifact: eui-linux-arm64-musl.tar.gz
+            artifact: EasyTier-EUI-linux-arm64-musl.tar.gz
             kind: linux
             arch: aarch64
             libc: musl
-          - name: eui-linux-armv7-musl
+          - name: EasyTier-EUI-linux-armv7-musl
             os: ubuntu-22.04
             target: armv7-unknown-linux-musleabihf
-            artifact: eui-linux-armv7-musl.tar.gz
+            artifact: EasyTier-EUI-linux-armv7-musl.tar.gz
             kind: linux
             arch: armv7
             libc: musl
-          - name: eui-linux-riscv64-musl
+          - name: EasyTier-EUI-linux-riscv64-musl
             os: ubuntu-22.04
             target: riscv64gc-unknown-linux-musl
-            artifact: eui-linux-riscv64-musl.tar.gz
+            artifact: EasyTier-EUI-linux-riscv64-musl.tar.gz
             kind: linux
             arch: riscv64
             libc: musl
@@ -251,15 +251,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: eui-desktop-windows-x64
+          - name: EasyTier-EUI-desktop-windows-x64
             os: windows-2022
             target: x86_64-pc-windows-msvc
             artifact: EasyTier-EUI-windows-x86_64-*.zip
-          - name: eui-desktop-macos-x64
+          - name: EasyTier-EUI-desktop-macos-x64
             os: macos-15
             target: x86_64-apple-darwin
             artifact: EasyTier-EUI-macos-x64-*.zip
-          - name: eui-desktop-macos-arm64
+          - name: EasyTier-EUI-desktop-macos-arm64
             os: macos-15
             target: aarch64-apple-darwin
             artifact: EasyTier-EUI-macos-arm64-*.zip
@@ -381,7 +381,7 @@ jobs:
           set -euo pipefail
           mkdir -p release
           shopt -s nullglob
-          for dir in dist/eui-linux-* dist/eui-desktop-* dist/eui-mips_24kc dist/eui-mipsel_24kc dist/fnos-* dist/openwrt-* dist/EasyTier-EUI-*-android; do
+          for dir in dist/EasyTier-EUI-linux-* dist/EasyTier-EUI-desktop-* dist/EasyTier-EUI-mips_24kc dist/EasyTier-EUI-mipsel_24kc dist/EasyTier-EUI-fnos-* dist/EasyTier-EUI-openwrt-* dist/EasyTier-EUI-*-android; do
             [ -d "$dir" ] || continue
             find "$dir" -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.fpk' -o -name '*.apk' -o -name '*.ipk' \) -exec cp -v {} release/ \;
           done

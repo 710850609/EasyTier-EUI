@@ -152,7 +152,7 @@ CI 已落地：
 
 ### 5.2 `package-openwrt.py` 本地 ipk 结构
 
-- `eui_<version>_<arch>.ipk`：
+- `EasyTier-EUI_<version>_<arch>.ipk`：
   - `/opt/easytier-eui/eui`（0755，内嵌前端）
   - `/opt/easytier-eui/{core,data,logs,config}/` 目录
   - `/etc/init.d/easytier-eui`（0755）

@@ -165,7 +165,7 @@ eui = { path = "../eui", default-features = false, features = ["serve", "core-ho
   - Windows 桌面绿化 zip（`EasyTier-EUI-windows-x86_64-<ver>.zip`，唯一 Windows 发布产物）：`EasyTier-EUI/eui-desktop.exe` + `README.txt` + `BUILD_INFO.txt`（不再带 `eui.exe` 与 `data/frontend`）；
   - macOS 桌面 zip（`EasyTier-EUI-macos-<arm64|x64>-<ver>.zip`，唯一 macOS 发布产物）：顶层 `EasyTier-EUI.app`（`ditto` 打包，保留可执行位/符号链接/签名）；
   - Linux tar.gz（4 架构 × glibc/musl 共 8 包）：`eui` + `eui.toml.example` + `README.txt` + `BUILD_INFO.txt`；
-  - Windows/macOS 本地 headless 开发包（不发布）：`eui-windows-x64.zip` / `eui-macos-<x64|arm64>.tar.gz`，`BUILD_INFO` 标注 `product_variant=headless`、`release=false`；
+  - Windows/macOS 本地 headless 开发包（不发布）：`EasyTier-EUI-windows-x64.zip` / `EasyTier-EUI-macos-<x64|arm64>.tar.gz`，`BUILD_INFO` 标注 `product_variant=headless`、`release=false`；
   - OpenWrt ipk：`/opt/easytier-eui/eui` + init/config/core 目录，无前端目录。
 - `rust-build.yml` 各作业先下载 `frontend-dist` 再执行打包脚本；`rust-ci.yml` quick-gate 构建前端后跑 `cargo test --workspace --all-features`，使内嵌单测覆盖真实 `frontend/dist`。
 - `rust-mips.yml` 在 `cargo build` 前构建前端，并传 `EUI_FRONTEND_DIST`、`EUI_REQUIRE_FRONTEND_EMBED=1` 与 `--features serve,embed-frontend`。
