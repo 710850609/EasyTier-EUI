@@ -164,5 +164,5 @@
 ### 5.9 统一 `EasyTier-EUI` 打包命名（2026-12-29）
 
 - 所有打包产物文件名与 CI artifact 名称统一以 `EasyTier-EUI` 开头：Linux `EasyTier-EUI-linux-<arch>-<glibc|musl>.tar.gz`、Windows/macOS 本地 headless `EasyTier-EUI-windows-x64.zip` / `EasyTier-EUI-macos-<arch>.tar.gz`、OpenWrt `EasyTier-EUI_<ver>_<arch>.ipk` / `EasyTier-EUI-luci-app-easytier-eui_*` / `EasyTier-EUI-app-meta-easytier-eui_*`（SDK 产物在收集时按同规则重命名，内部包名 `eui` / `luci-app-easytier-eui` / `app-meta-easytier-eui` 保持不变以兼容 opkg/apk）；Windows/macOS 桌面、Android、fnOS 原有 `EasyTier-EUI-*` 命名保持一致。
-- `rust-build.yml` / `rust-mips.yml` / `rust-fnos.yml` / `rust-openwrt.yml` 的 artifact 名与发布收集目录同步改为 `EasyTier-EUI-*`；`release_asset_keys` 支持新 Linux 资产名并保留旧 `eui-linux-*` 兼容解析；体积阈值规则与 `verify-android-frontend.mjs` 模拟资产同步更新。
+- `rust-build.yml` / `rust-mips.yml` / `rust-fnos.yml` / `rust-openwrt.yml` 的 artifact 名与发布收集目录同步改为 `EasyTier-EUI-*`；`release_asset_keys` 支持新 Linux 资产名（未发布旧名，不保留旧 `eui-linux-*` 兼容解析）；体积阈值规则与 `verify-android-frontend.mjs` 模拟资产同步更新。
 - 本地验证：`py_compile`、`node --check`、`check-openwrt-sources.py`（69 checks）、`cargo fmt --check`、`cargo clippy -D warnings`、`cargo test --workspace --all-features --offline` **224 passed**；用临时隔离目录实跑 `package-linux.py` / `package-windows.py` / `package-macos.py` / `package-openwrt.py` 确认输出均为 `EasyTier-EUI*`；CI `rust-ci.yml` run `52491434343`（commit `0e48a06`）**14/14 success**。

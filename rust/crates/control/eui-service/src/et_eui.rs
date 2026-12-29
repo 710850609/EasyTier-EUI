@@ -330,15 +330,6 @@ fn release_asset_keys(filename: &str, ver: &str) -> Vec<String> {
             "easytier-eui-linux-riscv64-musl.tar.gz",
             "linux-musl-riscv64",
         ),
-        // 兼容旧版 eui-linux-* 发布资产。
-        ("eui-linux-x64-glibc.tar.gz", "linux-x86_64"),
-        ("eui-linux-arm64-glibc.tar.gz", "linux-aarch64"),
-        ("eui-linux-armv7-glibc.tar.gz", "linux-armv7"),
-        ("eui-linux-riscv64-glibc.tar.gz", "linux-riscv64"),
-        ("eui-linux-x64-musl.tar.gz", "linux-musl-x86_64"),
-        ("eui-linux-arm64-musl.tar.gz", "linux-musl-aarch64"),
-        ("eui-linux-armv7-musl.tar.gz", "linux-musl-armv7"),
-        ("eui-linux-riscv64-musl.tar.gz", "linux-musl-riscv64"),
     ];
     for (name, key) in aliases {
         if lower == *name {
@@ -1619,9 +1610,6 @@ mod tests {
         assert!(keys.contains(&"linux-musl-x86_64".to_string()));
         let keys = release_asset_keys("EasyTier-EUI-linux-arm64-glibc.tar.gz", ver);
         assert!(keys.contains(&"linux-aarch64".to_string()));
-        // 旧版 eui-linux-* 资产名继续兼容解析。
-        let keys = release_asset_keys("eui-linux-x64-musl.tar.gz", ver);
-        assert!(keys.contains(&"linux-musl-x86_64".to_string()));
         let keys = release_asset_keys("EasyTier-EUI-windows-x64.zip", ver);
         assert!(!keys.iter().any(|k| k.contains("headless")));
         let keys = release_asset_keys(&format!("EasyTier-EUI-windows-x86_64-{ver}.zip"), ver);

@@ -105,7 +105,7 @@ python3 tools/package/package-desktop.py --skip-build --bundle-dir path/to/bundl
   `EasyTier-EUI-macos-arm64-<ver>.zip` → `macos-aarch64`（并保留通用键 `macos-arm64`）；
   `EasyTier-EUI-macos-x64-<ver>.zip` → `macos-x86_64`（并保留通用键 `macos-x64`）；
   Linux `EasyTier-EUI-linux-<x64|arm64|armv7|riscv64>-<glibc|musl>.tar.gz` → `linux-<x86_64|aarch64|armv7|riscv64>` /
-  `linux-musl-<x86_64|aarch64|armv7|riscv64>`（兼容旧版 `eui-linux-*` 资产名）；fnOS/Android 保持 `fnos-<arch>`/`android-<arch>`。
+  `linux-musl-<x86_64|aarch64|armv7|riscv64>`；fnOS/Android 保持 `fnos-<arch>`/`android-<arch>`。
   下载页：Windows/macOS 直接交付桌面 zip，Linux 直接交付 tar.gz（选内置配置时合并后重打 tar.gz）；
   自更新按编译期 `product_variant=desktop|headless` 选资产（Windows/macOS 仅桌面版，Linux 仅无头版），
   Linux 无头版使用 tar.gz + 生成的 `upgrade.sh`；OpenWrt 由 opkg/apk 管理，应用内更新提示使用包管理器。
