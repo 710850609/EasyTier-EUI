@@ -9,6 +9,7 @@ on:
       - 'tools/**'
       - 'docs/plans/rust/**'
       - '.github/workflows/rust-ci.yml'
+      - '.github/workflows/rust-mips.yml'
   pull_request:
     paths:
       - 'rust/**'
@@ -17,6 +18,7 @@ on:
       - 'tools/**'
       - 'docs/plans/rust/**'
       - '.github/workflows/rust-ci.yml'
+      - '.github/workflows/rust-mips.yml'
 
 permissions:
   contents: read
@@ -214,6 +216,10 @@ jobs:
 
       - name: Check OpenWrt / iStore package sources
         run: python3 tools/ci/check-openwrt-sources.py
+
+  mips-compile-smoke:
+    name: MIPS compile smoke (mips_24kc / mipsel_24kc)
+    uses: ./.github/workflows/rust-mips.yml
 
   openwrt-package-smoke:
     name: OpenWrt ipk package smoke (embedded frontend)

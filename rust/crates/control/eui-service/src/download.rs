@@ -24,6 +24,21 @@ const DOWNLOAD_CHUNK: usize = 64 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// 离线/测试网络开关：设置 `EUI_OFFLINE_NETWORK=1` 时所有出站 HTTP 立即失败，
+/// 不发起真实网络请求。生产默认（未设置）行为不变。
+pub fn offline_network_enabled() -> bool {
+    static OFFLINE: OnceLock<bool> = OnceLock::new();
+    *OFFLINE.get_or_init(|| {
+        std::env::var("EUI_OFFLINE_NETWORK")
+            .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+            .unwrap_or(false)
+    })
+}
+
+fn offline_network_error() -> String {
+    "offline network disabled by EUI_OFFLINE_NETWORK".to_string()
+}
+
 /// 统一的异步任务句柄（内存状态 + 后台执行；落盘由外层包装类型负责完整结构，
 /// 避免与包装类型的任务 JSON 共用路径互相覆盖导致读取到不完整状态）。
 pub struct AsyncTask {
@@ -594,6 +609,9 @@ pub fn apply_download_proxy_with_layout(layout: &Layout, url: &str) -> String {
 
 /// 带布局的 API 请求（直连优先，回退缓存中 `supports_api` 为真的代理，对齐 `github_util.get_api`）。
 pub fn get_api_with_layout(layout: &Layout, url: &str) -> Result<Value, String> {
+    if offline_network_enabled() {
+        return Err(offline_network_error());
+    }
     let mut candidates = vec![url.to_string()];
     for item in proxy_urls_from_cache(layout) {
         let proxy = item.get("url").and_then(|u| u.as_str()).unwrap_or("");
@@ -627,6 +645,9 @@ pub fn download_raw_file_with_layout(
     url: &str,
     timeout: Duration,
 ) -> Result<Value, String> {
+    if offline_network_enabled() {
+        return Err(offline_network_error());
+    }
     let mut last = String::new();
     for candidate in download_url_candidates(layout, url) {
         match agent()
@@ -674,6 +695,9 @@ pub fn download_release_file_with_layout<F>(
 where
     F: FnMut(i32, &str),
 {
+    if offline_network_enabled() {
+        return Err(offline_network_error());
+    }
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }

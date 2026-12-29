@@ -127,7 +127,11 @@ pub fn check_nat(cfg: &NatCheckConfig) -> (i32, i32) {
 
 /// 默认真实网络探测并输出 API JSON。
 pub fn default_nat_check_json() -> Value {
-    let cfg = NatCheckConfig::default_config();
+    let cfg = if crate::download::offline_network_enabled() {
+        NatCheckConfig::offline()
+    } else {
+        NatCheckConfig::default_config()
+    };
     let (tcp, udp) = check_nat(&cfg);
     result_to_json(tcp, udp)
 }
