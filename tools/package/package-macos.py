@@ -6,7 +6,7 @@
 正式发布的 macOS 桌面产物由 `package-desktop.py` 生成
 `EasyTier-EUI-macos-<arm64|x64>-<version>.zip`（内含 `EasyTier-EUI.app`）。
 
-产出 `<out-dir>/EasyTier-EUI-macos-<x64|arm64>.tar.gz`，
+产出 `<out-dir>/EasyTier-EUI-macos-<x64|arm64>-<version>.tar.gz`，
 包含 `eui`（内嵌前端）、`eui.toml.example`、`README.txt`、`BUILD_INFO.txt`（标注
 `product_variant=headless`、`release=false`），不含外置 `data/frontend`。
 """
@@ -115,7 +115,7 @@ def main():
     if not eui_bin.is_file():
         fail(PREFIX, "eui 二进制不存在: %s" % eui_bin)
 
-    bundle_name = "EasyTier-EUI-macos-%s" % dist_arch
+    bundle_name = "EasyTier-EUI-macos-%s-%s" % (dist_arch, build_version)
     tarball = out_dir / (bundle_name + ".tar.gz")
     with tempfile.TemporaryDirectory(prefix="EasyTier-EUI-macos-pkg-") as tmp:
         write_unix_bundle(

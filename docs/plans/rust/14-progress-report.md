@@ -476,12 +476,12 @@
 |---|---|---|
 | Windows 10/11 x64 | `EasyTier-EUI-windows-x86_64-<ver>.zip` | 内含 `EasyTier-EUI/eui-desktop.exe` + `README.txt` + `BUILD_INFO.txt`；不再发布 NSIS/MSI、Win7、Windows headless 包 |
 | macOS arm64/x64 | `EasyTier-EUI-macos-<arm64\|x64>-<ver>.zip` | 顶层 `EasyTier-EUI.app`；不再发布 DMG、macOS headless 包 |
-| Linux x64/arm64/armv7/riscv64 | `EasyTier-EUI-linux-<arch>-<glibc\|musl>.tar.gz`（共 8 包） | 仅无头 `eui`；每架构保留 glibc 2.28 与 musl 两套 |
+| Linux x64/arm64/armv7/riscv64 | `EasyTier-EUI-linux-<glibc\|musl>-<arch>-<ver>.tar.gz`（共 8 包） | 仅无头 `eui`；每架构保留 glibc 2.28 与 musl 两套 |
 | Android | `EasyTier-EUI-<ver>-android.apk` | 分 ABI，内置 `libeui_android.so` + `libeasytier_ffi.so` |
 | fnOS | `EasyTier-EUI-fnos-<arch>-<ver>.fpk` / 用户版 | 标准/用户版双包，行为不变 |
 | OpenWrt | ipk/apk + LuCI/meta | 24.10 ipk / 25.12 apk，行为不变 |
 
-`package-windows.py` 与 `package-macos.py` 改为本地 headless 开发包脚本：仅输出 `EasyTier-EUI-windows-x64.zip` / `EasyTier-EUI-macos-<x64|arm64>.tar.gz`，`BUILD_INFO` 标注 `product_variant=headless`、`release=false`，不参与 GitHub Release。
+`package-windows.py` 与 `package-macos.py` 改为本地 headless 开发包脚本：仅输出 `EasyTier-EUI-windows-x64-<ver>.zip` / `EasyTier-EUI-macos-<x64|arm64>-<ver>.tar.gz`，`BUILD_INFO` 标注 `product_variant=headless`、`release=false`，不参与 GitHub Release。
 
 ### 22.2 代码与打包改动
 
@@ -529,13 +529,13 @@
 
 ## 24. 统一 `EasyTier-EUI` 打包命名（2026-12-29）
 
-- **统一规则**：所有打包产物文件名、归档根目录与 CI artifact 名称均以 `EasyTier-EUI` 开头，不再使用小写 `eui-*` / `eui_*` 作为产物前缀；内部可执行文件名（`eui` / `eui.exe` / `eui-desktop.exe`）、OpenWrt 包控制字段（`Package: eui` / `luci-app-easytier-eui` / `app-meta-easytier-eui`）与配置/服务名保持不变，避免破坏自更新、opkg/apk 依赖与既有用户配置。
+- **统一规则**：所有打包产物文件名、归档根目录与 CI artifact 名称均以 `EasyTier-EUI` 开头且带对应版本号，不再使用小写 `eui-*` / `eui_*` 作为产物前缀；内部可执行文件名（`eui` / `eui.exe` / `eui-desktop.exe`）、OpenWrt 包控制字段（`Package: eui` / `luci-app-easytier-eui` / `app-meta-easytier-eui`）与配置/服务名保持不变，避免破坏自更新、opkg/apk 依赖与既有用户配置。
 - **产物命名**：
-  - Linux：`EasyTier-EUI-linux-<x64|arm64|armv7|riscv64>-<glibc|musl>.tar.gz`（8 包，归档根目录同名）；
-  - Windows/macOS 本地 headless：`EasyTier-EUI-windows-x64.zip` / `EasyTier-EUI-macos-<x64|arm64>.tar.gz`；
+  - Linux：`EasyTier-EUI-linux-<glibc|musl>-<x86_64|aarch64|armv7|riscv64>-<ver>.tar.gz`（8 包，归档根目录同名；如 `EasyTier-EUI-linux-musl-aarch64-3.0.020701.tar.gz`）；
+  - Windows/macOS 本地 headless：`EasyTier-EUI-windows-x64-<ver>.zip` / `EasyTier-EUI-macos-<x64|arm64>-<ver>.tar.gz`；
   - OpenWrt：`EasyTier-EUI_<ver>_<arch>.ipk`、`EasyTier-EUI-luci-app-easytier-eui_*.ipk`、`EasyTier-EUI-app-meta-easytier-eui_*.ipk`；SDK 25.12 apk 在收集阶段按 `EasyTier-EUI*` 重命名；
   - Windows/macOS 桌面 zip、Android APK、fnOS 标准/用户版 `.fpk` 原已为 `EasyTier-EUI*`，保持不变。
 - **同步修改**：`package-linux.py`、`package-windows.py`、`package-macos.py`、`package-openwrt.py`；`rust-build.yml` / `rust-mips.yml` / `rust-fnos.yml` / `rust-openwrt.yml` / `rust-ci.yml` 的 artifact 名、输出目录、发布收集与 smoke glob；`et_eui.rs` 的 Linux release asset 映射（仅使用新 `EasyTier-EUI-linux-*` 资产名，未发布旧名不保留旧 `eui-linux-*` 兼容）与单测；`verify-android-frontend.mjs` 模拟资产、`size-baseline.json`、`memory-baseline.md`、`tools/package/README.md` 与规划/验收文档。
-- **本地验证**：`py_compile`、`node --check`、`check-openwrt-sources.py`（69 checks）、`cargo fmt --check`、`cargo clippy -D warnings`、`cargo test --workspace --all-features --offline` **224 passed / 0 failed**；隔离临时目录实跑 `package-linux.py` / `package-windows.py` / `package-macos.py` / `package-openwrt.py`，产物分别为 `EasyTier-EUI-linux-x64-musl.tar.gz`、`EasyTier-EUI-windows-x64.zip`、`EasyTier-EUI-macos-arm64.tar.gz`、`EasyTier-EUI_9.9.9-1_x86_64.ipk` + `EasyTier-EUI-luci-app-easytier-eui_*` + `EasyTier-EUI-app-meta-easytier-eui_*`。
-- **CI 实跑**：`rust-ci.yml` run `52491434343`（commit `0e48a06`）**14/14 success**（含 OpenWrt smoke 新文件名与 MIPS 编译冒烟）。
+- **本地验证**：`py_compile`、`node --check`、`check-openwrt-sources.py`（69 checks）、`cargo fmt --check`、`cargo clippy -D warnings`、`cargo test --workspace --all-features --offline` **224 passed / 0 failed**；隔离临时目录实跑 `package-linux.py` / `package-windows.py` / `package-macos.py`，产物分别为 `EasyTier-EUI-linux-musl-aarch64-3.0.020701.tar.gz`、`EasyTier-EUI-windows-x64-3.0.020701.zip`、`EasyTier-EUI-macos-arm64-3.0.020701.tar.gz`；OpenWrt 产物沿用带版本号的 `EasyTier-EUI_<ver>_<arch>.ipk` + `EasyTier-EUI-luci-app-easytier-eui_*` + `EasyTier-EUI-app-meta-easytier-eui_*`。
+- **CI 实跑**：待本轮提交实跑回填（上一轮命名 run `52491434343` 为 14/14 success，但产物名尚未带版本号）。
 - **说明**：`14` 中 2026-12-28 及更早的 CI 实跑记录保留当时产物名作为历史证据；本轮改名后的新产物名以本节与 `09-testing-ci.md` §5.9 为准。

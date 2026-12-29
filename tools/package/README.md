@@ -28,10 +28,10 @@ EUI_VERSION_CODE=1                   # Android versionCode
 | 目标 | 核心脚本 | 入口 | 主要产物 | 对应 workflow |
 |---|---|---|---|---|
 | Android | `package-android.py` | `package-android.sh` / `.cmd` | APK（arm64-v8a/x86_64）+ 兼容别名 | `rust-android.yml` |
-| Windows（本地 headless 开发包） | `package-windows.py` | `package-windows.sh` / `.cmd` | `EasyTier-EUI-windows-x64.zip`（仅本地调试，不参与 GitHub Release） | 无（本地） |
+| Windows（本地 headless 开发包） | `package-windows.py` | `package-windows.sh` / `.cmd` | `EasyTier-EUI-windows-x64-<ver>.zip`（仅本地调试，不参与 GitHub Release） | 无（本地） |
 | Tauri 桌面壳（正式发布） | `package-desktop.py` | `package-desktop.sh` / `.cmd` | Windows `EasyTier-EUI-windows-x86_64-<ver>.zip`（内含 `EasyTier-EUI/eui-desktop.exe`）；macOS `EasyTier-EUI-macos-<arm64\|x64>-<ver>.zip`（顶层 `EasyTier-EUI.app`） | `rust-build.yml` |
-| Linux | `package-linux.py` | `package-linux.sh` / `.cmd` | 每架构 glibc/musl 各一包：`EasyTier-EUI-linux-<x64\|arm64\|armv7\|riscv64>-<glibc\|musl>.tar.gz` | `rust-build.yml` |
-| macOS（本地 headless 开发包） | `package-macos.py` | `package-macos.sh` / `.cmd` | `EasyTier-EUI-macos-<x64\|arm64>.tar.gz`（仅本地调试，不参与 GitHub Release） | 无（本地） |
+| Linux | `package-linux.py` | `package-linux.sh` / `.cmd` | 每架构 glibc/musl 各一包：`EasyTier-EUI-linux-<glibc\|musl>-<x86_64\|aarch64\|armv7\|riscv64>-<ver>.tar.gz` | `rust-build.yml` |
+| macOS（本地 headless 开发包） | `package-macos.py` | `package-macos.sh` / `.cmd` | `EasyTier-EUI-macos-<x64\|arm64>-<ver>.tar.gz`（仅本地调试，不参与 GitHub Release） | 无（本地） |
 | 飞牛 fnOS | `package-fnos.py` | `package-fnos.sh` / `.cmd` | `EasyTier-EUI-fnos-<arch>-<ver>.fpk` / `EasyTier-EUI.User-fnos-<arch>-<ver>.fpk`（用户版使用独立 `dist-user` 前端） | `rust-fnos.yml` |
 | OpenWrt | `package-openwrt.py` | `package-openwrt.sh` / `.cmd` | `EasyTier-EUI_<ver>_<arch>.ipk`（内嵌前端）+ `EasyTier-EUI-luci-app-easytier-eui_*.ipk`（JS view）+ 可选 `EasyTier-EUI-app-meta-easytier-eui_*.ipk` | `rust-mips.yml` / `rust-openwrt.yml` / `rust-ci.yml` |
 
@@ -68,7 +68,7 @@ tools\package\package-windows.cmd --version 2.7.020701-957009 --et-version 2.7.1
 tools\package\package-windows.cmd --skip-build --eui-exe rust\target\x86_64-pc-windows-msvc\release\eui.exe
 ```
 
-- 仅生成 `EasyTier-EUI-windows-x64.zip` 供本地调试/冒烟；`BUILD_INFO` 标记 `product_variant=headless`、
+- 仅生成 `EasyTier-EUI-windows-x64-<ver>.zip` 供本地调试/冒烟；`BUILD_INFO` 标记 `product_variant=headless`、
   `release=false`，不参与 GitHub Release。
 - 正式发布的 Windows 产物只有 `package-desktop.py` 生成的
   `EasyTier-EUI-windows-x86_64-<ver>.zip`（Windows 10/11 x64 桌面壳）。
@@ -104,7 +104,7 @@ python3 tools/package/package-desktop.py --skip-build --bundle-dir path/to/bundl
 - Release 资产键映射：`EasyTier-EUI-windows-x86_64-<ver>.zip` → `windows-x86_64`；
   `EasyTier-EUI-macos-arm64-<ver>.zip` → `macos-aarch64`（并保留通用键 `macos-arm64`）；
   `EasyTier-EUI-macos-x64-<ver>.zip` → `macos-x86_64`（并保留通用键 `macos-x64`）；
-  Linux `EasyTier-EUI-linux-<x64|arm64|armv7|riscv64>-<glibc|musl>.tar.gz` → `linux-<x86_64|aarch64|armv7|riscv64>` /
+  Linux `EasyTier-EUI-linux-<glibc|musl>-<x86_64|aarch64|armv7|riscv64>-<ver>.tar.gz` → `linux-<x86_64|aarch64|armv7|riscv64>` /
   `linux-musl-<x86_64|aarch64|armv7|riscv64>`；fnOS/Android 保持 `fnos-<arch>`/`android-<arch>`。
   下载页：Windows/macOS 直接交付桌面 zip，Linux 直接交付 tar.gz（选内置配置时合并后重打 tar.gz）；
   自更新按编译期 `product_variant=desktop|headless` 选资产（Windows/macOS 仅桌面版，Linux 仅无头版），
@@ -120,7 +120,7 @@ bash tools/package/package-linux.sh --arch riscv64 --libc glibc
 ```
 
 Linux 不提供 Tauri 桌面壳；四个架构（x64/arm64/armv7/riscv64）各保留 glibc 与 musl 两种 tar.gz（共 8 个发布包）。
-macOS headless 仅保留本地开发脚本 `package-macos.py`（`EasyTier-EUI-macos-<x64|arm64>.tar.gz`，`release=false`，不发布）：
+macOS headless 仅保留本地开发脚本 `package-macos.py`（`EasyTier-EUI-macos-<x64|arm64>-<ver>.tar.gz`，`release=false`，不发布）：
 
 ```bash
 bash tools/package/package-macos.sh --arch arm64
@@ -137,7 +137,7 @@ bash tools/package/package-macos.sh --arch arm64
   避免 Ubuntu 22.04（glibc 2.35）产物被误标为 2.28 基线。CI 在打包前后都会执行
   `check_linux_binary.py --libc glibc --max-glibc 2.28`，并在 `rust-ci.yml` 的
   `linux-glibc228-gate` 对四个 glibc 架构做门禁。
-- `EasyTier-EUI-linux-riscv64-musl` 由 `package-linux.py` 在 `RUSTFLAGS` 中追加
+- `EasyTier-EUI-linux-musl-riscv64-<ver>` 由 `package-linux.py` 在 `RUSTFLAGS` 中追加
   `-C target-feature=+crt-static`（并保留 CI 的 `-D warnings`），同时 `rust/.cargo/config.toml`
   为直接 `cargo` 构建提供相同 target rustflags（该 target 默认不启用 `crt-static`，否则会动态依赖
   `/lib/ld-musl-riscv64.so.1`）；其余 musl 目标默认静态链接。

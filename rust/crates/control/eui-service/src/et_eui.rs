@@ -308,33 +308,22 @@ fn refresh_release_cache(layout: &Layout) -> Value {
 
 fn release_asset_keys(filename: &str, ver: &str) -> Vec<String> {
     let mut keys = Vec::new();
-    let generic = filename
-        .replace("EasyTier-EUI-", "")
-        .replace(&format!("-{ver}"), "")
+    let lower = filename.to_ascii_lowercase();
+    let ver_clean = ver.trim().trim_start_matches('v').to_ascii_lowercase();
+    let mut generic = lower.replace("easytier-eui-", "");
+    if !ver_clean.is_empty() {
+        generic = generic.replace(&format!("-{ver_clean}"), "");
+    }
+    generic = generic
+        .replace(".tar.gz", "")
         .replace(".zip", "")
         .replace(".fpk", "")
         .replace(".apk", "");
     if !generic.is_empty() {
-        keys.push(generic);
+        keys.push(generic.clone());
     }
-    let lower = filename.to_ascii_lowercase();
-    let aliases: &[(&str, &str)] = &[
-        ("easytier-eui-linux-x64-glibc.tar.gz", "linux-x86_64"),
-        ("easytier-eui-linux-arm64-glibc.tar.gz", "linux-aarch64"),
-        ("easytier-eui-linux-armv7-glibc.tar.gz", "linux-armv7"),
-        ("easytier-eui-linux-riscv64-glibc.tar.gz", "linux-riscv64"),
-        ("easytier-eui-linux-x64-musl.tar.gz", "linux-musl-x86_64"),
-        ("easytier-eui-linux-arm64-musl.tar.gz", "linux-musl-aarch64"),
-        ("easytier-eui-linux-armv7-musl.tar.gz", "linux-musl-armv7"),
-        (
-            "easytier-eui-linux-riscv64-musl.tar.gz",
-            "linux-musl-riscv64",
-        ),
-    ];
-    for (name, key) in aliases {
-        if lower == *name {
-            keys.push((*key).to_string());
-        }
+    if let Some(rest) = generic.strip_prefix("linux-glibc-") {
+        keys.push(format!("linux-{rest}"));
     }
     if lower.starts_with("easytier-eui-macos-") && lower.ends_with(".zip") {
         if lower.contains("-arm64-") {
@@ -1606,11 +1595,14 @@ mod tests {
     #[test]
     fn release_asset_keys_cover_current_artifacts() {
         let ver = "2.7.020701-957009";
-        let keys = release_asset_keys("EasyTier-EUI-linux-x64-musl.tar.gz", ver);
+        let keys = release_asset_keys(&format!("EasyTier-EUI-linux-musl-x86_64-{ver}.tar.gz"), ver);
         assert!(keys.contains(&"linux-musl-x86_64".to_string()));
-        let keys = release_asset_keys("EasyTier-EUI-linux-arm64-glibc.tar.gz", ver);
+        let keys = release_asset_keys(
+            &format!("EasyTier-EUI-linux-glibc-aarch64-{ver}.tar.gz"),
+            ver,
+        );
         assert!(keys.contains(&"linux-aarch64".to_string()));
-        let keys = release_asset_keys("EasyTier-EUI-windows-x64.zip", ver);
+        let keys = release_asset_keys(&format!("EasyTier-EUI-windows-x64-{ver}.zip"), ver);
         assert!(!keys.iter().any(|k| k.contains("headless")));
         let keys = release_asset_keys(&format!("EasyTier-EUI-windows-x86_64-{ver}.zip"), ver);
         assert!(keys.contains(&"windows-x86_64".to_string()));
@@ -1711,7 +1703,7 @@ mod tests {
         );
 
         let single = dir.join("single");
-        let headless = single.join("EasyTier-EUI-windows-x64");
+        let headless = single.join("EasyTier-EUI-windows-x64-2.7.020701-957009");
         std::fs::create_dir_all(&headless).unwrap();
         std::fs::write(headless.join("eui.exe"), b"new").unwrap();
         assert_eq!(find_update_root(&single).unwrap(), headless);

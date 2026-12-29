@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """EasyTier-EUI Linux 发行包统一打包脚本（本地 / GitHub Actions 共用）。
 
-产出 `<out-dir>/EasyTier-EUI-linux-<x64|arm64|armv7|riscv64>-<musl|glibc>.tar.gz`，
+产出 `<out-dir>/EasyTier-EUI-linux-<musl|glibc>-<x86_64|aarch64|armv7|riscv64>-<version>.tar.gz`，
 包含 `eui`（内嵌前端）、`eui.toml.example`、`README.txt`、`BUILD_INFO.txt`，不含外置 `data/frontend`。
 
 用法：
@@ -51,15 +51,6 @@ def normalize_arch(raw):
     if value not in mapping:
         fail(PREFIX, "不支持的 --arch: %s（支持 x86_64/aarch64/armv7/riscv64）" % raw)
     return mapping[value]
-
-
-def dist_arch(arch):
-    return {
-        "x86_64": "x64",
-        "aarch64": "arm64",
-        "armv7": "armv7",
-        "riscv64": "riscv64",
-    }[arch]
 
 
 def default_target(arch, libc):
@@ -161,7 +152,7 @@ def main():
             check_cmd.extend(["--max-glibc", args.max_glibc])
         run_cmd(PREFIX, check_cmd, ROOT, env)
 
-    bundle_name = "EasyTier-EUI-linux-%s-%s" % (dist_arch(arch), args.libc)
+    bundle_name = "EasyTier-EUI-linux-%s-%s-%s" % (args.libc, arch, build_version)
     tarball = out_dir / (bundle_name + ".tar.gz")
     with tempfile.TemporaryDirectory(prefix="EasyTier-EUI-linux-pkg-") as tmp:
         write_unix_bundle(

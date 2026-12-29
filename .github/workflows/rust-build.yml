@@ -86,59 +86,59 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: EasyTier-EUI-linux-x64-glibc
+          - name: EasyTier-EUI-linux-glibc-x86_64
             os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
-            artifact: EasyTier-EUI-linux-x64-glibc.tar.gz
+            artifact: EasyTier-EUI-linux-glibc-x86_64-*.tar.gz
             kind: linux
             arch: x86_64
             libc: glibc
-          - name: EasyTier-EUI-linux-arm64-glibc
+          - name: EasyTier-EUI-linux-glibc-aarch64
             os: ubuntu-22.04
             target: aarch64-unknown-linux-gnu
-            artifact: EasyTier-EUI-linux-arm64-glibc.tar.gz
+            artifact: EasyTier-EUI-linux-glibc-aarch64-*.tar.gz
             kind: linux
             arch: aarch64
             libc: glibc
-          - name: EasyTier-EUI-linux-armv7-glibc
+          - name: EasyTier-EUI-linux-glibc-armv7
             os: ubuntu-22.04
             target: armv7-unknown-linux-gnueabihf
-            artifact: EasyTier-EUI-linux-armv7-glibc.tar.gz
+            artifact: EasyTier-EUI-linux-glibc-armv7-*.tar.gz
             kind: linux
             arch: armv7
             libc: glibc
-          - name: EasyTier-EUI-linux-riscv64-glibc
+          - name: EasyTier-EUI-linux-glibc-riscv64
             os: ubuntu-22.04
             target: riscv64gc-unknown-linux-gnu
-            artifact: EasyTier-EUI-linux-riscv64-glibc.tar.gz
+            artifact: EasyTier-EUI-linux-glibc-riscv64-*.tar.gz
             kind: linux
             arch: riscv64
             libc: glibc
-          - name: EasyTier-EUI-linux-x64-musl
+          - name: EasyTier-EUI-linux-musl-x86_64
             os: ubuntu-22.04
             target: x86_64-unknown-linux-musl
-            artifact: EasyTier-EUI-linux-x64-musl.tar.gz
+            artifact: EasyTier-EUI-linux-musl-x86_64-*.tar.gz
             kind: linux
             arch: x86_64
             libc: musl
-          - name: EasyTier-EUI-linux-arm64-musl
+          - name: EasyTier-EUI-linux-musl-aarch64
             os: ubuntu-22.04-arm
             target: aarch64-unknown-linux-musl
-            artifact: EasyTier-EUI-linux-arm64-musl.tar.gz
+            artifact: EasyTier-EUI-linux-musl-aarch64-*.tar.gz
             kind: linux
             arch: aarch64
             libc: musl
-          - name: EasyTier-EUI-linux-armv7-musl
+          - name: EasyTier-EUI-linux-musl-armv7
             os: ubuntu-22.04
             target: armv7-unknown-linux-musleabihf
-            artifact: EasyTier-EUI-linux-armv7-musl.tar.gz
+            artifact: EasyTier-EUI-linux-musl-armv7-*.tar.gz
             kind: linux
             arch: armv7
             libc: musl
-          - name: EasyTier-EUI-linux-riscv64-musl
+          - name: EasyTier-EUI-linux-musl-riscv64
             os: ubuntu-22.04
             target: riscv64gc-unknown-linux-musl
-            artifact: EasyTier-EUI-linux-riscv64-musl.tar.gz
+            artifact: EasyTier-EUI-linux-musl-riscv64-*.tar.gz
             kind: linux
             arch: riscv64
             libc: musl

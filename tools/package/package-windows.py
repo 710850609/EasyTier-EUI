@@ -9,8 +9,8 @@
 功能：
 - 构建 `eui.exe`（默认 features: serve,cgi,core-host,embed-frontend）并注入 EUI_BUILD_VERSION / EUI_ET_VERSION
 - 同步/构建前端 `frontend/dist`，通过 `EUI_FRONTEND_DIST` + `EUI_REQUIRE_FRONTEND_EMBED=1` 编译进可执行文件
-- 组装 `EasyTier-EUI-windows-x64/`（eui.exe（内嵌前端）+ README + start-eui.bat + eui.toml.example，不含 data/frontend）
-- 生成 `<out-dir>/EasyTier-EUI-windows-x64.zip`（本地开发包）
+- 组装 `EasyTier-EUI-windows-x64-<version>/`（eui.exe（内嵌前端）+ README + start-eui.bat + eui.toml.example，不含 data/frontend）
+- 生成 `<out-dir>/EasyTier-EUI-windows-x64-<version>.zip`（本地开发包）
 - 写入 `<out-dir>/BUILD_INFO.txt`
 
 用法：
@@ -70,7 +70,7 @@ def zip_dir(src_root, root_name, zip_path):
 
 
 def write_headless_files(stage, eui_exe, build_version, et_version, ffi_version, features):
-    bundle_name = "EasyTier-EUI-windows-x64"
+    bundle_name = "EasyTier-EUI-windows-x64-%s" % build_version
     platform_label = "windows-x64"
     root = stage / bundle_name
     root.mkdir(parents=True, exist_ok=True)
@@ -221,8 +221,8 @@ def main():
         headless_root = write_headless_files(
             stage, eui_exe, build_version, et_version, ffi_version, args.features,
         )
-        headless_zip = out_dir / "EasyTier-EUI-windows-x64.zip"
-        zip_dir(headless_root, "EasyTier-EUI-windows-x64", headless_zip)
+        headless_zip = out_dir / (headless_root.name + ".zip")
+        zip_dir(headless_root, headless_root.name, headless_zip)
         update_extracted_dir(out_dir, headless_root)
         out(PREFIX, "已生成: %s (%d B)" % (headless_zip, headless_zip.stat().st_size))
 
