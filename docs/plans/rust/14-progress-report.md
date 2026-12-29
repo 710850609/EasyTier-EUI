@@ -537,5 +537,5 @@ Windows/macOS 已移除本地 headless 开发包脚本，仅保留 `package-desk
   - Android APK、fnOS 标准/用户版 `.fpk` 原有 `EasyTier-EUI*` 命名保持一致。
 - **同步修改**：`package-linux.py`、`package-openwrt.py`、`package.sh`/`package.cmd`；`rust-build.yml` / `rust-mips.yml` / `rust-fnos.yml` / `rust-openwrt.yml` / `rust-ci.yml` 的 artifact 名、输出目录、发布收集与 smoke glob；`et_eui.rs` 的 Linux release asset 映射（仅使用新 `EasyTier-EUI-linux-*` 资产名，未发布旧名不保留旧 `eui-linux-*` 兼容）与单测；`verify-android-frontend.mjs` 模拟资产、`size-baseline.json`、`memory-baseline.md`、`tools/package/README.md` 与规划/验收文档。
 - **本地验证**：`py_compile`、`node --check`、`check-openwrt-sources.py`（69 checks）、`cargo fmt --check`、`cargo clippy -D warnings`、`cargo test --workspace --all-features --offline` **224 passed / 0 failed**；隔离临时目录实跑 `package-linux.py`，产物为 `EasyTier-EUI-linux-musl-aarch64-3.0.020701.tar.gz`；OpenWrt 产物沿用带版本号的 `EasyTier-EUI_<ver>_<arch>.ipk` + `EasyTier-EUI-luci-app-easytier-eui_*` + `EasyTier-EUI-app-meta-easytier-eui_*`。
-- **CI 实跑**：run `52494480775`（commit `34e5ea7`，版本化命名）**14/14 success**；移除 Windows/macOS 本地 headless 脚本后的本轮提交待实跑回填。
+- **CI 实跑**：run `52494480775`（commit `34e5ea7`，版本化命名）**14/14 success**；run `52495792169`（commit `36a01d4`，移除 Windows/macOS 本地 headless 脚本）**14/14 success**。
 - **说明**：`14` 中 2026-12-28 及更早的 CI 实跑记录保留当时产物名作为历史证据；本轮改名后的新产物名以本节与 `09-testing-ci.md` §5.9 为准。
