@@ -28,12 +28,12 @@ EUI_VERSION_CODE=1                   # Android versionCode
 | 目标 | 核心脚本 | 入口 | 主要产物 | 对应 workflow |
 |---|---|---|---|---|
 | Android | `package-android.py` | `package-android.sh` / `.cmd` | APK（arm64-v8a/x86_64）+ 兼容别名 | `rust-android.yml` |
-| Windows（本地 headless 开发包） | `package-windows.py` | `package-windows.sh` / `.cmd` | `EasyTier-EUI-windows-x64-<ver>.zip`（仅本地调试，不参与 GitHub Release） | 无（本地） |
-| Tauri 桌面壳（正式发布） | `package-desktop.py` | `package-desktop.sh` / `.cmd` | Windows `EasyTier-EUI-windows-x86_64-<ver>.zip`（内含 `EasyTier-EUI/eui-desktop.exe`）；macOS `EasyTier-EUI-macos-<arm64\|x64>-<ver>.zip`（顶层 `EasyTier-EUI.app`） | `rust-build.yml` |
+| Windows / macOS 桌面壳（唯一正式产物） | `package-desktop.py` | `package-desktop.sh` / `.cmd` | Windows `EasyTier-EUI-windows-x86_64-<ver>.zip`（内含 `EasyTier-EUI/eui-desktop.exe`）；macOS `EasyTier-EUI-macos-<arm64\|x64>-<ver>.zip`（顶层 `EasyTier-EUI.app`） | `rust-build.yml` |
 | Linux | `package-linux.py` | `package-linux.sh` / `.cmd` | 每架构 glibc/musl 各一包：`EasyTier-EUI-linux-<glibc\|musl>-<x86_64\|aarch64\|armv7\|riscv64>-<ver>.tar.gz` | `rust-build.yml` |
-| macOS（本地 headless 开发包） | `package-macos.py` | `package-macos.sh` / `.cmd` | `EasyTier-EUI-macos-<x64\|arm64>-<ver>.tar.gz`（仅本地调试，不参与 GitHub Release） | 无（本地） |
 | 飞牛 fnOS | `package-fnos.py` | `package-fnos.sh` / `.cmd` | `EasyTier-EUI-fnos-<arch>-<ver>.fpk` / `EasyTier-EUI.User-fnos-<arch>-<ver>.fpk`（用户版使用独立 `dist-user` 前端） | `rust-fnos.yml` |
 | OpenWrt | `package-openwrt.py` | `package-openwrt.sh` / `.cmd` | `EasyTier-EUI_<ver>_<arch>.ipk`（内嵌前端）+ `EasyTier-EUI-luci-app-easytier-eui_*.ipk`（JS view）+ 可选 `EasyTier-EUI-app-meta-easytier-eui_*.ipk` | `rust-mips.yml` / `rust-openwrt.yml` / `rust-ci.yml` |
+
+> 说明：Windows/macOS 已移除本地 headless 开发包脚本，仅保留 `package-desktop.py` 桌面产物；`package.sh` / `package.cmd` 的 `windows` / `macos` 目标会提示改用 `desktop`。
 
 共用模块：
 
@@ -60,20 +60,7 @@ bash tools/package/package-android.sh --offline --build-type release
 bash tools/package/package-android.sh --build-type both --ffi-dir /path/to/ffi-libs
 ```
 
-### Windows（本地 headless 开发包）
-
-```bat
-tools\package\package-windows.cmd --offline
-tools\package\package-windows.cmd --version 2.7.020701-957009 --et-version 2.7.1
-tools\package\package-windows.cmd --skip-build --eui-exe rust\target\x86_64-pc-windows-msvc\release\eui.exe
-```
-
-- 仅生成 `EasyTier-EUI-windows-x64-<ver>.zip` 供本地调试/冒烟；`BUILD_INFO` 标记 `product_variant=headless`、
-  `release=false`，不参与 GitHub Release。
-- 正式发布的 Windows 产物只有 `package-desktop.py` 生成的
-  `EasyTier-EUI-windows-x86_64-<ver>.zip`（Windows 10/11 x64 桌面壳）。
-
-### Tauri 桌面壳（Windows / macOS，唯一正式桌面产物）
+### Tauri 桌面壳（Windows / macOS，唯一产物）
 
 ```bash
 bash tools/package/package-desktop.sh --target x86_64-pc-windows-msvc
@@ -88,12 +75,12 @@ python3 tools/package/package-desktop.py --skip-build --bundle-dir path/to/bundl
 - 前端通过 `EUI_FRONTEND_DIST` + `EUI_REQUIRE_FRONTEND_EMBED=1` 内嵌进 `eui`，编译时启用
   `serve,core-host,embed-frontend,desktop` features（内嵌 `product_variant=desktop`）；
   产物统一命名并写入 `BUILD_INFO.txt` / `checksums.txt` / `artifact-sizes.json`；
-- Windows 不生成 NSIS/MSI、不发布 Windows headless 包；仅输出绿化 zip
+- Windows 不生成 NSIS/MSI 或 headless 包；仅输出绿化 zip
   `EasyTier-EUI-windows-x86_64-<ver>.zip`（`EasyTier-EUI/eui-desktop.exe` + README + BUILD_INFO，
   不附带 `eui.exe`/`data/frontend`）。自更新下载该 zip，由生成的 `upgrade.bat` 等待旧进程退出后替换当前
   可执行文件并重启；`TAURI_WINDOWS_CERTIFICATE_THUMBPRINT` 非空时用 `signtool` 对 exe 做 Authenticode 签名
   （可用 `EUI_SIGNTOOL` 指定 signtool 路径），否则 `signing=unsigned-preview`；
-- macOS 不生成 DMG、不发布 macOS headless 包；仅输出 `EasyTier-EUI-macos-<arm64|x64>-<ver>.zip`，
+- macOS 不生成 DMG 或 headless 包；仅输出 `EasyTier-EUI-macos-<arm64|x64>-<ver>.zip`，
   顶层为 `EasyTier-EUI.app`，使用 `ditto -c -k --keepParent --sequesterRsrc` 打包以保留可执行位、符号链接与签名，
   打包后立即 `ditto -x -k` 回环解压并校验可执行位与 `codesign --verify --deep --strict`。
   未配置 Apple 签名身份时自动执行 `codesign --force --deep --sign -`（ad-hoc）后再校验/打包，
@@ -120,11 +107,6 @@ bash tools/package/package-linux.sh --arch riscv64 --libc glibc
 ```
 
 Linux 不提供 Tauri 桌面壳；四个架构（x64/arm64/armv7/riscv64）各保留 glibc 与 musl 两种 tar.gz（共 8 个发布包）。
-macOS headless 仅保留本地开发脚本 `package-macos.py`（`EasyTier-EUI-macos-<x64|arm64>-<ver>.tar.gz`，`release=false`，不发布）：
-
-```bash
-bash tools/package/package-macos.sh --arch arm64
-```
 
 - `package-linux.py` 默认调用 `tools/ci/check_linux_binary.py`：musl 产物必须静态链接且无动态 `NEEDED`；
   glibc 产物默认按 `--max-glibc 2.28` 校验最高 `GLIBC_*` 符号版本，不满足直接失败（可用
@@ -180,7 +162,7 @@ bash tools/package/package-openwrt.sh --eui-bin path/to/eui --arch mips_24kc --s
   （`package-linux.sh`）与 Tauri 桌面 3 个包（Windows x64 与 macOS x64/arm64，`package-desktop.py`）；
   Linux glibc 四个目标通过 `.github/docker/rust-glibc228.Dockerfile` + `tools/ci/run-linux-glibc228.sh`
   在 Debian 10 buster（glibc 2.28）容器内构建，并执行
-  `check_linux_binary.py --libc glibc --max-glibc 2.28`；不再构建 Windows/macOS headless 或 Win7 包；
+  `check_linux_binary.py --libc glibc --max-glibc 2.28`；Windows/macOS 仅构建桌面 zip，不提供 headless 包或 Win7 包；
   另含 tag/手动触发的 `release` 汇总发布作业；并调用 `rust-mips.yml`、`rust-fnos.yml`、`rust-android.yml`；
 - `.github/workflows/rust-fnos.yml`：显式构建标准版与用户版前端（`dist` / `dist-user`），裁剪
   `eui cgi` 后调用 `package-fnos.sh --appname both`，解码 `FN_DEVELOPER_KEY_BASE64` /

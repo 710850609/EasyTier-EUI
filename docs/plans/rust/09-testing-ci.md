@@ -47,7 +47,7 @@
   - `eui`（无头）：仅 Linux 四架构（x86_64/aarch64/armv7/riscv64）× glibc 2.28 / musl 1.2.6+ 共 8 个 `EasyTier-EUI-linux-<glibc|musl>-<arch>-<ver>.tar.gz`，以及 OpenWrt 全架构（含 mips/mipsel）、飞牛标准/用户版；Linux 不提供桌面壳，OpenWrt/飞牛不发布桌面包。
   - `eui-desktop`（桌面）：仅 Windows 10/11 x64（`EasyTier-EUI-windows-x86_64-<ver>.zip`）与 macOS arm64/x64（`EasyTier-EUI-macos-<arm64|x64>-<ver>.zip`），不发布 NSIS/MSI/DMG、Win7、Windows/macOS headless 包。
   - Android APK：按 ABI 内置 `libeui_android.so` + `libeasytier_ffi.so`，无运行时下载。
-  - `package-windows.py` / `package-macos.py` 仅保留为本地 headless 开发包脚本（`BUILD_INFO` 标注 `product_variant=headless`、`release=false`），不参与 Release。
+  - Windows/macOS 已移除本地 headless 开发包脚本，仅保留 `package-desktop.py` 桌面产物。
 - MIPS：专用镜像固定 nightly/musl-cross/build-std；编译、打包、QEMU 冒烟为发布阻塞；真机 TUN/核心为发布前检查。
 - Windows 7：不再支持，不构建、不打包、不发布，也不保留 `win7` feature/工具链任务。
 - 安全：`cargo audit`、`cargo deny`，限制依赖与许可证。
@@ -127,7 +127,7 @@
 
 - 签名/公证：无 secret 时产出 **unsigned-preview 预览包**并显式标注；有 secret 才出签名/公证正式包。macOS 预览包自动执行 ad-hoc 签名并回环验证 `codesign --verify --deep --strict`。
 - 内存/体积报告：`rust-build.yml` 附内存基线对比与各 target 体积清单（对齐 §3、`tools/ci/memory-baseline.md`）。
-- 本地 headless 开发脚本（`package-windows.py` / `package-macos.py`）产物不进入 `rust-build.yml` 上传与 `release` 收集规则。
+- Windows/macOS 仅保留桌面产物，不再保留本地 headless 开发包脚本或产物。
 
 ### 5.6 非 Docker 构建补齐实跑记录（2026-12-26，旧矩阵历史记录）
 
@@ -146,7 +146,7 @@
 - 发布矩阵收敛为：Windows x64 仅桌面绿化 zip、macOS arm64/x64 仅桌面 `.app.zip`、Linux 仅无头 tar.gz（四架构 × glibc/musl 共 8 包）、Android/fnOS/OpenWrt 保持现有包；不再发布 NSIS/MSI/DMG、Win7 构建、Windows/macOS headless 包。
 - `eui-service` / `eui` / `eui-desktop` 新增并透传 `desktop` feature，编译期以 `product_variant()` 决定自更新资产键；`win7` feature 与 `Platform::Windows7` 已移除。
 - 下载/自更新：`release_asset_keys` 映射桌面 zip 与 Linux 8 包；`et_eui.rs` 按 variant 选择资产，Linux 无头自更新走 tar.gz + `upgrade.sh`，macOS 桌面自更新走 `ditto -x -k` 解压、可执行位/`codesign --verify --deep --strict` 校验、外部 `upgrade-macos.sh` 等待退出后备份/整包替换/回滚/重启；macOS 下载页直出 `.app.zip`、不合并 profile，Linux 下载页启用 musl armv7 按钮。
-- `package-desktop.py`：Windows `bundle.active=false`/`targets=[]` 仅整理 `eui-desktop.exe` 为 `EasyTier-EUI-windows-x86_64-<ver>.zip`（可选 `TAURI_WINDOWS_CERTIFICATE_THUMBPRINT` + `signtool` 签名）；macOS `targets=["app"]`，`ditto -c -k --keepParent --sequesterRsrc` 打包并回环解压验证，unsigned-preview 自动 ad-hoc 签名；`package-windows.py` / `package-macos.py` 降级为本地 headless 开发包脚本（`product_variant=headless`、`release=false`）。
+- `package-desktop.py`：Windows `bundle.active=false`/`targets=[]` 仅整理 `eui-desktop.exe` 为 `EasyTier-EUI-windows-x86_64-<ver>.zip`（可选 `TAURI_WINDOWS_CERTIFICATE_THUMBPRINT` + `signtool` 签名）；macOS `targets=["app"]`，`ditto -c -k --keepParent --sequesterRsrc` 打包并回环解压验证，unsigned-preview 自动 ad-hoc 签名；Windows/macOS 已移除本地 headless 开发包脚本。
 - 本地已通过：workspace `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --all-features --offline -- -D warnings`、`cargo test --workspace --all-features --offline`；`eui-desktop` `cargo check --offline`；Python `py_compile`、Node `node --check`、workflow YAML 解析；Windows 假 bundle 打包生成 zip/BUILD_INFO/checksums/artifact-sizes。
 - **CI 实跑（2026-12-28，commit `7f1a2e8`）**：`rust-ci.yml` run `52214290149` **12/12 success**；`rust-android.yml` run `52214290148` **4/4 success**；`rust-build.yml` run `52214310600` **26 job（25 success + `Publish GitHub Release` skipped，因本轮 `publish_release=false`）、23 artifacts**。
 - 产物抽检（下载 artifact）：Windows `EasyTier-EUI-windows-x86_64-2.7.020701-957009.zip` 6,064,603 B，内含 `EasyTier-EUI/{eui-desktop.exe,README.txt,BUILD_INFO.txt}`，`BUILD_INFO` 标注 `product_variant=desktop`、`signing=unsigned-preview`；macOS arm64/x64 分别为 6,466,171 / 6,794,388 B，顶层唯一目录 `EasyTier-EUI.app`，`Contents/MacOS/eui-desktop`、`Contents/_CodeSignature/CodeResources` 均在包内，可执行位 `0755`（`ditto` 保留 Unix 元数据），`signing=unsigned-preview`。Linux 8 包 2,341,464–2,997,015 B；OpenWrt 四份 SDK artifact 各含 `eui`/`luci-app-easytier-eui`/`app-meta-easytier-eui`（24.10 ipk / 25.12 apk，x86_64 与 aarch64_generic）；Android 双 ABI APK 12,671,285 / 13,337,123 B；fnOS、MIPS 产物均上传成功；`artifact-sizes.json` 无超阈值告警。
@@ -163,6 +163,6 @@
 
 ### 5.9 统一 `EasyTier-EUI` 打包命名（2026-12-29）
 
-- 所有打包产物文件名与 CI artifact 名称统一以 `EasyTier-EUI` 开头且带对应版本号：Linux `EasyTier-EUI-linux-<glibc|musl>-<x86_64|aarch64|armv7|riscv64>-<ver>.tar.gz`（如 `EasyTier-EUI-linux-musl-aarch64-3.0.020701.tar.gz`）、Windows/macOS 本地 headless `EasyTier-EUI-windows-x64-<ver>.zip` / `EasyTier-EUI-macos-<arch>-<ver>.tar.gz`、OpenWrt `EasyTier-EUI_<ver>_<arch>.ipk` / `EasyTier-EUI-luci-app-easytier-eui_*` / `EasyTier-EUI-app-meta-easytier-eui_*`（SDK 产物在收集时按同规则重命名，内部包名 `eui` / `luci-app-easytier-eui` / `app-meta-easytier-eui` 保持不变以兼容 opkg/apk）；Windows/macOS 桌面、Android、fnOS 原有 `EasyTier-EUI-*` 命名保持一致。
+- 所有打包产物文件名与 CI artifact 名称统一以 `EasyTier-EUI` 开头且带对应版本号：Linux `EasyTier-EUI-linux-<glibc|musl>-<x86_64|aarch64|armv7|riscv64>-<ver>.tar.gz`（如 `EasyTier-EUI-linux-musl-aarch64-3.0.020701.tar.gz`）、Windows 桌面 `EasyTier-EUI-windows-x86_64-<ver>.zip`、macOS 桌面 `EasyTier-EUI-macos-<arm64|x64>-<ver>.zip`、OpenWrt `EasyTier-EUI_<ver>_<arch>.ipk` / `EasyTier-EUI-luci-app-easytier-eui_*` / `EasyTier-EUI-app-meta-easytier-eui_*`（SDK 产物在收集时按同规则重命名，内部包名 `eui` / `luci-app-easytier-eui` / `app-meta-easytier-eui` 保持不变以兼容 opkg/apk）；Android、fnOS 原有 `EasyTier-EUI-*` 命名保持一致。Windows/macOS 不提供 headless 包，已删除 `package-windows.py`/`package-macos.py` 及入口脚本。
 - `rust-build.yml` / `rust-mips.yml` / `rust-fnos.yml` / `rust-openwrt.yml` 的 artifact 名与发布收集目录同步改为 `EasyTier-EUI-*`；`release_asset_keys` 支持新 Linux 资产名（未发布旧名，不保留旧 `eui-linux-*` 兼容解析）；体积阈值规则与 `verify-android-frontend.mjs` 模拟资产同步更新。
-- 本地验证：`py_compile`、`node --check`、`check-openwrt-sources.py`（69 checks）、`cargo fmt --check`、`cargo clippy -D warnings`、`cargo test --workspace --all-features --offline` **224 passed**；用临时隔离目录实跑 `package-linux.py` / `package-windows.py` / `package-macos.py` / `package-openwrt.py` 确认输出均为 `EasyTier-EUI*` 且带版本号（如 `EasyTier-EUI-linux-musl-aarch64-3.0.020701.tar.gz`、`EasyTier-EUI-windows-x64-3.0.020701.zip`、`EasyTier-EUI-macos-arm64-3.0.020701.tar.gz`）；CI 结果待本轮提交实跑回填。
+- 本地验证：`py_compile`、`node --check`、`check-openwrt-sources.py`（69 checks）、`cargo fmt --check`、`cargo clippy -D warnings`、`cargo test --workspace --all-features --offline` **224 passed**；用临时隔离目录实跑 `package-linux.py` / `package-openwrt.py` 确认输出均为 `EasyTier-EUI*` 且带版本号（如 `EasyTier-EUI-linux-musl-aarch64-3.0.020701.tar.gz`）；Windows/macOS 仅通过 `package-desktop.py` 生成桌面 zip。CI 结果待本轮提交实跑回填。

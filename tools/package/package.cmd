@@ -3,7 +3,7 @@ rem EasyTier-EUI unified package dispatcher (cmd entry)
 setlocal
 set "DIR=%~dp0"
 if "%~1"=="" (
-  echo usage: %~nx0 ^<android^|windows^|desktop^|linux^|macos^|fnos^|openwrt^|info^> [args...] 1>&2
+  echo usage: %~nx0 ^<android^|desktop^|linux^|fnos^|openwrt^|info^> [args...] 1>&2
   exit /b 2
 )
 set "TARGET=%~1"
@@ -14,10 +14,6 @@ if "%TARGET%"=="android" (
   call "%DIR%package-android.cmd" %REST%
   exit /b %errorlevel%
 )
-if "%TARGET%"=="windows" (
-  call "%DIR%package-windows.cmd" %REST%
-  exit /b %errorlevel%
-)
 if "%TARGET%"=="desktop" (
   call "%DIR%package-desktop.cmd" %REST%
   exit /b %errorlevel%
@@ -26,9 +22,13 @@ if "%TARGET%"=="linux" (
   call "%DIR%package-linux.cmd" %REST%
   exit /b %errorlevel%
 )
+if "%TARGET%"=="windows" (
+  echo [package] Windows only provides desktop artifact; use "desktop" target 1>&2
+  exit /b 2
+)
 if "%TARGET%"=="macos" (
-  call "%DIR%package-macos.cmd" %REST%
-  exit /b %errorlevel%
+  echo [package] macOS only provides desktop artifact; use "desktop" target 1>&2
+  exit /b 2
 )
 if "%TARGET%"=="fnos" (
   call "%DIR%package-fnos.cmd" %REST%

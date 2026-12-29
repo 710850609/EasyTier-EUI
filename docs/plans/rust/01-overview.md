@@ -85,7 +85,7 @@
 
 ```text
 1. eui               无界面统一程序：serve / cgi / core-host 子命令（feature 裁剪）
-                     Linux（四架构 × glibc/musl）、OpenWrt、fnOS 发布；Windows/macOS 仅本地开发包
+                     Linux（四架构 × glibc/musl）、OpenWrt、fnOS 发布；Windows/macOS 仅桌面壳
 2. eui-desktop       Tauri 2 桌面壳：仅 Windows 10/11 x64、macOS arm64/x64
                      Windows：EasyTier-EUI-windows-x86_64-<ver>.zip
                      macOS：EasyTier-EUI-macos-<arm64|x64>-<ver>.zip（顶层 EasyTier-EUI.app）
@@ -127,7 +127,7 @@ crate 按 `foundation / et / control / apps` 四组组织。ET 相关严格遵�
 | et | `eui-core-host` | PC 可选 FFI 的跨进程宿主 + 本地 IPC | 依赖 eui-et-ffi；不进入 Android/OpenWrt/飞牛 |
 | control | `eui-http` | 请求/响应、路由、鉴权、静态、下载、错误格式；feature `server`（TCP/TLS）+ `cgi`（CGI） | 基础部分与监听器无关 |
 | control | `eui-service` | 业务用例：配置/服务/监控/认证/设置/版本/节点/任务/下载/STUN/升级/Windows 打包/生命周期/TLS | 只依赖 eui-et（trait+facade） |
-| apps | `eui` | 唯一 headless 可执行文件：`serve`/`cgi`/`core-host` 子命令 | Linux/OpenWrt/fnOS 无头发布产物；Windows/macOS 仅本地开发包 |
+| apps | `eui` | 唯一 headless 可执行文件：`serve`/`cgi`/`core-host` 子命令 | Linux/OpenWrt/fnOS 无头发布产物；Windows/macOS 仅桌面壳 |
 | apps | `eui-desktop` | 桌面壳（托盘、窗口、窗口生命周期内 HTTP） | 仅 Windows 10/11、macOS |
 | apps | `eui-android` | JNI/UniFFI 导出、fd 注入、状态查询、HTTP 启停 | Android 原生库；内置 FFI |
 

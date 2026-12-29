@@ -23,8 +23,8 @@
   （不再发布 DMG）。无 Apple 签名凭据时自动 ad-hoc 签名（`signing=unsigned-preview`）。
 
 `eui-desktop` 编译时启用 `eui` 的 `serve,core-host,embed-frontend,desktop` feature（`desktop` 编译期内嵌
-`product_variant=desktop`，自更新据此选择桌面资产）。`package-windows.py` / `package-macos.py` 仅用于本地
-headless 开发包，不参与 GitHub Release。
+`product_variant=desktop`，自更新据此选择桌面资产）。Windows/macOS 仅提供桌面产物，不再保留本地 headless
+开发包脚本。
 
 ## 结构
 

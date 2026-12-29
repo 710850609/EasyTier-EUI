@@ -1602,8 +1602,6 @@ mod tests {
             ver,
         );
         assert!(keys.contains(&"linux-aarch64".to_string()));
-        let keys = release_asset_keys(&format!("EasyTier-EUI-windows-x64-{ver}.zip"), ver);
-        assert!(!keys.iter().any(|k| k.contains("headless")));
         let keys = release_asset_keys(&format!("EasyTier-EUI-windows-x86_64-{ver}.zip"), ver);
         assert!(keys.contains(&"windows-x86_64".to_string()));
         let keys = release_asset_keys(&format!("EasyTier-EUI-macos-arm64-{ver}.zip"), ver);
@@ -1703,13 +1701,13 @@ mod tests {
         );
 
         let single = dir.join("single");
-        let headless = single.join("EasyTier-EUI-windows-x64-2.7.020701-957009");
-        std::fs::create_dir_all(&headless).unwrap();
-        std::fs::write(headless.join("eui.exe"), b"new").unwrap();
-        assert_eq!(find_update_root(&single).unwrap(), headless);
+        let linux_pkg = single.join("EasyTier-EUI-linux-musl-aarch64-2.7.020701-957009");
+        std::fs::create_dir_all(&linux_pkg).unwrap();
+        std::fs::write(linux_pkg.join("eui"), b"new").unwrap();
+        assert_eq!(find_update_root(&single).unwrap(), linux_pkg);
         assert_eq!(
-            find_update_exe(&headless, "eui.exe", &["eui", "EasyTier-EUI"]).unwrap(),
-            headless.join("eui.exe")
+            find_update_exe(&linux_pkg, "eui", &["eui", "EasyTier-EUI"]).unwrap(),
+            linux_pkg.join("eui")
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
