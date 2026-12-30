@@ -120,7 +120,7 @@
 
 - **feature 进一步裁剪**（`rust/apps/eui/Cargo.toml`、`src/compose.rs`）：`serve`/`cgi` 不再依赖 `eui-et-ffi`；仅 `core-host` feature 引入 `eui-core-host`/`eui-et-ffi`。无 `core-host` 构建（飞牛/OpenWrt/Linux 包、Win7 方案）不提供 FFI 子进程，`compose_auto` 在无宿主时回退 Process 适配器。
 - **跨目标修复**：`eui-platform::alloc::tune_allocator` 的 `mallopt` 限定 `target_os="linux", target_env="gnu"`（musl/Android bionic 无 `mallopt`）；`signal.rs` 函数指针转换补 `as *const ()` 消除警告；`privilege.rs` 仅 Windows/test 保留 `quote_cmdline_only`，消除跨目标 dead_code。
-- **飞牛脚本**：新增根目录 `build-rust.sh`（对应原 `build.sh`），默认构建 `x86_64-unknown-linux-musl` 静态 `eui`（`--no-default-features --features cgi`），复用 `EasyTier-EUI`/`EasyTier-EUI.User` 模板、ET `2.7.1`（优先本地 `easytier-linux-x86_64-2.7.1.zip`，缺失下载）、`frontend/dist`，走官方 `fnpack cert import` + `fnpack build` 签名；支持环境变量 `APP_NAME`/`BUILD_VER`/`ET_VER`/`OUT_DIR`/`EUI_BIN`/`EUI_TARGET`。CGI wrapper 以 `APPDEST="$DIR/.."` 执行 `$APPDEST/bin/eui cgi`。
+- **飞牛脚本**：统一由 `tools/package/package-fnos.sh` 构建 `x86_64-unknown-linux-musl` 静态 `eui`（`--no-default-features --features cgi`），复用 `EasyTier-EUI`/`EasyTier-EUI.User` 模板、ET `2.7.1`（优先本地 `easytier-linux-x86_64-2.7.1.zip`，缺失下载）、`frontend/dist`，走官方 `fnpack cert import` + `fnpack build` 签名；CGI wrapper 以 `APPDEST="$DIR/.."` 执行 `$APPDEST/bin/eui cgi`。
 - **OpenWrt 结论**：`tools/package/package-openwrt.sh` 已参数化 `arch`、可选前端与 ET core 目录，不内置多架构分支；`a53/a7/mips/mipsel/riscv64` 由 CI 矩阵按 target 传入（交叉工具链/`-Z build-std` 在 CI 准备）。ipk 为 opkg/ipkg 兼容外层 gzip tar（`./debian-binary` + `./control.tar.gz` + `./data.tar.gz`）。
 - **Linux 包脚本**：新增 `tools/package/package-linux.sh`，输出 `eui-linux-<x64|arm64|armv7|riscv64>-<libc>.tar.gz`。
 - **冒烟脚本**：新增 `tools/ci/smoke-linux-eui.sh`、`smoke-fnos-fpk.sh`、`smoke-openwrt-ipk.sh`，覆盖 serve/API/静态资源、fpk 签名目录与 CGI 调用、ipk 结构与脚本语法。
@@ -239,7 +239,7 @@
     支持 `--appname both`、签名自动检测与 base64 secrets 解码、`manifest`/`index.cgi`/`app/ui/config` 生成；
   - `package-openwrt.py/.sh/.cmd`：生成 `eui_*.ipk` + `luci-app-easytier-eui_*.ipk`，可选
     `--include-et-core/--et-core-dir/--et-zip` 内置统一 ET 版本 core；
-  - `package.sh` / `package.cmd`：统一分发器；`build-rust.sh` 改为薄入口转发 `package-fnos.sh`。
+  - `package.sh` / `package.cmd`：统一分发器；fnOS 打包统一使用 `tools/package/package-fnos.sh`。
 - **Workflow 对齐**：
   - `rust-build.yml`：版本解析 → 前端一次构建并上传 artifact → 各平台矩阵统一调用脚本；
     Windows 调用 `package-windows.py`，Linux/macOS 调用 `package-linux.sh`/`package-macos.sh`；
