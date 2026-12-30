@@ -1,4 +1,5 @@
 @echo off
+chcp 65001 >nul
 rem EasyTier-EUI fnOS fpk packaging (cmd entry, shared logic in package-fnos.py)
 setlocal
 set "DIR=%~dp0"

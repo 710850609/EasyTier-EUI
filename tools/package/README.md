@@ -3,6 +3,73 @@
 本地与 GitHub Actions 共用同一套脚本，所有目标由 `tools/package/package-*.py` 实现核心逻辑，
 `.sh` / `.cmd` 只是薄入口。
 
+## 环境要求
+
+以下为本地打包所需的最低/推荐环境；GitHub Actions 各 workflow 的固定版本以
+`.github/workflows/*.yml` 为准。
+
+### 通用
+
+| 项目 | 要求 |
+|---|---|
+| Python | Python 3.7+（本机与 CI 实测 3.12；WSL Ubuntu 26.04 为 3.14）；脚本只用标准库，无需 `pip install` |
+| Node.js / npm | Node.js 20+（CI 使用 24；WSL 实测 22.22.1 可用）与 npm；用于构建 `frontend`（`frontend/dist/index.html` 已存在时可用 `--skip-frontend` 跳过） |
+| Git / 网络 | 需要 Git；首次解析 Cargo/npm 依赖或下载 EasyTier core/FFI 需要网络，可配置 `GITHUB_PROXY`；Cargo 已缓存时可加 `--offline` |
+| Rust | `rust/rust-toolchain.toml` 固定工具链 `1.100.1`（进入 `rust/` 时由 rustup 自动切换，也可 `rustup toolchain install 1.100.1`）；开发/门禁建议安装 `rustfmt`、`clippy` |
+
+### Windows
+
+- Windows 10/11 x64。
+- Rust `1.100.1` + `x86_64-pc-windows-msvc` target。
+- Visual Studio 2022 Build Tools（MSVC 14.44：`cl.exe`/`link.exe`）与 Windows 10/11 SDK（10.0.26100 头文件/库）；
+  需把 MSVC/SDK 的 `bin`、`INCLUDE`、`LIB` 放入环境，或从 **x64 Native Tools Command Prompt for VS 2022** 运行。
+- `package-desktop.py` 额外需要 Tauri 2 CLI（`tauri`、`cargo tauri` 或 `npx @tauri-apps/cli@^2`，也可用
+  `--tauri-bin` 指定）；正式签名可选 `TAURI_WINDOWS_CERTIFICATE_THUMBPRINT` + `signtool`（可用 `EUI_SIGNTOOL` 指定）。
+- 所有 `.cmd` 入口已内置 `chcp 65001 >nul`，避免中文日志在 cmd 默认代码页（936 等）下乱码；
+  若直接运行 `.py` 脚本，请先在终端执行 `chcp 65001` 或使用默认 UTF-8 的 Windows Terminal。
+
+### Android
+
+- JDK 17（`JAVA_HOME`）。
+- Android SDK：`platforms;android-35`、`build-tools;35.0.0`，设置 `ANDROID_HOME`/`ANDROID_SDK_ROOT`
+  （或由 `android-rust/local.properties` 的 `sdk.dir` 指定）。
+- Android NDK `26.1.10909125`（`ANDROID_NDK_HOME`，或位于 `<sdk>/ndk/26.1.10909125`）。
+- `cargo-ndk 4.1.2`；Rust `1.100.1` 的 Android targets：`aarch64-linux-android`、`x86_64-linux-android`
+  （默认 ABI 为 `arm64-v8a`、`x86_64`）。
+- `android-rust/app/src/main/jniLibs/<abi>/libeasytier_ffi.so` 已存在，或通过 `--ffi-dir` / CI FFI artifact 提供。
+- `android-rust/release.keystore` 或环境变量 `APK_KEYSTORE_BASE64`（debug/release 打包均会校验 keystore）。
+- 在 WSL/Git Bash 中打包需要 Linux 版 Android SDK/NDK 预编译工具链（`linux-x86_64`），并让
+  `ANDROID_HOME`/`ANDROID_NDK_HOME` 指向 Linux 可用路径；只有 Windows 版 `local.properties` 路径时
+  Gradle 会警告并回退到 `ANDROID_HOME`。
+
+### Linux / WSL
+
+- Linux x64 或 WSL2；`bash`、Python 3、Node.js/npm、`build-essential`、`pkg-config`、`file`、`readelf`（binutils）。
+- Rust `1.100.1` + 对应 Linux target：
+  `x86_64-unknown-linux-{gnu,musl}`、`aarch64-unknown-linux-{gnu,musl}`、
+  `armv7-unknown-linux-{gnueabihf,musleabihf}`、`riscv64gc-unknown-linux-{gnu,musl}`。
+- x86_64 musl 需 `musl-tools`/`musl-gcc`；其余 musl 交叉架构需对应 musl C 编译器（例如 Zig 0.15
+  `zig cc -target <triple>` 并通过 Cargo target linker + `CC_<target>`/`AR_<target>` 配置，或交叉 gcc）；
+  glibc 交叉架构可用 `gcc-aarch64-linux-gnu`、`gcc-arm-linux-gnueabihf`、`gcc-riscv64-linux-gnu`。
+- **glibc 2.28 发布基线**：必须在 Debian 10 buster 容器中构建，需要 Docker + `.github/docker/rust-glibc228.Dockerfile`
+  + `tools/ci/run-linux-glibc228.sh`；在 Ubuntu 26.04 等本机 glibc 上本地构建仅供验证，需显式
+  `--skip-binary-check`（或 `--max-glibc`），不能标为 glibc 2.28 发布产物。
+
+### 飞牛 fnOS
+
+- Linux/WSL：`bash`、Python 3；签名需要 `fnpack` 与 `developer.key`/`developer.crt`（或
+  `FN_DEVELOPER_KEY_BASE64`/`FN_DEVELOPER_CRT_BASE64`），否则输出无签名中间容器；Windows 不能执行 `fnpack` 签名。
+- 构建时自动下载或复用 `easytier-linux-<arch>-<ver>.zip`，可用 `--et-core-dir`/`--et-zip` 指定本地缓存。
+
+### OpenWrt
+
+- Linux/WSL：`bash`、Python 3、Rust 对应 target 与交叉工具链（或 `--eui-bin` 复用已有 `eui` 二进制），
+  无需安装 OpenWrt SDK 即可由 `package-openwrt.py` 直接打 `.ipk`；完整 24.10 ipk / 25.12 apk SDK 矩阵见
+  `rust-openwrt.yml`。
+- MIPS 目标（`mips_24kc`/`mipsel_24kc`）按 `rust-mips.yml` 使用独立 Rust `-Z build-std` 环境；本地另可用
+  `--eui-bin` 传入已编译二进制。
+- 源码静态校验/结构冒烟使用 Python 3 与 `bash`（`tools/ci/check-openwrt-sources.py`、`smoke-openwrt-ipk.sh`）。
+
 ## 统一版本配置
 
 仓库根目录 [`version.env`](../../version.env) 是发布版本的唯一配置入口：
@@ -22,6 +89,23 @@ EUI_VERSION_CODE=1                   # Android versionCode
 - 也可临时覆盖：`EUI_BUILD_VERSION=... EUI_ET_VERSION=...` 或脚本参数 `--version` / `--et-version`；
 - `python3 tools/package/version_info.py` / `tools\package\package.cmd info` 可查看解析结果；
 - `--github-output` 供 Actions 读取输出，`--get et_ref` 可读取单个字段。
+
+### 版本字段说明（`version_info.py` 输出）
+
+`version_info.py` / `package.cmd info` 输出的 5 个字段语义不同，**不是重复定义，也不应强行取相同值**：
+
+| 字段 | 含义 / 格式 | 取值规则与用途 |
+|---|---|---|
+| `version` | 应用版本号（字符串，如 `2.7.020701-957009`） | 命令行 `--version` > `EUI_BUILD_VERSION`/`EUI_APP_VERSION`/`BUILD_VER` > `version.env` 的 `EUI_BUILD_VERSION` > Rust `settings_service.rs`；用于产物文件名、Rust `build_version`、APK `versionName`、fnOS manifest、`BUILD_INFO.txt` |
+| `et_version` | EasyTier 内核版本（如 `2.7.1`） | 命令行 `--et-version` > `EUI_ET_VERSION`/`ET_VER` > `version.env`；用于 core 下载、FFI 版本兼容校验（`ffi_version` 需以 `et_version` 或 `et_version-` 开头）、`BUILD_INFO.txt` |
+| `et_ref` | EasyTier FFI 源码 git ref（如 `v2.7.1`，也可是分支/tag/commit） | 命令行 `--et-ref` > 环境变量 `EUI_ET_REF` > `version.env` 的 `EUI_ET_REF`（仅当 `et_version` 与 `EUI_ET_VERSION` 一致时）> 由 `et_version` 推导 `v<et_version>`；与 `et_version` 的版本号格式不同，不要求字面相等 |
+| `ffi_version` | 实际内置 FFI 库版本（如 `2.7.1-0d9c52b1-20261115`） | 命令行 `--ffi-version` > `EUI_FFI_VERSION`/`FFI_VERSION` > `version.env`（可选）；留空时 Android 打包脚本从 `libeasytier_ffi.so` 自动识别；通常带 `<et_version>-<commit8>-<YYYYMMDD>`，与 `et_version` 只需前缀兼容，不应强制相等 |
+| `version_code` | Android 整数 `versionCode`（如 `1`） | 命令行 `--version-code` > `EUI_VERSION_CODE`/`ANDROID_VERSION_CODE` > `version.env`；必须是正整数且随发布递增，与字符串 `version` 语义独立，不能取相同值 |
+
+补充：
+
+- `rust-android.yml` 的 `ffi_ref` 是 `et_ref` 的历史兼容别名，解析时 `et_ref` 优先、为空才回退 `ffi_ref`，二者最终都传给 `resolve_et_ref`；
+- `build-ffi.yml` 的 `source_ref` 对应这里的 `et_ref`，并用 `et_version` 校验 clone 下来的 EasyTier 源码 `Cargo.toml` 版本一致。
 
 ## 脚本与产物
 
@@ -176,7 +260,9 @@ bash tools/package/package-openwrt.sh --eui-bin path/to/eui --arch mips_24kc --s
 - `.github/workflows/rust-android.yml`：`version-info` 解析版本 → `build-ffi.yml` 按 `EUI_ET_REF`
   构建双 ABI FFI 并校验源码版本 → `package-android.sh` 打包 APK。
 
-所有 workflow 均可通过 `version` / `et_version` 输入覆盖 `version.env`；未传时自动读取 `version.env`。
+各 workflow 可通过 `workflow_dispatch` / `workflow_call` 输入覆盖 `version.env` 对应值：
+`version`、`et_version`（`rust-android.yml` 还支持 `et_ref`/`ffi_version`/`version_code`；`build-ffi.yml`
+使用 `source_ref` 对应 `et_ref`）；未传时自动读取 `version.env`。
 
 已知限制：
 

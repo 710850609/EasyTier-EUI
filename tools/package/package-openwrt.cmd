@@ -1,4 +1,5 @@
 @echo off
+chcp 65001 >nul
 rem EasyTier-EUI OpenWrt ipk packaging (cmd entry, shared logic in package-openwrt.py)
 setlocal
 set "DIR=%~dp0"

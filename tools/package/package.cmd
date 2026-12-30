@@ -1,4 +1,5 @@
 @echo off
+chcp 65001 >nul
 rem EasyTier-EUI unified package dispatcher (cmd entry)
 setlocal
 set "DIR=%~dp0"

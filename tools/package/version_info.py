@@ -34,11 +34,16 @@ from package_common import (  # noqa: E402
 def main():
     load_version_defaults()
     parser = argparse.ArgumentParser(description="解析 EasyTier-EUI 统一版本信息")
-    parser.add_argument("--version", dest="build_version", default=None, help="应用版本号")
-    parser.add_argument("--et-version", default=None, help="EasyTier 内核版本")
-    parser.add_argument("--et-ref", default=None, help="EasyTier git ref")
-    parser.add_argument("--ffi-version", default=None, help="内置 FFI 版本号（可选）")
-    parser.add_argument("--version-code", default=None, help="Android versionCode")
+    parser.add_argument("--version", dest="build_version", default=None,
+                        help="应用版本号（产物/versionName，字符串；独立于 Android versionCode）")
+    parser.add_argument("--et-version", default=None,
+                        help="EasyTier 内核版本（如 2.7.1；用于 core 下载与 FFI 兼容校验）")
+    parser.add_argument("--et-ref", default=None,
+                        help="EasyTier 源码 git ref（如 v2.7.1/分支/commit；留空按 et_version 推导）")
+    parser.add_argument("--ffi-version", default=None,
+                        help="内置 FFI 版本号（可选，通常为 <et_version>-<commit>-<date>）")
+    parser.add_argument("--version-code", default=None,
+                        help="Android 整数 versionCode（正整数，独立于应用版本 version）")
     parser.add_argument("--github-output", action="store_true", help="写入 GITHUB_OUTPUT")
     parser.add_argument("--json", action="store_true", help="JSON 输出")
     parser.add_argument("--get", default="", help="输出单个字段: version/et_version/et_ref/ffi_version/version_code")

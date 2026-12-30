@@ -1,4 +1,5 @@
 @echo off
+chcp 65001 >nul
 rem EasyTier-EUI Android 统一打包（Windows cmd）
 rem 逻辑统一在 package-android.py，本脚本仅作为 cmd 入口。
 setlocal

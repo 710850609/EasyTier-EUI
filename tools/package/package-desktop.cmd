@@ -1,4 +1,5 @@
 @echo off
+chcp 65001 >nul
 rem EasyTier-EUI Tauri 2 desktop packaging (cmd entry, shared logic in package-desktop.py)
 setlocal
 set "DIR=%~dp0"

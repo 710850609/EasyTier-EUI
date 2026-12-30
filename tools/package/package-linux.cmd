@@ -1,4 +1,5 @@
 @echo off
+chcp 65001 >nul
 rem EasyTier-EUI Linux packaging (cmd entry, shared logic in package-linux.py)
 setlocal
 set "DIR=%~dp0"
