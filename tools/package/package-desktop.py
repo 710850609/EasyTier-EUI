@@ -16,7 +16,7 @@ macOS 预览包会执行 ad-hoc codesign 以保证整包自更新的 codesign �
 用法：
   python3 tools/package/package-desktop.py --target x86_64-pc-windows-msvc
   python3 tools/package/package-desktop.py --target aarch64-apple-darwin \
-      --version 2.7.020701-957009 --et-version 2.7.1
+      --version 3.0.020701-123456 --et-version 2.7.1
 """
 
 import argparse
@@ -53,9 +53,9 @@ DESKTOP_FEATURES = "serve,core-host,embed-frontend,desktop"
 
 
 def normalize_semver(raw, prefix=PREFIX):
-    """把统一版本号（如 2.7.020701-957009）转成 Tauri 可接受的 semver。
+    """把统一版本号（如 3.0.020701-123456）转成 Tauri 可接受的 semver。
 
-    SemVer 数值标识符不允许前导零：2.7.020701 -> 2.7.20701。
+    SemVer 数值标识符不允许前导零：3.0.020701 -> 3.0.20701。
     """
     value = str(raw or "").strip().lstrip("vV")
     main, _, build = value.partition("+")
@@ -490,7 +490,8 @@ def write_portable_zip(out_dir, build_version, et_version, desktop_exe, signing)
 def main():
     load_version_defaults()
     parser = argparse.ArgumentParser(description="EasyTier-EUI Tauri 桌面壳统一打包")
-    parser.add_argument("--version", dest="build_version", default=None, help="应用版本号")
+    parser.add_argument("--version", dest="build_version", default=None,
+                        help="已解析完整版本号覆盖（留空由 EUI_APP_VERSION/EUI_ET_VERSION/EUI_PRERELEASE 自动生成）")
     parser.add_argument("--et-version", default=None, help="EasyTier 内核版本")
     parser.add_argument(
         "--target",
@@ -512,8 +513,10 @@ def main():
     parser.add_argument("--out-dir", default=str(ROOT / "artifacts" / "desktop"))
     args = parser.parse_args()
 
-    build_version = resolve_build_version(args.build_version, prefix=PREFIX)
     et_version = resolve_et_version(args.et_version)
+    build_version = resolve_build_version(
+        args.build_version, prefix=PREFIX, et_version=et_version
+    )
     target, platform_name, arch = resolve_target(args.target)
     tauri_version = normalize_semver(build_version)
 

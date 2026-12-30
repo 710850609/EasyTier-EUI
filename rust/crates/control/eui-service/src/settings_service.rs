@@ -16,8 +16,9 @@ use crate::et_run_info;
 use crate::i18n::message;
 use crate::zip;
 
+/// 未经打包脚本注入时的回退版本；打包脚本会用统一版本配置生成的完整版本号覆盖。
 /// 保持与 `run_configs.BUILD_VERSION` 一致；Android/CI 打包可由 `EUI_BUILD_VERSION` 构建期覆盖。
-pub const BUILD_VERSION: &str = "2.7.020701-957009";
+pub const BUILD_VERSION: &str = "3.0.020701";
 
 /// 当前构建版本号（优先打包脚本注入的 `EUI_BUILD_VERSION`）。
 pub fn build_version() -> &'static str {

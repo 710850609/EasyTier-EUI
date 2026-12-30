@@ -7,6 +7,7 @@ on:
       - 'frontend/**'
       - 'openwrt/**'
       - 'tools/**'
+      - '.github/docker/**'
       - 'docs/plans/rust/**'
       - '.github/workflows/rust-ci.yml'
       - '.github/workflows/rust-mips.yml'
@@ -16,6 +17,7 @@ on:
       - 'frontend/**'
       - 'openwrt/**'
       - 'tools/**'
+      - '.github/docker/**'
       - 'docs/plans/rust/**'
       - '.github/workflows/rust-ci.yml'
       - '.github/workflows/rust-mips.yml'
@@ -180,10 +182,18 @@ jobs:
           target: ${{ matrix.target }}
           cache: false
 
+      - name: Cache glibc 2.28 Rust target
+        uses: actions/cache@v4
+        with:
+          path: rust/target/${{ matrix.target }}
+          key: ${{ runner.os }}-glibc228-${{ matrix.target }}-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-glibc228-${{ matrix.target }}-
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build glibc 2.28 environment image (Debian buster)
+      - name: Build pinned glibc 2.28 environment image (Debian 10.13)
         uses: docker/build-push-action@v5
         with:
           context: .github/docker
@@ -202,6 +212,15 @@ jobs:
           python3 tools/ci/check_linux_binary.py \
             "rust/target/${{ matrix.target }}/release/eui" \
             --libc glibc --max-glibc 2.28
+
+      - name: Smoke test glibc 2.28 eui (x86_64, API-only)
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        env:
+          EUI_SMOKE_API_ONLY: "1"
+        run: |
+          bash tools/ci/run-linux-glibc228.sh --run \
+            bash tools/ci/smoke-linux-eui.sh \
+            "rust/target/${{ matrix.target }}/release/eui"
 
   openwrt-static:
     name: OpenWrt package sources static checks

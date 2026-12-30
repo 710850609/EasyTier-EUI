@@ -132,7 +132,7 @@ def setup_env(data_dir: str = None, external_dir: str = None, native_lib_dir: st
     _is_inited_evn = True
 
 
-BUILD_VERSION = "2.7.020701-957009"
+BUILD_VERSION = "3.0.020701"
 
 
 def is_musl_sys():

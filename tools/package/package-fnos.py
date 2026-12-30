@@ -13,7 +13,7 @@
 用法：
   python3 tools/package/package-fnos.py --appname both --arch x86_64
   python3 tools/package/package-fnos.py --appname both --arch aarch64 \
-      --version 2.7.020701-957009 --et-version 2.7.1 --target aarch64-unknown-linux-musl
+      --version 3.0.020701-123456 --et-version 2.7.1 --target aarch64-unknown-linux-musl
   python3 tools/package/package-fnos.py --eui-bin /path/to/eui --et-core-dir /path/to/et \
       --sign-mode unsigned --out-dir artifacts/fnos
 """
@@ -274,7 +274,8 @@ def main():
     load_version_defaults()
     parser = argparse.ArgumentParser(description="EasyTier-EUI fnOS fpk 统一打包")
     parser.add_argument("--eui-bin", default="", help="已有 eui 二进制（跳过 cargo 构建）")
-    parser.add_argument("--version", dest="build_version", default=None, help="应用版本号")
+    parser.add_argument("--version", dest="build_version", default=None,
+                        help="已解析完整版本号覆盖（留空由 EUI_APP_VERSION/EUI_ET_VERSION/EUI_PRERELEASE 自动生成）")
     parser.add_argument("--et-version", default=None, help="EasyTier 内核版本")
     parser.add_argument("--appname", default="EasyTier-EUI",
                         choices=APPNAMES_ALL + ["both"], help="标准版/用户版/both")
@@ -301,8 +302,10 @@ def main():
                         help="manifest changelog 文案")
     args = parser.parse_args()
 
-    build_version = resolve_build_version(args.build_version, prefix=PREFIX)
     et_version = resolve_et_version(args.et_version)
+    build_version = resolve_build_version(
+        args.build_version, prefix=PREFIX, et_version=et_version
+    )
     arch, platform, default_target = normalize_arch(args.arch)
     target = args.target.strip() or default_target
     appnames = APPNAMES_ALL if args.appname == "both" else [args.appname]

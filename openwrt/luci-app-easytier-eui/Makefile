@@ -5,7 +5,7 @@
 
 include $(TOPDIR)/rules.mk
 
-# Keep in sync with repository version.env (EUI_BUILD_VERSION).
+# Keep in sync with repository version.env (final version generated from EUI_APP_VERSION / EUI_ET_VERSION / EUI_PRERELEASE).
 PKG_VERSION:=$(if $(EUI_PKG_VERSION),$(EUI_PKG_VERSION),2.7.020701)
 PKG_RELEASE:=$(if $(EUI_PKG_RELEASE),$(EUI_PKG_RELEASE),957009)
 

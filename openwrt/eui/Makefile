@@ -6,7 +6,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=eui
-# Keep in sync with repository version.env (EUI_BUILD_VERSION / EUI_ET_VERSION).
+# Keep in sync with repository version.env (final version generated from EUI_APP_VERSION / EUI_ET_VERSION / EUI_PRERELEASE).
 # EUI_PKG_VERSION / EUI_PKG_RELEASE are package-scoped CI overrides; never
 # override global PKG_VERSION on the OpenWrt make command line because it also
 # changes feeds packages (e.g. lang/rust) and breaks the build.

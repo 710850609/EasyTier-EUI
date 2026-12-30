@@ -6,7 +6,7 @@ plugins {
 // 版本与 ABI 由统一打包脚本（tools/package/package-android.py）或 CI 通过环境变量注入；
 // 直接运行 gradlew 时保留默认值，避免修改受版本控制的 build.gradle。
 def euiVersionName = (System.getenv("EUI_BUILD_VERSION") ?: project.findProperty("euiVersionName") ?: "1.0.0").toString()
-def euiVersionCode = (System.getenv("EUI_VERSION_CODE") ?: project.findProperty("euiVersionCode") ?: "1").toString().toInteger()
+def euiVersionCode = (System.getenv("EUI_ANDROID_VERSION_CODE") ?: System.getenv("EUI_VERSION_CODE") ?: project.findProperty("euiVersionCode") ?: "1").toString().toInteger()
 def euiAbis = (System.getenv("EUI_ABIS") ?: "arm64-v8a,x86_64").toString().split(",").collect { it.trim() }.findAll { it }
 
 android {

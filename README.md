@@ -200,6 +200,22 @@ Android 版本与桌面版采用不同的技术方案，但共享同一套 Pytho
 
 ## 开发运行
 
+### 打包构建平台范围
+
+Rust 新版统一打包脚本（`tools/package/`）在各宿主平台上可构建的产物范围：
+
+| 构建宿主 | 可构建产物 | 说明 |
+|---|---|---|
+| **Linux / WSL** | Linux headless `tar.gz`：`glibc` / `musl` × `x86_64` / `aarch64` / `armv7` / `riscv64`（8 个） | glibc 2.28 基线在固定 Debian 10.13 容器/rootfs 中构建；musl 为静态包 |
+| Linux / WSL | 飞牛 fnOS `.fpk`：`x86_64` / `aarch64` 标准版与用户版（4 个） | 需要 Linux + `fnpack` 签名 |
+| Linux / WSL | OpenWrt：`x86_64` / `aarch64_generic` 的 24.10 `.ipk`、25.12 `.apk`；MIPS `mips_24kc` / `mipsel_24kc` `.ipk` | 另有通用 `package-openwrt.py` 支持已有二进制的本地 ipk 打包 |
+| Linux / WSL | Android APK（默认 `arm64-v8a` / `x86_64`）+ Android FFI `.so` | 需 JDK 17、Android SDK/NDK、`cargo-ndk`、FFI `.so` |
+| **Windows** | Windows 桌面 `.zip`（`x86_64`） | 仅桌面壳，不生成 headless / NSIS / MSI；需 MSVC + Tauri CLI |
+| Windows | Android APK（默认 `arm64-v8a` / `x86_64`） | 通过 Android NDK/Gradle 交叉编译，需 JDK 17、SDK/NDK、`cargo-ndk` 与 FFI `.so` |
+| **不可直接构建** | Linux / fnOS / OpenWrt 包的 Windows 原生交叉编译；macOS 桌面包 | Linux 系列请使用 WSL/Linux；macOS 必须在 macOS 构建 |
+
+详细脚本、环境依赖与 CI 说明见 [`tools/package/README.md`](tools/package/README.md)。
+
 ### 环境要求
 
 | 组件 | 版本 | 用途 |

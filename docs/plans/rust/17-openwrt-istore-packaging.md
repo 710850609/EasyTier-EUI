@@ -103,7 +103,7 @@ apps/easytier-eui/
 
 - Rust `eui` 以 `--no-default-features --features serve,embed-frontend` 构建；musl 静态或按 SDK 工具链链接，无 GTK/WebKit 依赖。
 - 前端在仓库前端构建阶段生成并通过 `EUI_FRONTEND_DIST` + `EUI_REQUIRE_FRONTEND_EMBED=1` 编译进二进制；包内不复制 `data/frontend`。
-- 版本由根目录 `version.env` 驱动，打包脚本/CI 注入 `EUI_BUILD_VERSION`、`EUI_ET_VERSION`。
+- 版本由根目录 `version.env` 驱动，打包脚本/CI 注入由 `version.env` 生成的最终版本号（Rust/Gradle 构建期环境变量 `EUI_BUILD_VERSION`）。
 
 ### 4.2 `easytier-core` 来源
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build the Rust `eui` binary for a GNU/Linux target inside a glibc 2.28
-# environment (Debian 10 buster container). Refuses to run on newer glibc so
+# Build the Rust `eui` binary for a GNU/Linux target inside a pinned glibc 2.28
+# environment (Debian 10.13 container). Refuses to run on newer glibc so
 # Ubuntu 22.04 (glibc 2.35) binaries cannot be mislabeled as 2.28 baseline.
 #
 # Usage: build-linux-glibc228.sh <rust-target> [features]
@@ -22,7 +22,7 @@ fi
 case "$host_glibc" in
   2.28*) ;;
   *)
-    echo "[glibc228] ERROR: 必须在 glibc 2.28 环境（如 Debian 10 buster 容器）中构建，当前 glibc=${host_glibc:-unknown}" >&2
+    echo "[glibc228] ERROR: 必须在 glibc 2.28 环境（如固定 Debian 10.13 容器）中构建，当前 glibc=${host_glibc:-unknown}" >&2
     exit 1
     ;;
 esac

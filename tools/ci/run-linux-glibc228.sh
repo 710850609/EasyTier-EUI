@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
-# Run build-linux-glibc228.sh in the prebuilt Debian 10 (glibc 2.28) image,
-# mounting the runner's workspace and Rust toolchain (RUSTUP_HOME/CARGO_HOME).
+# Run build-linux-glibc228.sh (or an arbitrary command via `--run`) in the
+# prebuilt glibc 2.28 image (pinned Debian 10.13 baseline), mounting the
+# runner's workspace and Rust toolchain (RUSTUP_HOME/CARGO_HOME).
 #
-# Usage: run-linux-glibc228.sh <rust-target> [features]
+# Usage:
+#   run-linux-glibc228.sh <rust-target> [features]
+#   run-linux-glibc228.sh --run <command> [args...]
 # Image: GLIBC228_IMAGE (default: rust-glibc228:local)
 # Optional env forwarded into the container:
 #   EUI_BUILD_VERSION, EUI_ET_VERSION,
-#   EUI_FRONTEND_DIST (use /workspace/... paths), EUI_REQUIRE_FRONTEND_EMBED
+#   EUI_FRONTEND_DIST (use /workspace/... paths), EUI_REQUIRE_FRONTEND_EMBED,
+#   EUI_SMOKE_API_ONLY
 set -euo pipefail
 
-target="${1:?usage: run-linux-glibc228.sh <rust-target> [features]}"
-features="${2:-serve,embed-frontend}"
 image="${GLIBC228_IMAGE:-rust-glibc228:local}"
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -49,11 +51,24 @@ docker_args=(
   -e CARGO_TERM_COLOR=always
   -e PATH=/opt/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 )
-for var in EUI_BUILD_VERSION EUI_ET_VERSION EUI_FRONTEND_DIST EUI_REQUIRE_FRONTEND_EMBED; do
+for var in EUI_BUILD_VERSION EUI_ET_VERSION EUI_FRONTEND_DIST EUI_REQUIRE_FRONTEND_EMBED EUI_SMOKE_API_ONLY; do
   if [ -n "${!var:-}" ]; then
     docker_args+=(-e "$var")
   fi
 done
+
+if [ "${1:-}" = "--run" ]; then
+  shift
+  if [ "$#" -lt 1 ]; then
+    echo "usage: $0 --run <command> [args...]" >&2
+    exit 2
+  fi
+  echo "[glibc228] image=$image workspace=$workspace run=$*"
+  exec docker "${docker_args[@]}" "$image" "$@"
+fi
+
+target="${1:?usage: $0 <rust-target> [features] | $0 --run <command> [args...]}"
+features="${2:-serve,embed-frontend}"
 
 echo "[glibc228] image=$image workspace=$workspace rustup_home=$rustup_home cargo_home=$cargo_home"
 exec docker "${docker_args[@]}" "$image" \

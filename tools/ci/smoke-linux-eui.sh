@@ -52,6 +52,14 @@ fi
 
 grep -q '"code":0' "$WORK/api.json"
 grep -q '"build_version"' "$WORK/api.json"
+
+# Smoke check frontend only when the binary embeds/serves the app; API-only
+# mode is used by the glibc 2.28 compile gate (`serve` without frontend).
+if [ "${EUI_SMOKE_API_ONLY:-0}" = "1" ]; then
+  echo "SMOKE_OK linux eui serve port=${PORT} api=$(cat "$WORK/api.json") (api-only)"
+  exit 0
+fi
+
 curl -fsS --max-time 2 "${BASE}" -o "$WORK/index.html"
 grep -qi '<div id="app"' "$WORK/index.html"
 grep -q "${BASE_URI}/assets/" "$WORK/index.html"

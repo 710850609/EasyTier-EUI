@@ -14,7 +14,7 @@
 用法：
   python3 tools/package/package-openwrt.py --arch x86_64
   bash tools/package/package-openwrt.sh --eui-bin path/to/eui --arch mips_24kc \
-      --version 2.7.020701-957009 --et-version 2.7.1 --out-dir artifacts/openwrt
+      --version 3.0.020701-123456 --et-version 2.7.1 --out-dir artifacts/openwrt
 """
 
 import argparse
@@ -320,7 +320,8 @@ def main():
     load_version_defaults()
     parser = argparse.ArgumentParser(description="EasyTier-EUI OpenWrt ipk 统一打包")
     parser.add_argument("--eui-bin", default="", help="已有 eui 二进制（跳过 cargo 构建）")
-    parser.add_argument("--version", dest="build_version", default=None, help="应用版本号")
+    parser.add_argument("--version", dest="build_version", default=None,
+                        help="已解析完整版本号覆盖（留空由 EUI_APP_VERSION/EUI_ET_VERSION/EUI_PRERELEASE 自动生成）")
     parser.add_argument("--et-version", default=None, help="EasyTier 内核版本")
     parser.add_argument("--arch", default="x86_64", help="OpenWrt 包架构标识（如 x86_64/mips_24kc）")
     parser.add_argument("--target", default="", help="Rust target（默认按 arch 推导）")
@@ -340,8 +341,10 @@ def main():
     parser.add_argument("--out-dir", default=str(ROOT / "artifacts" / "openwrt"))
     args = parser.parse_args()
 
-    build_version = resolve_build_version(args.build_version, prefix=PREFIX)
     et_version = resolve_et_version(args.et_version)
+    build_version = resolve_build_version(
+        args.build_version, prefix=PREFIX, et_version=et_version
+    )
     arch = str(args.arch).strip()
     target = args.target.strip() or ARCH_TARGETS.get(arch, "")
     env = os.environ.copy()

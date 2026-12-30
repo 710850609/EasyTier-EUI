@@ -3,6 +3,19 @@
 本地与 GitHub Actions 共用同一套脚本，所有目标由 `tools/package/package-*.py` 实现核心逻辑，
 `.sh` / `.cmd` 只是薄入口。
 
+## 各宿主平台构建范围
+
+| 构建宿主 | 可构建产物 | 说明 |
+|---|---|---|
+| **Linux / WSL** | Linux headless `tar.gz`：`glibc` / `musl` × `x86_64` / `aarch64` / `armv7` / `riscv64`（共 8 个） | glibc 2.28 基线须在固定 Debian 10.13 容器/rootfs 中构建；musl 为静态链接，需对应交叉工具链 |
+| Linux / WSL | 飞牛 fnOS `.fpk`：`x86_64`、`aarch64` 标准版 + 用户版（共 4 个） | 需 Linux + `fnpack`（签名）；Windows 原生当前不支持 |
+| Linux / WSL | OpenWrt：`x86_64` / `aarch64_generic` 的 24.10 `.ipk`、25.12 `.apk`；MIPS `mips_24kc` / `mipsel_24kc` `.ipk` | SDK 矩阵与 MIPS `build-std` 在 Linux 构建；本地 `package-openwrt.py` 还支持 armv7/riscv64/loongarch64 等已有二进制架构 |
+| Linux / WSL | Android APK：默认 `arm64-v8a`、`x86_64`；Android FFI `.so` | 需 JDK 17、Android SDK/NDK、`cargo-ndk` 与 FFI `.so`；可按工具链扩展 ABI |
+| **Windows** | Windows 桌面 `.zip`：`x86_64`（`EasyTier-EUI-windows-x86_64-<ver>.zip`） | 仅桌面壳，不生成 headless / NSIS / MSI；需 MSVC + Tauri CLI |
+| Windows | Android APK：默认 `arm64-v8a`、`x86_64` | 通过 Android NDK/Gradle 交叉编译，需 JDK 17、SDK/NDK、`cargo-ndk` 与已有 FFI `.so`/`--ffi-dir` |
+| **不可直接构建** | Linux glibc/musl、fnOS `.fpk`、OpenWrt `.ipk/.apk` 的 Windows 原生交叉编译 | 当前脚本未接入 Windows 原生 Linux 交叉工具链，请使用 WSL/Linux；fnOS 需 Linux `fnpack` 签名 |
+| 不可直接构建 | macOS 桌面 `.app` / `.zip` | 必须在 macOS 主机构建；Linux/Windows 的 `package-desktop.py` 会拒绝 macOS target |
+
 ## 环境要求
 
 以下为本地打包所需的最低/推荐环境；GitHub Actions 各 workflow 的固定版本以
@@ -51,9 +64,12 @@
 - x86_64 musl 需 `musl-tools`/`musl-gcc`；其余 musl 交叉架构需对应 musl C 编译器（例如 Zig 0.15
   `zig cc -target <triple>` 并通过 Cargo target linker + `CC_<target>`/`AR_<target>` 配置，或交叉 gcc）；
   glibc 交叉架构可用 `gcc-aarch64-linux-gnu`、`gcc-arm-linux-gnueabihf`、`gcc-riscv64-linux-gnu`。
-- **glibc 2.28 发布基线**：必须在 Debian 10 buster 容器中构建，需要 Docker + `.github/docker/rust-glibc228.Dockerfile`
-  + `tools/ci/run-linux-glibc228.sh`；在 Ubuntu 26.04 等本机 glibc 上本地构建仅供验证，需显式
-  `--skip-binary-check`（或 `--max-glibc`），不能标为 glibc 2.28 发布产物。
+- **glibc 2.28 发布基线**：CI 使用固定标签的 Debian 10.13 容器（glibc 2.28）构建，需要 Docker +
+  `.github/docker/rust-glibc228.Dockerfile` + `tools/ci/run-linux-glibc228.sh`；容器内会校验
+  `getconf GNU_LIBC_VERSION` 必须为 2.28。本地可用独立 Debian 10 WSL/rootfs 直接运行
+  `tools/ci/build-linux-glibc228.sh` 加速，但正式发布仍以 CI 容器门禁为准；在 Ubuntu 26.04 等
+  本机 glibc 上直接构建仅供验证，需显式 `--skip-binary-check`（或 `--max-glibc`），不能标为
+  glibc 2.28 发布产物。
 
 ### 飞牛 fnOS
 
@@ -72,13 +88,28 @@
 
 ## 统一版本配置
 
-仓库根目录 [`version.env`](../../version.env) 是发布版本的唯一配置入口：
+仓库根目录 [`version.env`](../../version.env) 是 Rust/新版打包脚本与新版 GitHub Actions 的发布版本唯一配置入口：
 
 ```dotenv
-EUI_BUILD_VERSION=2.7.020701-957009   # 应用版本号（Rust build_version、APK versionName、fnOS manifest、各包版本）
-EUI_ET_VERSION=2.7.1                 # EasyTier 内核版本（core 下载、FFI 构建/校验、BUILD_INFO）
-EUI_VERSION_CODE=1                   # Android versionCode
+EUI_APP_VERSION=3.0        # 应用主版本号（前两段，格式 X.Y）
+EUI_ET_VERSION=2.7.1       # EasyTier 内核版本（自动编码为第 3 段）
+EUI_PRERELEASE=true        # 是否预发布（true 时所有平台产物都追加第 4 段时间戳；false 为正式版）
+EUI_ANDROID_VERSION_CODE=2 # Android versionCode（兼容旧别名 EUI_VERSION_CODE / ANDROID_VERSION_CODE）
 ```
+
+最终应用版本号由脚本自动生成，保持旧版四段格式以兼容旧新版本识别：
+
+```text
+<EUI_APP_VERSION>.<base36_6(EUI_ET_VERSION)>[-<分钟时间戳>]
+```
+
+- 第 3 段：EasyTier `x.y.z` 每段十进制转两位 base36（与 `version-util.sh -x` 一致），
+  例如 `2.7.1` → `020701`；
+- 第 4 段：`EUI_PRERELEASE=true` 时**所有平台产物**（Linux/Windows/macOS/Android/fnOS/OpenWrt/MIPS 等）
+  统一追加分钟级 Unix 时间戳后 6 位（`$(date +%s) / 60 % 1000000`，沿用旧 `build-info.sh` 公式，
+  兼容飞牛等系统版本号规范）；`false` 时不追加，所有产物输出正式版；
+- `EUI_BUILD_VERSION` 不再是 `version.env` 配置项或用户覆盖项；仅由打包脚本内部注入 Rust/Gradle
+  作为构建期环境变量。
 
 说明：EasyTier 相关只需配置 `EUI_ET_VERSION` 一个值，其余自动派生：
 
@@ -86,11 +117,15 @@ EUI_VERSION_CODE=1                   # Android versionCode
 - FFI 实际版本在 Android 打包时自动从 `libeasytier_ffi.so`（或同目录 `BUILD_INFO.txt`）识别，用于与
   `EUI_ET_VERSION` 做兼容校验、通过 `EUI_FFI_VERSION` 编译期注入 `eui-et-ffi` 并写入 `BUILD_INFO.txt`。
 
-优先级：**命令行参数 > 环境变量 > `version.env` > Rust `settings_service.rs` 内置默认值**。
+优先级：**命令行参数 > 环境变量 > `version.env`**（生成最终版本号时无需再回退源码常量）。
 
 - 修改 `version.env` 后，本地脚本与 `rust-build.yml` / `rust-fnos.yml` / `rust-mips.yml` /
-  `rust-android.yml` / `build-ffi.yml` 全部使用同一组应用版本与 ET 版本；
-- 也可临时覆盖：`EUI_BUILD_VERSION=... EUI_ET_VERSION=...` 或脚本参数 `--version` / `--et-version`；
+  `rust-android.yml` / `build-ffi.yml` 全部使用同一组应用版本、ET 版本与预发布状态；
+- 也可临时覆盖：`EUI_APP_VERSION=... EUI_ET_VERSION=... EUI_PRERELEASE=...`，或使用
+  `version_info.py` 参数 `--app-version` / `--et-version` / `--prerelease` / `--version`；
+  各打包脚本同样接受 `--version`（完整版本号覆盖）与 `--et-version`；
+- 旧 Python 版本构建（`build-info.sh` / `build.yml` / `build-android.yml`）仍按原 `CHANGELOG.md` +
+  远端 tag 逻辑决定灰度/预发布，不受本配置影响；
 - `python3 tools/package/version_info.py` / `tools\package\package.cmd info` 可查看解析结果；
 - `--github-output` 供 Actions 读取输出，`--get et_version` 可读取单个字段。
 
@@ -100,9 +135,11 @@ EUI_VERSION_CODE=1                   # Android versionCode
 
 | 字段 | 含义 / 格式 | 取值规则与用途 |
 |---|---|---|
-| `version` | 应用版本号（字符串，如 `2.7.020701-957009`） | 命令行 `--version` > `EUI_BUILD_VERSION`/`EUI_APP_VERSION`/`BUILD_VER` > `version.env` 的 `EUI_BUILD_VERSION` > Rust `settings_service.rs`；用于产物文件名、Rust `build_version`、APK `versionName`、fnOS manifest、`BUILD_INFO.txt` |
-| `et_version` | EasyTier 内核版本（如 `2.7.1`） | 命令行 `--et-version` > `EUI_ET_VERSION`/`ET_VER` > `version.env`；用于 core 下载、FFI 源码 ref `v<et_version>`、FFI 版本兼容校验与 `BUILD_INFO.txt` |
-| `version_code` | Android 整数 `versionCode`（如 `1`） | 命令行 `--version-code` > `EUI_VERSION_CODE`/`ANDROID_VERSION_CODE` > `version.env`；必须是正整数且随发布递增，与字符串 `version` 语义独立，不能取相同值 |
+| `version` | 自动生成的最终应用版本号（如 `3.0.020701-123456` 或正式版 `3.0.020701`） | 命令行 `--version` 完整覆盖 > 由 `app_version`、`et_version`、`prerelease` 生成；用于产物文件名、Rust `build_version`、APK `versionName`、fnOS manifest、`BUILD_INFO.txt` |
+| `app_version` | 应用主版本号（如 `3.0`） | 命令行 `--app-version` > `EUI_APP_VERSION` > `version.env`；参与最终 `version` 生成 |
+| `et_version` | EasyTier 内核版本（如 `2.7.1`） | 命令行 `--et-version` > `EUI_ET_VERSION`/`ET_VER` > `version.env`；用于第 3 段编码、core 下载、FFI 源码 ref `v<et_version>`、FFI 版本兼容校验与 `BUILD_INFO.txt` |
+| `prerelease` | 是否预发布（`true`/`false`） | 命令行 `--prerelease` > `EUI_PRERELEASE` > `version.env`；`true` 时所有平台产物版本带第 4 段时间戳并在 GitHub Release 标记 prerelease，`false` 为正式版 |
+| `android_version_code` | Android 整数 `versionCode`（如 `2`） | 命令行 `--version-code` / `--android-version-code` > `EUI_ANDROID_VERSION_CODE`（兼容旧别名 `EUI_VERSION_CODE` / `ANDROID_VERSION_CODE`）> `version.env`；必须是正整数且随发布递增，与字符串 `version` 语义独立，不能取相同值 |
 
 > `ffi_version` 不是用户配置项：Android 打包脚本从内置 `libeasytier_ffi.so` 自动识别（通常形如
 > `<et_version>-<commit8>-<YYYYMMDD>`），并校验其与 `et_version` 前缀兼容，再注入 Rust 构建与 `BUILD_INFO.txt`。
@@ -136,7 +173,7 @@ EUI_VERSION_CODE=1                   # Android versionCode
 
 ```bat
 tools\package\package-android.cmd --offline --build-type both
-tools\package\package-android.cmd --version 2.7.020701-957009 --et-version 2.7.1 --ffi-dir path\to\ffi-libs
+tools\package\package-android.cmd --version 3.0.020701-123456 --et-version 2.7.1 --ffi-dir path\to\ffi-libs
 ```
 
 ```bash
@@ -154,7 +191,7 @@ python3 tools/package/package-desktop.py --skip-build --bundle-dir path/to/bundl
 ```
 
 - 依赖 Tauri CLI（`tauri`、`cargo tauri` 或 `npx @tauri-apps/cli@^2`，也可用 `--tauri-bin` 指定）；
-- 自动把统一版本号规范为合法 semver（`2.7.020701-957009` → `2.7.20701-957009`）传给 Tauri config，
+- 自动把统一版本号规范为合法 semver（`3.0.020701-123456` → `3.0.20701-123456`）传给 Tauri config，
   产物文件名与 `BUILD_INFO.txt` 仍保留统一应用版本；
 - 前端通过 `EUI_FRONTEND_DIST` + `EUI_REQUIRE_FRONTEND_EMBED=1` 内嵌进 `eui`，编译时启用
   `serve,core-host,embed-frontend,desktop` features（内嵌 `product_variant=desktop`）；
@@ -197,12 +234,13 @@ Linux 不提供 Tauri 桌面壳；四个架构（x64/arm64/armv7/riscv64）各�
   `--max-glibc` 显式覆盖或 `--skip-binary-check` 跳过，不建议）。非 Linux 环境缺少 `file`/`readelf`
   时需显式加 `--skip-binary-check`。
 - **glibc 2.28 基线（x86_64/aarch64/armv7/riscv64）**：CI 通过
-  `.github/docker/rust-glibc228.Dockerfile`（Debian 10 buster，glibc 2.28 + buster 交叉工具链）
+  `.github/docker/rust-glibc228.Dockerfile`（固定 `debian:10.13`，glibc 2.28 + buster 交叉工具链）
   构建镜像，再由 `tools/ci/run-linux-glibc228.sh` 挂载工作区与 Rust 工具链，在容器内调用
   `tools/ci/build-linux-glibc228.sh <target> <features>` 编译；该脚本拒绝在非 glibc 2.28 环境运行，
   避免 Ubuntu 22.04（glibc 2.35）产物被误标为 2.28 基线。CI 在打包前后都会执行
   `check_linux_binary.py --libc glibc --max-glibc 2.28`，并在 `rust-ci.yml` 的
-  `linux-glibc228-gate` 对四个 glibc 架构做门禁。
+  `linux-glibc228-gate` 对四个 glibc 架构做门禁；`rust-build.yml` 与门禁都会缓存
+  `rust/target/<target>`，且对 x86_64 产物在 glibc 2.28 容器内执行 `smoke-linux-eui.sh` 运行冒烟。
 - `EasyTier-EUI-linux-musl-riscv64-<ver>` 由 `package-linux.py` 在 `RUSTFLAGS` 中追加
   `-C target-feature=+crt-static`（并保留 CI 的 `-D warnings`），同时 `rust/.cargo/config.toml`
   为直接 `cargo` 构建提供相同 target rustflags（该 target 默认不启用 `crt-static`，否则会动态依赖
@@ -243,8 +281,9 @@ bash tools/package/package-openwrt.sh --eui-bin path/to/eui --arch mips_24kc --s
 - `.github/workflows/rust-build.yml`：先解析统一版本、构建一次前端，再按平台矩阵构建 Linux 8 个无头包
   （`package-linux.sh`）与 Tauri 桌面 3 个包（Windows x64 与 macOS x64/arm64，`package-desktop.py`）；
   Linux glibc 四个目标通过 `.github/docker/rust-glibc228.Dockerfile` + `tools/ci/run-linux-glibc228.sh`
-  在 Debian 10 buster（glibc 2.28）容器内构建，并执行
-  `check_linux_binary.py --libc glibc --max-glibc 2.28`；Windows/macOS 仅构建桌面 zip，不提供 headless 包或 Win7 包；
+  在固定 Debian 10.13（glibc 2.28）容器内构建，并执行
+  `check_linux_binary.py --libc glibc --max-glibc 2.28`，x86_64 产物还会在容器内运行
+  `smoke-linux-eui.sh`；Windows/macOS 仅构建桌面 zip，不提供 headless 包或 Win7 包；
   另含 tag/手动触发的 `release` 汇总发布作业；并调用 `rust-mips.yml`、`rust-fnos.yml`、`rust-android.yml`；
 - `.github/workflows/rust-fnos.yml`：显式构建标准版与用户版前端（`dist` / `dist-user`），裁剪
   `eui cgi` 后调用 `package-fnos.sh --appname both`，解码 `FN_DEVELOPER_KEY_BASE64` /
@@ -253,18 +292,19 @@ bash tools/package/package-openwrt.sh --eui-bin path/to/eui --arch mips_24kc --s
   `serve,embed-frontend`），打包统一调用 `package-openwrt.sh`；
 - `.github/workflows/rust-openwrt.yml`：24.10 ipk / 25.12 apk × x86_64 / aarch64_generic SDK 矩阵构建；
 - `.github/workflows/rust-ci.yml`：`openwrt-static` 静态校验 + `openwrt-package-smoke` 本地 ipk 结构/嵌入前端 API 冒烟；
-  `linux-glibc228-gate` 在 Debian 10 容器中构建并校验 x86_64/aarch64/armv7/riscv64 四个 glibc 2.28 产物，
-  musl 冒烟校验静态链接；
+  `linux-glibc228-gate` 在固定 Debian 10.13 容器中构建并校验 x86_64/aarch64/armv7/riscv64 四个 glibc 2.28 产物，
+  且对 x86_64 产物执行容器内 API 冒烟；musl 冒烟校验静态链接；
 - `.github/workflows/rust-android.yml`：`version-info` 解析版本 → `build-ffi.yml` 按
   `et_version` 推导 `v<et_version>` 构建双 ABI FFI 并校验源码版本 → `package-android.sh` 自动识别 FFI 实际版本后打包 APK。
 
 各 workflow 可通过 `workflow_dispatch` / `workflow_call` 输入覆盖 `version.env` 对应值：
-`version`、`et_version`（`rust-android.yml` 还支持 `version_code` 与 `build_type`；`build-ffi.yml` 仅接收
-`et_version` 并自动推导源码 ref）；未传时自动读取 `version.env`。
+`rust-build.yml` 支持 `app_version`、`et_version`、`prerelease`（完整版本号由脚本自动生成，不提供外部覆盖输入）；
+其余复用 workflow 支持 `version` / `et_version`（`rust-android.yml` 还支持 `android_version_code` 与 `build_type`；
+`build-ffi.yml` 仅接收 `et_version` 并自动推导源码 ref）；未传时自动读取 `version.env`。
 
 已知限制：
 
-- glibc 产物只在 Debian 10 buster（glibc 2.28）容器中构建并通过符号上限门禁；在 Ubuntu 22.04 等
+- glibc 产物只在固定 Debian 10.13（glibc 2.28）容器中构建并通过符号上限 + 运行冒烟门禁；在 Ubuntu 22.04 等
   glibc 2.35 环境直接构建会被 `package-linux.py` 的二进制校验拦截，不得标为“glibc 2.28 兼容产物”；
 - Docker 镜像/多架构 manifest 构建按当前范围暂不接入 Rust workflow（仅使用容器作为 glibc 2.28 构建环境）；
 - 桌面壳缺少签名/公证凭据时只产出 `unsigned-preview` 预览包。

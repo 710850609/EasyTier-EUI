@@ -3,13 +3,16 @@
 """EasyTier-EUI 打包脚本公共函数（Python 3.7+，Windows/Linux/macOS 通用）。
 
 所有 `package-*.py` 通过本模块共享：
-- 读取根目录 `version.env`，统一解析应用版本 / ET 版本 / FFI 版本 / versionCode；
+- 读取根目录 `version.env`，统一解析应用主版本 / ET 版本 / 预发布 / versionCode，
+  并生成最终应用版本号；
 - 前端 dist 构建与同步；
 - cargo 构建、命令执行与错误输出；
 - EasyTier core release zip 下载与解压；
 - tar.gz / BUILD_INFO 等归档辅助。
 
-版本优先级：命令行参数 > 环境变量 > version.env > Rust settings_service.rs。
+最终版本号格式保持旧版兼容：`<EUI_APP_VERSION>.<base36_6(EUI_ET_VERSION)>[-<分钟时间戳>]`。
+版本优先级：命令行参数 > 环境变量 > version.env；`EUI_BUILD_VERSION` 不再作为配置项，
+仅由打包脚本内部在构建期注入 Rust/Gradle。
 """
 
 import fnmatch
@@ -22,6 +25,7 @@ import stat
 import subprocess
 import sys
 import tarfile
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -39,10 +43,8 @@ for _stream in (sys.stdout, sys.stderr):
 ROOT = Path(__file__).resolve().parents[2]
 RUST_DIR = ROOT / "rust"
 VERSION_ENV = ROOT / "version.env"
-SETTINGS_SERVICE = (
-    RUST_DIR / "crates" / "control" / "eui-service" / "src" / "settings_service.rs"
-)
 
+BASE36_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 FFI_VERSION_RE = re.compile(
     rb"(\d+\.\d+\.\d+-[0-9a-fA-F]{6,40}(?:-\d{8})?)"
 )
@@ -79,14 +81,24 @@ def parse_env_file(path):
 def load_version_defaults():
     """把 version.env 中尚未通过环境变量指定的 EUI_* 注入 os.environ。
 
-    若用户通过别名环境变量（如 BUILD_VER / ET_VER）覆盖，则不再注入对应 EUI_*，
+    若用户通过别名环境变量（如 ET_VER）覆盖，则不再注入对应 EUI_*，
     避免 version.env 默认值遮蔽环境变量的更高优先级。
     """
     values = parse_env_file(VERSION_ENV)
     alias_groups = {
-        "EUI_BUILD_VERSION": ("EUI_BUILD_VERSION", "EUI_APP_VERSION", "BUILD_VER"),
+        "EUI_APP_VERSION": ("EUI_APP_VERSION",),
         "EUI_ET_VERSION": ("EUI_ET_VERSION", "ET_VER"),
-        "EUI_VERSION_CODE": ("EUI_VERSION_CODE", "ANDROID_VERSION_CODE"),
+        "EUI_PRERELEASE": ("EUI_PRERELEASE",),
+        "EUI_ANDROID_VERSION_CODE": (
+            "EUI_ANDROID_VERSION_CODE",
+            "EUI_VERSION_CODE",
+            "ANDROID_VERSION_CODE",
+        ),
+        "EUI_VERSION_CODE": (
+            "EUI_ANDROID_VERSION_CODE",
+            "EUI_VERSION_CODE",
+            "ANDROID_VERSION_CODE",
+        ),
     }
     for key, value in values.items():
         if not key.startswith("EUI_"):
@@ -96,14 +108,6 @@ def load_version_defaults():
             continue
         os.environ[key] = value
     return values
-
-
-def default_build_version():
-    if not SETTINGS_SERVICE.is_file():
-        return ""
-    text = SETTINGS_SERVICE.read_text(encoding="utf-8", errors="replace")
-    m = re.search(r'pub const BUILD_VERSION: &str = "([^"]+)"', text)
-    return m.group(1) if m else ""
 
 
 def _first_value(cli_value, env_keys, config_value=None, fallback=""):
@@ -118,18 +122,91 @@ def _first_value(cli_value, env_keys, config_value=None, fallback=""):
     return fallback
 
 
-def resolve_build_version(cli_value=None, prefix="package", required=True):
+def encode_et_version(et_version):
+    """把 EasyTier 版本 x.y.z 编码为 6 位 base36（与 version-util.sh -x 一致）。"""
+    raw = str(et_version or "").strip().lstrip("vV")
+    m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", raw)
+    if not m:
+        raise ValueError("EasyTier 版本格式应为 x.y.z: %s" % et_version)
+    parts = []
+    for text in m.groups():
+        value = int(text)
+        if value < 0 or value > 1295:
+            raise ValueError("EasyTier 版本段超出范围 0-1295: %s" % et_version)
+        chars = []
+        for _ in range(2):
+            chars.append(BASE36_ALPHABET[value % 36])
+            value //= 36
+        parts.append("".join(reversed(chars)))
+    return "".join(parts)
+
+
+def prerelease_suffix(now=None):
+    """第 4 段预发布后缀（所有平台统一使用）：分钟级 Unix 时间戳取后 6 位。
+
+    与旧 build-info.sh 公式一致，满足飞牛等系统版本号规范。
+    """
+    ts = time.time() if now is None else float(now)
+    return str((int(ts) // 60) % 1000000)
+
+
+def compose_build_version(app_version, et_version, prerelease, suffix=None):
+    app = str(app_version or "").strip()
+    if not re.fullmatch(r"\d+\.\d+", app):
+        raise ValueError("应用主版本号格式应为 X.Y: %s" % app_version)
+    try:
+        et_raw = encode_et_version(et_version)
+    except ValueError as exc:
+        raise ValueError(str(exc))
+    version = "%s.%s" % (app, et_raw)
+    if prerelease:
+        tail = str(suffix).strip() if suffix is not None else prerelease_suffix()
+        if not tail:
+            tail = prerelease_suffix()
+        if not re.fullmatch(r"\d+", tail):
+            raise ValueError("预发布后缀必须为数字: %s" % tail)
+        version = "%s-%s" % (version, tail)
+    return version
+
+
+def resolve_app_version(cli_value=None, prefix="package", required=True):
     load_version_defaults()
-    value = _first_value(
-        cli_value,
-        ("EUI_BUILD_VERSION", "EUI_APP_VERSION", "BUILD_VER"),
-        fallback="",
-    )
-    if not value:
-        value = default_build_version()
+    value = _first_value(cli_value, ("EUI_APP_VERSION",), fallback="")
+    if value and not re.fullmatch(r"\d+\.\d+", value):
+        fail(prefix, "应用主版本号格式应为 X.Y: %s" % value)
     if not value and required:
-        fail(prefix, "无法确定应用版本号；请传 --version 或设置 version.env 的 EUI_BUILD_VERSION")
+        fail(prefix, "无法确定应用主版本号；请设置 version.env 的 EUI_APP_VERSION（格式 X.Y）")
     return value
+
+
+def resolve_prerelease(cli_value=None, prefix="package"):
+    load_version_defaults()
+    raw = _first_value(cli_value, ("EUI_PRERELEASE",), fallback="false")
+    text = str(raw).strip().lower()
+    if text in ("1", "true", "yes", "on"):
+        return True
+    if text in ("0", "false", "no", "off", ""):
+        return False
+    fail(prefix, "EUI_PRERELEASE 必须为 true/false: %s" % raw)
+
+
+def resolve_build_version(cli_value=None, prefix="package", required=True,
+                          et_version=None, prerelease=None, app_version=None):
+    if cli_value is not None and str(cli_value).strip():
+        return str(cli_value).strip()
+    app = str(app_version).strip() if app_version is not None else ""
+    if not app:
+        app = resolve_app_version(None, prefix=prefix, required=required)
+    if not app:
+        return ""
+    et = str(et_version).strip() if et_version is not None else ""
+    if not et:
+        et = resolve_et_version(None)
+    pre = prerelease if prerelease is not None else resolve_prerelease(None, prefix=prefix)
+    try:
+        return compose_build_version(app, et, pre)
+    except ValueError as exc:
+        fail(prefix, str(exc))
 
 
 def resolve_et_version(cli_value=None, fallback="2.7.1"):
@@ -145,7 +222,11 @@ def resolve_version_code(cli_value=None):
     load_version_defaults()
     value = _first_value(
         cli_value,
-        ("EUI_VERSION_CODE", "ANDROID_VERSION_CODE"),
+        (
+            "EUI_ANDROID_VERSION_CODE",
+            "EUI_VERSION_CODE",
+            "ANDROID_VERSION_CODE",
+        ),
         fallback="1",
     )
     try:
@@ -280,7 +361,7 @@ def copy_tree(src, dst):
             shutil.copy2(os.path.join(dirpath, name), str(target_dir / name))
 
 
-def read_ffi_meta_version(lib_path):
+def _read_ffi_meta_version(lib_path):
     lib_path = Path(lib_path)
     for meta_name in ("BUILD_INFO.txt", "ffi-version.txt"):
         meta = lib_path.parent / meta_name
@@ -303,7 +384,7 @@ def read_ffi_meta_version(lib_path):
     return None
 
 
-def detect_ffi_version_from_file(path):
+def _detect_ffi_version_from_file(path):
     path = Path(path)
     if not path.is_file():
         return None
@@ -314,12 +395,17 @@ def detect_ffi_version_from_file(path):
     m = FFI_VERSION_RE.search(data)
     if m:
         return m.group(1).decode("ascii", errors="replace")
-    return read_ffi_meta_version(path)
+    return _read_ffi_meta_version(path)
 
 
 def detect_ffi_version(paths):
+    """从候选 FFI 库路径按顺序识别 EasyTier FFI 版本号。
+
+    对每个路径先扫描二进制内嵌版本串，再回退读取同目录 BUILD_INFO.txt /
+    ffi-version.txt。找到首个可用版本即返回；全部失败返回空字符串。
+    """
     for path in paths:
-        version = detect_ffi_version_from_file(path)
+        version = _detect_ffi_version_from_file(path)
         if version:
             return version
     return ""

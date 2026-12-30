@@ -11,7 +11,7 @@ on:
         type: string
         required: false
         default: ""
-      version_code:
+      android_version_code:
         type: string
         required: false
         default: ""
@@ -25,15 +25,15 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "APK 应用版本号（留空读取 version.env 的 EUI_BUILD_VERSION）"
+        description: "APK 应用版本号完整覆盖（留空按 version.env 自动生成）"
         required: false
         default: ""
       et_version:
         description: "EasyTier 版本（留空读取 version.env 的 EUI_ET_VERSION；FFI 源码 ref 自动为 v<et_version>）"
         required: false
         default: ""
-      version_code:
-        description: "Android versionCode（留空读取 version.env 的 EUI_VERSION_CODE）"
+      android_version_code:
+        description: "Android versionCode（留空读取 version.env 的 EUI_ANDROID_VERSION_CODE）"
         required: false
         default: ""
       build_type:
@@ -75,7 +75,7 @@ jobs:
     outputs:
       version: ${{ steps.resolve.outputs.version }}
       et_version: ${{ steps.resolve.outputs.et_version }}
-      version_code: ${{ steps.resolve.outputs.version_code }}
+      android_version_code: ${{ steps.resolve.outputs.android_version_code }}
     steps:
       - uses: actions/checkout@v4
       - name: Resolve unified versions
@@ -83,13 +83,13 @@ jobs:
         env:
           INPUT_VERSION: ${{ inputs.version || '' }}
           INPUT_ET_VERSION: ${{ inputs.et_version || '' }}
-          INPUT_VERSION_CODE: ${{ inputs.version_code || '' }}
+          INPUT_ANDROID_VERSION_CODE: ${{ inputs.android_version_code || '' }}
         run: |
           set -euo pipefail
           ARGS=(--github-output)
           if [ -n "${INPUT_VERSION:-}" ]; then ARGS+=(--version "$INPUT_VERSION"); fi
           if [ -n "${INPUT_ET_VERSION:-}" ]; then ARGS+=(--et-version "$INPUT_ET_VERSION"); fi
-          if [ -n "${INPUT_VERSION_CODE:-}" ]; then ARGS+=(--version-code "$INPUT_VERSION_CODE"); fi
+          if [ -n "${INPUT_ANDROID_VERSION_CODE:-}" ]; then ARGS+=(--android-version-code "$INPUT_ANDROID_VERSION_CODE"); fi
           python3 tools/package/version_info.py "${ARGS[@]}"
 
   build-ffi:
@@ -173,7 +173,7 @@ jobs:
         env:
           INPUT_VERSION: ${{ needs.version-info.outputs.version }}
           INPUT_ET_VERSION: ${{ needs.version-info.outputs.et_version }}
-          INPUT_VERSION_CODE: ${{ needs.version-info.outputs.version_code }}
+          INPUT_ANDROID_VERSION_CODE: ${{ needs.version-info.outputs.android_version_code }}
           INPUT_BUILD_TYPE: ${{ inputs.build_type || 'release' }}
           APK_KEYSTORE_BASE64: ${{ secrets.APK_KEYSTORE_BASE64 }}
         run: |
@@ -184,7 +184,7 @@ jobs:
             --out-dir artifacts/android
             --version "$INPUT_VERSION"
             --et-version "$INPUT_ET_VERSION"
-            --version-code "$INPUT_VERSION_CODE"
+            --android-version-code "$INPUT_ANDROID_VERSION_CODE"
           )
           bash tools/package/package-android.sh "${ARGS[@]}"
 

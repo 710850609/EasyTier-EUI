@@ -3,7 +3,7 @@
 # DEPRECATED for release artifacts: Ubuntu 22.04 apt cross toolchains link
 # against glibc 2.35, not the required glibc 2.28 baseline. CI release builds
 # now use tools/ci/run-linux-glibc228.sh with .github/docker/rust-glibc228.Dockerfile
-# (Debian 10 buster, glibc 2.28). This script is kept only for non-release
+# (pinned Debian 10.13, glibc 2.28). This script is kept only for non-release
 # local experiments on Ubuntu 22.04.
 # Install GNU glibc cross toolchains from Ubuntu apt and export Rust/cc-rs
 # cross build variables to $GITHUB_ENV.

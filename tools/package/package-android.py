@@ -6,7 +6,7 @@
 - 构建 `libeui_android.so`（cargo-ndk，指定 ABI）
 - 集成本地/CI 提供的 `libeasytier_ffi.so`（`jniLibs/<abi>/` 或 `--ffi-dir`）
 - 解析并写入**内置 FFI 版本号**（Rust `EUI_FFI_VERSION` 构建期注入，替代 Python `_FFI_LIB_VERSION`）
-- 写入 **APK 版本号**（Gradle `versionName` / `versionCode` 与 Rust `EUI_BUILD_VERSION` 同步）
+- 写入 **APK 版本号**（Gradle `versionName` / `versionCode` 与 Rust 构建期注入的最终版本号同步）
 - Gradle 打包并按 ABI 收集 APK 到 `artifacts/android/<build-type>/`
 
 用法示例：
@@ -15,17 +15,16 @@
 
   # 指定版本，构建 release + debug（FFI 实际版本自动从 libeasytier_ffi.so / BUILD_INFO.txt 识别）
   python tools/package/package-android.py \
-      --version 2.7.020701-957009 \
+      --version 3.0.020701-123456 \
       --build-type both --offline
 
   # GitHub Actions：FFI 由 build-ffi.yml 产出并解压到 ffi-libs/<abi>/
   python3 tools/package/package-android.py --build-type release \
       --ffi-dir ffi-libs --out-dir artifacts/android
 
-环境变量（也可通过参数覆盖）：
-  EUI_BUILD_VERSION / BUILD_VER    APK versionName 与内置 build_version
-  EUI_ET_VERSION                   EasyTier 内核版本（用于 FFI 兼容校验；FFI ref 自动为 v<et_version>）
-  EUI_VERSION_CODE                 Android versionCode（默认 1）
+版本来源（也可通过参数覆盖）：
+  version.env                      EUI_APP_VERSION / EUI_ET_VERSION / EUI_PRERELEASE 自动生成最终版本号
+  EUI_ANDROID_VERSION_CODE         Android versionCode（默认 1；兼容 EUI_VERSION_CODE / ANDROID_VERSION_CODE）
   EUI_ABIS                         逗号分隔 ABI（默认 arm64-v8a,x86_64）
   ANDROID_NDK_HOME / ANDROID_HOME / ANDROID_SDK_ROOT
   JAVA_HOME
@@ -42,6 +41,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from package_common import (  # noqa: E402
+    detect_ffi_version,
     et_versions_compatible,
     load_version_defaults,
     resolve_build_version,
@@ -55,9 +55,6 @@ RUST_DIR = ROOT / "rust"
 ANDROID_DIR = ROOT / "android-rust"
 APP_GRADLE = ANDROID_DIR / "app" / "build.gradle"
 JNI_DIR = ANDROID_DIR / "app" / "src" / "main" / "jniLibs"
-SETTINGS_SERVICE = (
-    RUST_DIR / "crates" / "control" / "eui-service" / "src" / "settings_service.rs"
-)
 
 # ABI -> (Rust target triple, release asset 架构名)
 ABI_TARGETS = {
@@ -69,11 +66,6 @@ ABI_TARGETS = {
 
 FFI_LIB_NAME = "libeasytier_ffi.so"
 JNI_LIB_NAME = "libeui_android.so"
-
-# FFI 二进制内嵌的 EasyTier 版本串（如 2.7.1-0d9c52b1-20261115）
-FFI_VERSION_RE = re.compile(
-    rb"(\d+\.\d+\.\d+-[0-9a-fA-F]{6,40}(?:-\d{8})?)"
-)
 
 
 def log(msg):
@@ -132,16 +124,6 @@ def detect_android_ndk():
         if versions:
             return str(versions[0])
     return None
-
-
-def default_build_version():
-    if not SETTINGS_SERVICE.exists():
-        fail("找不到 %s，无法读取默认 BUILD_VERSION" % SETTINGS_SERVICE)
-    text = SETTINGS_SERVICE.read_text(encoding="utf-8", errors="replace")
-    m = re.search(r'pub const BUILD_VERSION: &str = "([^"]+)"', text)
-    if not m:
-        fail("无法从 settings_service.rs 解析 BUILD_VERSION，请传 --version")
-    return m.group(1)
 
 
 def parse_abis(raw):
@@ -203,47 +185,6 @@ def prepare_ffi_libs(abis, ffi_dir):
         "%s=%d B" % (abi, (JNI_DIR / abi / FFI_LIB_NAME).stat().st_size)
         for abi in abis
     ))
-
-
-def read_ffi_meta_version(lib_path):
-    for meta_name in ("BUILD_INFO.txt", "ffi-version.txt"):
-        meta = lib_path.parent / meta_name
-        if not meta.is_file():
-            continue
-        kv = {}
-        for line in meta.read_text(encoding="utf-8", errors="replace").splitlines():
-            if "=" in line:
-                k, v = line.split("=", 1)
-                kv[k.strip()] = v.strip()
-        if meta_name == "ffi-version.txt" and kv.get("ffi_version"):
-            return kv["ffi_version"].lstrip("v")
-        source_version = kv.get("source_version") or kv.get("version")
-        source_commit = kv.get("source_commit") or kv.get("commit")
-        if source_version:
-            source_version = source_version.lstrip("v")
-            if source_commit:
-                return "%s-%s" % (source_version, source_commit[:8])
-            return source_version
-    return None
-
-
-def detect_ffi_version(abis):
-    """从内置 FFI 二进制/元数据提取版本号（旧 workflow: v<ET>-<commit> 风格）。"""
-    for abi in abis:
-        lib = JNI_DIR / abi / FFI_LIB_NAME
-        if not lib.is_file():
-            continue
-        try:
-            data = lib.read_bytes()
-        except OSError:
-            data = b""
-        m = FFI_VERSION_RE.search(data)
-        if m:
-            return m.group(1).decode("ascii", errors="replace")
-        meta_ver = read_ffi_meta_version(lib)
-        if meta_ver:
-            return meta_ver
-    return None
 
 
 def run_cmd(cmd, cwd, env):
@@ -420,8 +361,8 @@ def main():
         "--version",
         "--build-version",
         dest="build_version",
-        default=os.environ.get("EUI_BUILD_VERSION") or os.environ.get("BUILD_VER") or "",
-        help="APK versionName / 内置 build_version（默认读取 settings_service.rs BUILD_VERSION）",
+        default=None,
+        help="已解析完整版本号覆盖（留空由 EUI_APP_VERSION/EUI_ET_VERSION/EUI_PRERELEASE 自动生成）",
     )
     parser.add_argument(
         "--et-version",
@@ -430,8 +371,10 @@ def main():
     )
     parser.add_argument(
         "--version-code",
-        default=os.environ.get("EUI_VERSION_CODE") or "1",
-        help="Android versionCode（默认 1）",
+        "--android-version-code",
+        dest="version_code",
+        default=None,
+        help="Android versionCode（覆盖 version.env 的 EUI_ANDROID_VERSION_CODE，默认 1）",
     )
     parser.add_argument(
         "--abis",
@@ -508,14 +451,17 @@ def main():
         build_types = ["debug"]
         rust_profile = "debug"
 
-    build_version = resolve_build_version(args.build_version, prefix="package-android")
     et_version = resolve_et_version(args.et_version)
+    build_version = resolve_build_version(
+        args.build_version, prefix="package-android", et_version=et_version
+    )
     prepare_ffi_libs(abis, args.ffi_dir)
 
-    ffi_version = detect_ffi_version(abis) or ""
+    ffi_paths = [JNI_DIR / abi / FFI_LIB_NAME for abi in abis]
+    ffi_version = detect_ffi_version(ffi_paths)
     if not ffi_version:
         fail(
-            "无法从 %s 或同目录 BUILD_INFO.txt 自动识别内置 FFI 版本号"
+            "无法从 %s 或同目录 BUILD_INFO.txt / ffi-version.txt 自动识别内置 FFI 版本号"
             % FFI_LIB_NAME
         )
     if not et_versions_compatible(et_version, ffi_version):
@@ -531,7 +477,7 @@ def main():
     env["EUI_BUILD_VERSION"] = build_version
     env["EUI_ET_VERSION"] = et_version
     env["EUI_FFI_VERSION"] = ffi_version
-    env["EUI_VERSION_CODE"] = str(version_code)
+    env["EUI_ANDROID_VERSION_CODE"] = str(version_code)
     env["EUI_ABIS"] = ",".join(abis)
     ndk = detect_android_ndk()
     if ndk and not env.get("ANDROID_NDK_HOME"):

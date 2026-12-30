@@ -1,16 +1,20 @@
 name: Rust build (release)
 
 # 统一发布构建入口：版本号与 EasyTier 版本读取仓库根目录 version.env，
-# 也可通过 workflow_dispatch 的 version / et_version 覆盖。
+# 也可通过 workflow_dispatch 的 app_version / et_version / prerelease 覆盖。
 on:
   workflow_dispatch:
     inputs:
-      version:
-        description: "应用版本号（留空读取 version.env 的 EUI_BUILD_VERSION）"
+      app_version:
+        description: "应用主版本号 X.Y（留空读取 version.env 的 EUI_APP_VERSION）"
         required: false
         default: ""
       et_version:
         description: "EasyTier 版本（留空读取 version.env 的 EUI_ET_VERSION）"
+        required: false
+        default: ""
+      prerelease:
+        description: "是否预发布 true/false（留空读取 version.env 的 EUI_PRERELEASE）"
         required: false
         default: ""
       publish_release:
@@ -37,19 +41,22 @@ jobs:
     outputs:
       version: ${{ steps.resolve.outputs.version }}
       et_version: ${{ steps.resolve.outputs.et_version }}
-      version_code: ${{ steps.resolve.outputs.version_code }}
+      prerelease: ${{ steps.resolve.outputs.prerelease }}
+      android_version_code: ${{ steps.resolve.outputs.android_version_code }}
     steps:
       - uses: actions/checkout@v4
       - name: Resolve unified versions
         id: resolve
         env:
-          INPUT_VERSION: ${{ github.event.inputs.version || '' }}
+          INPUT_APP_VERSION: ${{ github.event.inputs.app_version || '' }}
           INPUT_ET_VERSION: ${{ github.event.inputs.et_version || '' }}
+          INPUT_PRERELEASE: ${{ github.event.inputs.prerelease || '' }}
         run: |
           set -euo pipefail
           ARGS=(--github-output)
-          if [ -n "${INPUT_VERSION:-}" ]; then ARGS+=(--version "$INPUT_VERSION"); fi
+          if [ -n "${INPUT_APP_VERSION:-}" ]; then ARGS+=(--app-version "$INPUT_APP_VERSION"); fi
           if [ -n "${INPUT_ET_VERSION:-}" ]; then ARGS+=(--et-version "$INPUT_ET_VERSION"); fi
+          if [ -n "${INPUT_PRERELEASE:-}" ]; then ARGS+=(--prerelease "$INPUT_PRERELEASE"); fi
           python3 tools/package/version_info.py "${ARGS[@]}"
 
   build-frontend:
@@ -168,11 +175,20 @@ jobs:
           toolchain: "1.100.1"
           target: ${{ matrix.target }}
 
+      - name: Cache glibc 2.28 Rust target
+        if: matrix.libc == 'glibc'
+        uses: actions/cache@v4
+        with:
+          path: rust/target/${{ matrix.target }}
+          key: ${{ runner.os }}-glibc228-${{ matrix.target }}-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-glibc228-${{ matrix.target }}-
+
       - name: Set up Docker Buildx (glibc 2.28)
         if: matrix.libc == 'glibc'
         uses: docker/setup-buildx-action@v3
 
-      - name: Build glibc 2.28 environment image (Debian buster)
+      - name: Build pinned glibc 2.28 environment image (Debian 10.13)
         if: matrix.libc == 'glibc'
         uses: docker/build-push-action@v5
         with:
@@ -202,6 +218,14 @@ jobs:
           python3 tools/ci/check_linux_binary.py \
             "rust/target/${{ matrix.target }}/release/eui" \
             --libc glibc --max-glibc 2.28
+
+      - name: Smoke test glibc 2.28 eui (x86_64)
+        if: matrix.libc == 'glibc' && matrix.arch == 'x86_64'
+        run: |
+          set -euo pipefail
+          bash tools/ci/run-linux-glibc228.sh --run \
+            bash tools/ci/smoke-linux-eui.sh \
+            "rust/target/${{ matrix.target }}/release/eui"
 
       - name: Package Linux (unified script)
         if: matrix.kind == 'linux'
@@ -348,7 +372,7 @@ jobs:
     with:
       version: ${{ needs.version-info.outputs.version }}
       et_version: ${{ needs.version-info.outputs.et_version }}
-      version_code: ${{ needs.version-info.outputs.version_code }}
+      android_version_code: ${{ needs.version-info.outputs.android_version_code }}
       build_type: release
     secrets: inherit
 
@@ -390,6 +414,7 @@ jobs:
         with:
           tag_name: ${{ github.event_name == 'push' && github.ref_name || format('v{0}', needs.version-info.outputs.version) }}
           name: ${{ needs.version-info.outputs.version }}
+          prerelease: ${{ needs.version-info.outputs.prerelease == 'true' }}
           body: |
             EasyTier-EUI ${{ needs.version-info.outputs.version }} (EasyTier ${{ needs.version-info.outputs.et_version }})
           files: release/*
