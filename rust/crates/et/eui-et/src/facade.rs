@@ -32,11 +32,6 @@ impl EtFacade {
         self.inner.system_service()
     }
 
-    /// 清理旧版错误注册的系统服务时使用的底层控制能力。
-    pub fn system_service_for_cleanup(&self) -> Option<&dyn SystemServiceControl> {
-        self.inner.system_service_for_cleanup()
-    }
-
     /// 是否支持多实例（Process 恒支持；FFI 由适配器能力决定，Android 2.7.1+ 共享虚拟网卡）。
     pub fn supports_multi_instance(&self) -> bool {
         self.inner.supports_multi_instance()

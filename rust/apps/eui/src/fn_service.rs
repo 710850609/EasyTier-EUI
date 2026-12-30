@@ -25,13 +25,12 @@ pub fn run_cli(action: Option<&str>) -> ExitCode {
                 ExitCode::FAILURE
             }
         },
-        "start" => finish(with_instance_service(&layout, |instances, stun, facade| {
-            fnos::start(&layout, instances, stun, facade)
+        "start" => finish(with_instance_service(&layout, |instances, stun| {
+            fnos::start(&layout, instances, stun)
         })),
-        "stop" => finish(with_instance_service(
-            &layout,
-            |instances, stun, _facade| fnos::stop(&layout, instances, stun),
-        )),
+        "stop" => finish(with_instance_service(&layout, |instances, stun| {
+            fnos::stop(&layout, instances, stun)
+        })),
         _ => {
             eprintln!("unknown fn-service action: {action}");
             eprintln!("usage: eui fn-service [start|stop|status]");
@@ -42,11 +41,7 @@ pub fn run_cli(action: Option<&str>) -> ExitCode {
 
 fn with_instance_service<T>(
     layout: &Layout,
-    f: impl FnOnce(
-        &InstanceService<'_>,
-        &StunService,
-        &eui_et::EtFacade,
-    ) -> Result<T, eui_domain::CoreError>,
+    f: impl FnOnce(&InstanceService<'_>, &StunService) -> Result<T, eui_domain::CoreError>,
 ) -> Result<T, String> {
     let ext = if cfg!(target_os = "windows") {
         ".exe"
@@ -58,7 +53,7 @@ fn with_instance_service<T>(
     let facade = crate::compose::compose_auto(layout, &cli, &core).map_err(|e| e.to_string())?;
     let instances = InstanceService::new(layout, &facade);
     let stun = StunService::new(layout);
-    f(&instances, &stun, &facade).map_err(|e| e.to_string())
+    f(&instances, &stun).map_err(|e| e.to_string())
 }
 
 fn finish(result: Result<(), String>) -> ExitCode {

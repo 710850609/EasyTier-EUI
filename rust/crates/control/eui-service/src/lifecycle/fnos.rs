@@ -2,18 +2,15 @@
 //!
 //! - `status`：读取 `fn_check.txt` 中的开机标识，与当前 boot_id 比较；
 //!   返回 0 表示运行中（含旧版开机时间数字迁移），3 表示未运行。
-//! - `start`：清理旧版错误注册的系统服务，启动自启实例与 STUN，写入开机标识。
+//! - `start`：启动自启实例与 STUN，写入开机标识。
 //! - `stop`：停止实例与 STUN，删除开机标识文件。
 
 use std::path::Path;
 
 use eui_config::Layout;
 use eui_domain::CoreError;
-use eui_et::adapter::ServiceStatus;
-use eui_et::EtFacade;
 use eui_platform::boot;
 
-use crate::et_run_info;
 use crate::service::InstanceService;
 use crate::stun::StunService;
 
@@ -61,11 +58,9 @@ pub fn start(
     layout: &Layout,
     instances: &InstanceService<'_>,
     stun: &StunService,
-    facade: &EtFacade,
 ) -> Result<(), CoreError> {
     std::fs::create_dir_all(layout.config_dir())?;
     std::fs::create_dir_all(layout.data_dir())?;
-    cleanup_legacy_system_service(layout, facade)?;
     instances.start_all()?;
     stun.start_enable();
     let current = boot::boot_identity()?;
@@ -87,72 +82,6 @@ pub fn stop(
         Err(e) => Err(CoreError::Io(e)),
     }
 }
-
-fn is_standard_app() -> bool {
-    if let Ok(app) = std::env::var("TRIM_APPNAME") {
-        if !app.is_empty() {
-            return app == "EasyTier-EUI";
-        }
-    }
-    std::env::current_exe()
-        .ok()
-        .map(|p| p.to_string_lossy().contains("/EasyTier-EUI/"))
-        .unwrap_or(false)
-}
-
-/// 修复旧版 3.0 错误注册的系统服务（仅标准版 `EasyTier-EUI`）。
-fn cleanup_legacy_system_service(layout: &Layout, facade: &EtFacade) -> Result<(), CoreError> {
-    if !is_standard_app() {
-        return Ok(());
-    }
-    if let Some(control) = facade.system_service_for_cleanup() {
-        if let Ok(status) = control.service_status() {
-            if status != ServiceStatus::NotInstalled {
-                let _ = control.uninstall();
-            }
-        }
-    }
-    for (profile, info) in et_run_info::get_all(layout) {
-        if info.use_system_service {
-            et_run_info::save(layout, &profile, None, None, Some(false), None)?;
-        }
-    }
-    terminate_legacy_core_processes();
-    Ok(())
-}
-
-#[cfg(target_os = "linux")]
-fn terminate_legacy_core_processes() {
-    const LEGACY_CORE_MARKER: &str = "/var/apps/EasyTier-EUI/target/bin/easytier-core";
-    let self_pid = std::process::id();
-    let Ok(entries) = std::fs::read_dir("/proc") else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let Some(pid) = name.to_string_lossy().parse::<u32>().ok() else {
-            continue;
-        };
-        if pid == self_pid {
-            continue;
-        }
-        let Ok(cmdline) = std::fs::read(entry.path().join("cmdline")) else {
-            continue;
-        };
-        let matched = cmdline
-            .split(|b| *b == 0)
-            .any(|arg| String::from_utf8_lossy(arg).contains(LEGACY_CORE_MARKER));
-        if matched {
-            // SAFETY: 仅向精确匹配旧版 EasyTier-EUI 核心路径的进程发送 SIGKILL。
-            unsafe {
-                libc::kill(pid as libc::pid_t, libc::SIGKILL);
-            }
-        }
-    }
-}
-
-#[cfg(not(target_os = "linux"))]
-fn terminate_legacy_core_processes() {}
 
 #[cfg(test)]
 mod tests {

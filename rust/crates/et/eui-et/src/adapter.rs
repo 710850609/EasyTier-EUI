@@ -34,11 +34,6 @@ pub trait EtAdapter: Send + Sync {
         None
     }
 
-    /// 清理旧版错误注册的系统服务时使用的底层控制能力（不受平台禁用影响）。
-    fn system_service_for_cleanup(&self) -> Option<&dyn SystemServiceControl> {
-        None
-    }
-
     fn get_version(&self) -> Result<String, CoreError>;
     fn start_network(&self, toml_path: &Path, instance: &InstanceId) -> Result<(), CoreError>;
     fn stop_network(&self, instance: &InstanceId) -> Result<(), CoreError>;

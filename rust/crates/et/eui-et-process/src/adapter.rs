@@ -118,10 +118,6 @@ impl EtAdapter for ProcessAdapter {
         }
     }
 
-    fn system_service_for_cleanup(&self) -> Option<&dyn SystemServiceControl> {
-        Some(self)
-    }
-
     fn get_version(&self) -> Result<String, CoreError> {
         // 对齐 `CoreForegroundAdapter.get_version`：`app_settings.et_version` 优先于二进制 `--version`。
         if let Ok(settings) = eui_config::settings::AppSettings::load(&self.layout.setting_file()) {
@@ -401,7 +397,7 @@ mod tests {
     }
 
     #[test]
-    fn fnos_disables_system_service_but_keeps_cleanup_control() {
+    fn fnos_disables_system_service() {
         let dir = std::env::temp_dir().join(format!(
             "eui-process-adapter-svc-{}-{}",
             std::process::id(),
@@ -417,11 +413,9 @@ mod tests {
         let disabled =
             ProcessAdapter::new_with_system_service(&cli, &core, Layout::new(&dir), false);
         assert!(disabled.system_service().is_none());
-        assert!(disabled.system_service_for_cleanup().is_some());
 
         let enabled = ProcessAdapter::new_with_system_service(&cli, &core, Layout::new(&dir), true);
         assert!(enabled.system_service().is_some());
-        assert!(enabled.system_service_for_cleanup().is_some());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

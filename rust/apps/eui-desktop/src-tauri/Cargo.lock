@@ -1018,6 +1018,7 @@ dependencies = [
  "eui-config",
  "eui-domain",
  "eui-et",
+ "eui-platform",
  "eui-process",
  "rand",
  "serde",
