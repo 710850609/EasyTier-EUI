@@ -200,6 +200,9 @@ pub fn start_http_server(layout: Layout, options: ServeOptions) -> Result<Runnin
 #[cfg(feature = "serve")]
 pub fn run_serve_cli() -> ExitCode {
     let layout = layout_from_env();
+    if let Err(e) = layout.ensure_runtime_dirs() {
+        eprintln!("eui serve: prepare runtime dirs error: {e}");
+    }
     let file_cfg = load_file_config(&layout);
     let settings =
         eui_config::settings::AppSettings::load(&layout.setting_file()).unwrap_or_default();
@@ -311,6 +314,9 @@ pub fn run_serve_cli() -> ExitCode {
 #[cfg(feature = "cgi")]
 pub fn run_cgi_cli() -> ExitCode {
     let layout = layout_from_env();
+    if let Err(e) = layout.ensure_runtime_dirs() {
+        eprintln!("eui cgi: prepare runtime dirs error: {e}");
+    }
     let file_cfg = load_file_config(&layout);
     let settings =
         eui_config::settings::AppSettings::load(&layout.setting_file()).unwrap_or_default();

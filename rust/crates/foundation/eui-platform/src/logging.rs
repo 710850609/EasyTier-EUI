@@ -131,9 +131,22 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for SizeRotatingMakeWriter {
 
 /// 初始化全局日志（幂等：已初始化时不报错不 panic）。滚动 5MB×5，支持运行时 `set_log_level`。
 pub fn init_logging(log_dir: &Path, level: tracing::Level) {
-    let _ = fs::create_dir_all(log_dir);
-    let Ok(writer) = SizeRotatingMakeWriter::for_app_log(log_dir) else {
+    if let Err(e) = fs::create_dir_all(log_dir) {
+        eprintln!(
+            "eui logging: create log dir failed ({}): {e}",
+            log_dir.display()
+        );
         return;
+    }
+    let writer = match SizeRotatingMakeWriter::for_app_log(log_dir) {
+        Ok(writer) => writer,
+        Err(e) => {
+            eprintln!(
+                "eui logging: open app.log failed ({}): {e}",
+                log_dir.display()
+            );
+            return;
+        }
     };
     let filter = EnvFilter::builder()
         .with_default_directive(LevelFilter::from_level(level).into())

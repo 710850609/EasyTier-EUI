@@ -61,6 +61,7 @@ pub fn start(
 ) -> Result<(), CoreError> {
     std::fs::create_dir_all(layout.config_dir())?;
     std::fs::create_dir_all(layout.data_dir())?;
+    std::fs::create_dir_all(layout.log_dir())?;
     instances.start_all()?;
     stun.start_enable();
     let current = boot::boot_identity()?;

@@ -5,6 +5,7 @@ set -e
 
 source /var/apps/${TRIM_APPNAME}/cmd/common.sh
 
+ensure_runtime_dirs
 mkdir -p "$(dirname "${LOG_FILE}")"
 log_msg "EasyTier-EUI 安装完成（Rust 后端，无需初始化 Python 虚拟环境）"
 

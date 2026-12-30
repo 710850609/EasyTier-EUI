@@ -90,30 +90,38 @@ impl PlatformPaths {
                 .ok()
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| DEFAULT_TRIM_APPNAME.to_string());
-            let appdest = std::env::var("TRIM_APPDEST")
-                .unwrap_or_else(|_| format!("/var/apps/{app_name}/target"));
-            let pkgvar = std::env::var("TRIM_PKGVAR")
-                .unwrap_or_else(|_| format!("/var/apps/{app_name}/var"));
-            let share_dir = std::env::var("TRIM_SHARE_DIR")
-                .unwrap_or_else(|_| format!("/var/apps/{app_name}/shares/{app_name}"));
-            let config_dir = env_path("CONFIG_DIR")
-                .unwrap_or_else(|| PathBuf::from(format!("{share_dir}/configs")));
-            let core_dir =
-                env_path("CORE_DIR").unwrap_or_else(|| PathBuf::from(format!("{appdest}/bin")));
-            let data_dir = env_path("DATA_DIR").unwrap_or_else(|| PathBuf::from(&pkgvar));
-            let log_dir =
-                env_path("LOG_DIR").unwrap_or_else(|| PathBuf::from(format!("{pkgvar}/logs")));
-            let base_dir = base_override.unwrap_or_else(|| PathBuf::from(&pkgvar));
+            let appdest = env_path("TRIM_APPDEST")
+                .unwrap_or_else(|| PathBuf::from(format!("/var/apps/{app_name}/target")));
+            let pkgvar = env_path("TRIM_PKGVAR")
+                .unwrap_or_else(|| PathBuf::from(format!("/var/apps/{app_name}/var")));
+            let share_dir = env_path("TRIM_SHARE_DIR")
+                .or_else(|| {
+                    env_path("TRIM_DATA_SHARE_PATHS").and_then(|paths| {
+                        paths
+                            .to_string_lossy()
+                            .split(':')
+                            .find(|part| !part.trim().is_empty())
+                            .map(|part| PathBuf::from(part.trim()))
+                    })
+                })
+                .unwrap_or_else(|| {
+                    PathBuf::from(format!("/var/apps/{app_name}/shares/{app_name}"))
+                });
+            let config_dir = env_path("CONFIG_DIR").unwrap_or_else(|| share_dir.join("configs"));
+            let core_dir = env_path("CORE_DIR").unwrap_or_else(|| appdest.join("bin"));
+            let data_dir = env_path("DATA_DIR").unwrap_or_else(|| pkgvar.clone());
+            let log_dir = env_path("LOG_DIR").unwrap_or_else(|| pkgvar.join("logs"));
+            let base_dir = base_override.unwrap_or_else(|| pkgvar.clone());
             return Ok(Self {
                 base_dir,
                 config_dir,
                 core_dir,
                 data_dir,
                 log_dir,
-                frontend_dir: PathBuf::from(format!("{appdest}/frontend")),
+                frontend_dir: appdest.join("frontend"),
                 native_lib_dir: None,
-                upgrade_script_dir: Some(PathBuf::from(format!("{appdest}/backend/assets"))),
-                eui_toml: PathBuf::from(format!("{pkgvar}/eui.toml")),
+                upgrade_script_dir: Some(appdest.join("backend").join("assets")),
+                eui_toml: pkgvar.join("eui.toml"),
                 default_run_host: None,
                 default_run_port: None,
                 is_android: false,

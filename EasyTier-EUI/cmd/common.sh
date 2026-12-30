@@ -18,6 +18,26 @@ ensure_executables() {
 }
 ensure_executables
 
+# 确保运行时数据/日志/配置目录存在，并在生命周期脚本以 root 运行时归还给应用用户。
+ensure_runtime_dirs() {
+    local app_user="${TRIM_USERNAME:-}"
+    local app_group="${TRIM_GROUPNAME:-${app_user}}"
+    if [ -n "${TRIM_PKGVAR:-}" ]; then
+        mkdir -p "${TRIM_PKGVAR}/logs" 2>/dev/null || true
+    fi
+    if [ -n "${TRIM_SHARE_DIR:-}" ]; then
+        mkdir -p "${TRIM_SHARE_DIR}/configs" 2>/dev/null || true
+    fi
+    if [ "$(id -u)" = "0" ] && [ -n "${app_user}" ] && id "${app_user}" >/dev/null 2>&1; then
+        if [ -n "${TRIM_PKGVAR:-}" ] && [ -d "${TRIM_PKGVAR}" ]; then
+            chown -R "${app_user}:${app_group}" "${TRIM_PKGVAR}" 2>/dev/null || true
+        fi
+        if [ -n "${TRIM_SHARE_DIR:-}" ] && [ -d "${TRIM_SHARE_DIR}/configs" ]; then
+            chown -R "${app_user}:${app_group}" "${TRIM_SHARE_DIR}/configs" 2>/dev/null || true
+        fi
+    fi
+}
+
 log_msg() {
     mkdir -p "$(dirname "${LOG_FILE}")" 2>/dev/null || true
     echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "${LOG_FILE}"
