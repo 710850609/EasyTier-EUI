@@ -5,10 +5,24 @@
 # Usage:
 #   run-linux-desktop-2204.sh [package-desktop.sh args...]
 #   run-linux-desktop-2204.sh --run <command> [args...]
-# Image: LINUX_DESKTOP_IMAGE (default: rust-linux-desktop-2204:local)
+# Image: LINUX_DESKTOP_IMAGE (default: rust-linux-desktop-2204:local;
+#        riscv64 target defaults to rust-linux-desktop-riscv64:local)
 set -euo pipefail
 
-image="${LINUX_DESKTOP_IMAGE:-rust-linux-desktop-2204:local}"
+cross_riscv64=0
+for arg in "$@"; do
+  case "$arg" in
+    riscv64gc-unknown-linux-gnu|riscv64-unknown-linux-gnu|*riscv64gc-unknown-linux-gnu|*riscv64-unknown-linux-gnu)
+      cross_riscv64=1
+      ;;
+  esac
+done
+
+if [ "$cross_riscv64" = "1" ]; then
+  image="${LINUX_DESKTOP_IMAGE:-rust-linux-desktop-riscv64:local}"
+else
+  image="${LINUX_DESKTOP_IMAGE:-rust-linux-desktop-2204:local}"
+fi
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$script_dir/../.." && pwd)"
@@ -51,6 +65,19 @@ for var in EUI_BUILD_VERSION EUI_ET_VERSION EUI_FRONTEND_DIST EUI_REQUIRE_FRONTE
     docker_args+=(-e "$var")
   fi
 done
+
+if [ "$cross_riscv64" = "1" ]; then
+  docker_args+=(
+    -e PKG_CONFIG_ALLOW_CROSS=1
+    -e PKG_CONFIG_SYSROOT_DIR=/opt/riscv64-sysroot
+    -e PKG_CONFIG_LIBDIR=/opt/riscv64-sysroot/usr/lib/riscv64-linux-gnu/pkgconfig:/opt/riscv64-sysroot/usr/lib/pkgconfig:/opt/riscv64-sysroot/usr/share/pkgconfig
+    -e CC_riscv64gc_unknown_linux_gnu=/usr/local/bin/eui-riscv64-gcc
+    -e CXX_riscv64gc_unknown_linux_gnu=/usr/local/bin/eui-riscv64-g++
+    -e AR_riscv64gc_unknown_linux_gnu=/usr/local/bin/eui-riscv64-ar
+    -e RANLIB_riscv64gc_unknown_linux_gnu=/usr/local/bin/eui-riscv64-ranlib
+    -e CARGO_TARGET_RISCV64GC_UNKNOWN_LINUX_GNU_LINKER=/usr/local/bin/eui-riscv64-gcc
+  )
+fi
 
 if [ "${1:-}" = "--run" ]; then
   shift

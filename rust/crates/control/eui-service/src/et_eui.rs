@@ -1671,6 +1671,8 @@ mod tests {
         assert!(keys.contains(&"linux-x86_64".to_string()));
         let keys = release_asset_keys(&format!("EasyTier-EUI-linux-aarch64-{ver}.tar.gz"), ver);
         assert!(keys.contains(&"linux-aarch64".to_string()));
+        let keys = release_asset_keys(&format!("EasyTier-EUI-linux-riscv64-{ver}.tar.gz"), ver);
+        assert!(keys.contains(&"linux-riscv64".to_string()));
         // Historical glibc artifact names keep mapping to the generic linux key.
         let keys = release_asset_keys(
             &format!("EasyTier-EUI-linux-glibc-aarch64-{ver}.tar.gz"),
@@ -1712,6 +1714,10 @@ mod tests {
         assert_eq!(
             self_update_asset_keys_for("linux", "desktop", "aarch64", false),
             vec!["linux-aarch64"]
+        );
+        assert_eq!(
+            self_update_asset_keys_for("linux", "desktop", "riscv64", false),
+            vec!["linux-riscv64"]
         );
         assert_eq!(
             self_update_asset_keys_for("linux", "headless", "x86_64", false),

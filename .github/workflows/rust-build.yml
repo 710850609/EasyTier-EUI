@@ -207,6 +207,12 @@ jobs:
             target: aarch64-unknown-linux-gnu
             artifact: EasyTier-EUI-linux-aarch64-*.tar.gz
             linux_desktop: true
+          - name: EasyTier-EUI-linux-riscv64
+            os: ubuntu-24.04
+            target: riscv64gc-unknown-linux-gnu
+            artifact: EasyTier-EUI-linux-riscv64-*.tar.gz
+            linux_desktop: true
+            linux_desktop_riscv64: true
     steps:
       - uses: actions/checkout@v4
 
@@ -239,13 +245,30 @@ jobs:
         if: ${{ !matrix.linux_desktop }}
         run: npm install -g @tauri-apps/cli@^2
 
+      - name: Set up QEMU for RISC-V sysroot build
+        if: ${{ matrix.linux_desktop_riscv64 }}
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: riscv64
+
       - name: Build fixed Linux desktop image (Ubuntu 22.04, glibc 2.35)
-        if: ${{ matrix.linux_desktop }}
+        if: ${{ matrix.linux_desktop && !matrix.linux_desktop_riscv64 }}
         run: |
           set -euo pipefail
           docker build \
             --file .github/docker/rust-linux-desktop-2204.Dockerfile \
             --tag rust-linux-desktop-2204:local \
+            .github/docker
+
+      - name: Build fixed Linux desktop cross image for riscv64 (glibc 2.35 sysroot)
+        if: ${{ matrix.linux_desktop_riscv64 }}
+        env:
+          DOCKER_BUILDKIT: "1"
+        run: |
+          set -euo pipefail
+          docker build \
+            --file .github/docker/rust-linux-desktop-riscv64.Dockerfile \
+            --tag rust-linux-desktop-riscv64:local \
             .github/docker
 
       - name: Package Windows/macOS desktop (Tauri bundler, unified script)

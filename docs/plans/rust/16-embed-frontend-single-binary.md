@@ -15,7 +15,7 @@
 | Windows 桌面 `eui-desktop.exe` | 内嵌 | 否 | 单可执行文件，不再附带 `eui.exe`；唯一 Windows 产物 |
 | macOS 桌面 `.app` | 内嵌 | 否 | 唯一 macOS 产物（`.app.zip`）；不提供 headless 包 |
 | Linux 无头 musl `eui` | 内嵌 | 否 | 单一 musl 静态通用包，无 WebKit/GTK 依赖；无界面，浏览器访问 |
-| Linux 桌面 `eui-desktop` | 内嵌 | 否 | x86_64/aarch64 绿色 tar.gz；固定 Ubuntu 22.04（glibc 2.35）基线，需 GTK3 / WebKitGTK 4.1 / libsoup3 |
+| Linux 桌面 `eui-desktop` | 内嵌 | 否 | x86_64/aarch64/riscv64 绿色 tar.gz；固定 Ubuntu 22.04（glibc 2.35）基线，需 GTK3 / WebKitGTK 4.1 / libsoup3 |
 | OpenWrt / iStoreOS `eui` | 内嵌 | 否 | ipk/apk 只装二进制与 init/config，不复制前端目录 |
 | Android APK | APK assets（现状） | 由 Kotlin 解包到应用私有目录 | 本轮不改动 Android 资源交付方式 |
 | fnOS `.fpk` | 内嵌（标准版 `dist` / 用户版 `dist-user` 分别编译） | 否 | 不再打包 `app/frontend`；旧版未启用内嵌 feature 的包仍可回退外置 `app/frontend` |
@@ -165,7 +165,7 @@ eui = { path = "../eui", default-features = false, features = ["serve", "core-ho
   - Windows 桌面绿化 zip（`EasyTier-EUI-windows-x86_64-<ver>.zip`，唯一 Windows 发布产物）：`EasyTier-EUI/eui-desktop.exe` + `EasyTier-EUI/core/`（`easytier-core.exe` / `easytier-cli.exe` 及运行依赖）+ `README.txt` + `BUILD_INFO.txt`（不再带 `eui.exe` 与 `data/frontend`）；
   - macOS 桌面 zip（`EasyTier-EUI-macos-<arm64|x64>-<ver>.zip`，唯一 macOS 发布产物）：顶层 `EasyTier-EUI.app`，内置 `Contents/Resources/core/`（`ditto` 打包，保留可执行位/符号链接/签名）；
   - Linux 无头 tar.gz（4 架构单一 musl 静态包）：`EasyTier-EUI-linux-headless-<x86_64|aarch64|armv7|riscv64>-<ver>.tar.gz`，内含 `eui` + `core/`（`easytier-core` / `easytier-cli`）+ `eui.toml.example` + `README.txt` + `BUILD_INFO.txt`；
-  - Linux 桌面 tar.gz（x86_64 / aarch64）：`EasyTier-EUI-linux-<arch>-<ver>.tar.gz`，顶层 `EasyTier-EUI/`，内含 `eui-desktop` + `core/` + `README.txt` + `BUILD_INFO.txt`（固定 Ubuntu 22.04 / glibc 2.35 基线，需 GTK3 / WebKitGTK 4.1 / libsoup3）；
+  - Linux 桌面 tar.gz（x86_64 / aarch64 / riscv64）：`EasyTier-EUI-linux-<arch>-<ver>.tar.gz`，顶层 `EasyTier-EUI/`，内含 `eui-desktop` + `core/` + `README.txt` + `BUILD_INFO.txt`（固定 Ubuntu 22.04 / glibc 2.35 基线，需 GTK3 / WebKitGTK 4.1 / libsoup3；riscv64 使用固定 riscv64 sysroot 在 x86_64 交叉编译）；
   - OpenWrt ipk：`/opt/easytier-eui/eui` + init/config/core 目录，无前端目录；默认按 `EUI_ET_VERSION` 内置 `core/easytier-core` / `core/easytier-cli`，`--skip-et-core` / `EUI_BUNDLE_CORE=0` 保留外部 `easytier-core` 依赖模式。
 - `rust-build.yml` 各作业先下载 `frontend-dist` 再执行打包脚本；`rust-ci.yml` quick-gate 构建前端后跑 `cargo test --workspace --all-features`，使内嵌单测覆盖真实 `frontend/dist`。
 - `rust-mips.yml` 在 `cargo build` 前构建前端，并传 `EUI_FRONTEND_DIST`、`EUI_REQUIRE_FRONTEND_EMBED=1` 与 `--features serve,embed-frontend`。

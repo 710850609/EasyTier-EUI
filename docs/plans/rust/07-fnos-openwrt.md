@@ -71,7 +71,7 @@ luci-app-easytier-eui/           # 包构建根（PKG_NAME=luci-app-easytier-eui
 ## 3. Linux 打包基线与运行要求（x86_64 / aarch64 / armv7 / riscv64）
 
 - 无头版：单一 musl（`-unknown-linux-musl`，静态）通用包，**x86_64、aarch64、armv7(armhf)、riscv64(riscv64gc)**，推荐 **musl 1.2.6+**；`EasyTier-EUI-linux-headless-<arch>-<ver>.tar.gz`，`eui serve` + 浏览器，无 WebKitGTK/GTK 依赖，不依赖构建机 glibc。
-- 桌面版：**x86_64、aarch64**，`EasyTier-EUI-linux-<arch>-<ver>.tar.gz`（`eui-desktop` + `core/`），固定 `ubuntu:22.04`（glibc 2.35）镜像内原生架构构建并强制校验最高 `GLIBC_* <= 2.35`，不发布 deb/rpm/AppImage；运行系统需已有 GTK3 / WebKitGTK 4.1（>=2.40）/ libsoup3（Ubuntu 22.04+、Debian 12+ 等）。Debian 10（glibc 2.28，无 WebKitGTK 4.1）仅使用无头 musl 包 + 浏览器。
+- 桌面版：**x86_64、aarch64、riscv64**，`EasyTier-EUI-linux-<arch>-<ver>.tar.gz`（`eui-desktop` + `core/`），固定 `ubuntu:22.04`（glibc 2.35）基线并强制校验最高 `GLIBC_* <= 2.35`：x86_64/aarch64 在对应架构镜像内原生构建，riscv64 在 x86_64 镜像内使用固定 Ubuntu 22.04 riscv64 sysroot 交叉编译；不发布 deb/rpm/AppImage；运行系统需已有 GTK3 / WebKitGTK 4.1（>=2.40）/ libsoup3（Ubuntu 22.04+、Debian 12+ 等）。Debian 10（glibc 2.28，无 WebKitGTK 4.1）仅使用无头 musl 包 + 浏览器。
 - 资产键：Linux 桌面 `linux-<arch>`，无头 `linux-headless-<arch>`（兼容旧 `linux-musl-<arch>`）；详见 `tools/package/README.md`。
 
 ## 4. 验收

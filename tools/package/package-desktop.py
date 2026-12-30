@@ -8,8 +8,9 @@
 - macOS arm64/x64：`EasyTier-EUI-macos-<arm64|x64>-<version>.zip`（顶层 `EasyTier-EUI.app`，
   内置 core 资源位于 `Contents/Resources/core/`；使用 `ditto -c -k --keepParent --sequesterRsrc`
   保留可执行位、符号链接与签名）
-- Linux x86_64/aarch64：`EasyTier-EUI-linux-<arch>-<version>.tar.gz`（顶层 `EasyTier-EUI/`，含
-  `eui-desktop` + `core/`；glibc 桌面绿色版，目标系统需已有 GTK3 / WebKitGTK 4.1 / libsoup3）
+- Linux x86_64/aarch64/riscv64：`EasyTier-EUI-linux-<arch>-<version>.tar.gz`（顶层 `EasyTier-EUI/`，含
+  `eui-desktop` + `core/`；glibc 桌面绿色版，目标系统需已有 GTK3 / WebKitGTK 4.1 / libsoup3；
+  riscv64 通过固定 Ubuntu 22.04 riscv64 系统根交叉编译）
 - `<out-dir>/BUILD_INFO.txt` / `checksums.txt` / `artifact-sizes.json`
 
 桌面壳链接共享 `eui` crate，构建时注入 `EUI_FRONTEND_DIST` + `EUI_REQUIRE_FRONTEND_EMBED=1`，
@@ -118,17 +119,19 @@ def resolve_target(raw):
                 value = "x86_64-unknown-linux-gnu"
             elif machine in ("aarch64", "arm64"):
                 value = "aarch64-unknown-linux-gnu"
+            elif machine in ("riscv64", "riscv64gc"):
+                value = "riscv64gc-unknown-linux-gnu"
             else:
                 fail(
                     PREFIX,
-                    "当前 Linux 主机架构 %s 暂不支持桌面壳；支持 Linux x86_64/aarch64"
+                    "当前 Linux 主机架构 %s 暂不支持桌面壳；支持 Linux x86_64/aarch64/riscv64"
                     % machine,
                 )
         else:
             fail(
                 PREFIX,
                 "当前系统 %s 不提供 Tauri 桌面壳；仅支持 Windows 10/11 x64、"
-                "macOS x64/aarch64 与 Linux x86_64/aarch64" % sys.platform,
+                "macOS x64/aarch64 与 Linux x86_64/aarch64/riscv64" % sys.platform,
             )
     mapping = {
         "x86_64-pc-windows-msvc": ("windows", "x64"),
@@ -136,13 +139,14 @@ def resolve_target(raw):
         "aarch64-apple-darwin": ("macos", "arm64"),
         "x86_64-unknown-linux-gnu": ("linux", "x86_64"),
         "aarch64-unknown-linux-gnu": ("linux", "aarch64"),
+        "riscv64gc-unknown-linux-gnu": ("linux", "riscv64"),
     }
     if value not in mapping:
         fail(
             PREFIX,
             "不支持的桌面壳 target: %s（支持 x86_64-pc-windows-msvc / "
             "x86_64-apple-darwin / aarch64-apple-darwin / x86_64-unknown-linux-gnu / "
-            "aarch64-unknown-linux-gnu）" % value,
+            "aarch64-unknown-linux-gnu / riscv64gc-unknown-linux-gnu）" % value,
         )
     platform_name, arch = mapping[value]
     if platform_name == "windows" and not sys.platform.startswith("win"):
@@ -768,7 +772,8 @@ def main():
         default="",
         help="桌面壳 Rust target（默认当前 host；支持 x86_64-pc-windows-msvc / "
         "x86_64-apple-darwin / aarch64-apple-darwin / "
-        "x86_64-unknown-linux-gnu / aarch64-unknown-linux-gnu）",
+        "x86_64-unknown-linux-gnu / aarch64-unknown-linux-gnu / "
+        "riscv64gc-unknown-linux-gnu）",
     )
     parser.add_argument("--features", default=DESKTOP_FEATURES,
                         help="eui cargo features（桌面壳固定 serve,core-host,embed-frontend,desktop）")

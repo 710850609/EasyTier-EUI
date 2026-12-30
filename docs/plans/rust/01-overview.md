@@ -15,15 +15,15 @@
   - Android 固定内置 FFI；OpenWrt、飞牛固定 Process；
   - Windows 10/11、macOS（及部署了 host 的 Linux）可用高级配置请求可选 FFI。
 - 飞牛 fnOS 以 **CGI 为默认/必选入口**（请求级进程，对齐现有 `app/ui/index.cgi`）；Unix Socket 统一网关作为**可选**模式，见 `07-fnos-openwrt.md`。
-- Linux 提供两类产物：无头版统一 `eui serve` + 浏览器，仅单一 musl 静态通用包（四架构 x86_64/aarch64/armv7/riscv64）；桌面版提供 x86_64/aarch64 Tauri 2 绿色 `tar.gz`，固定 Ubuntu 22.04（glibc 2.35）基线，需目标系统已有 GTK3 / WebKitGTK 4.1 / libsoup3。
-- Windows 10/11 x86_64、macOS arm64/x64、Linux x86_64/aarch64 提供 Tauri 桌面壳；Windows 不再提供 Win7 构建/安装器/headless 发布包，macOS 不再提供 DMG/headless 发布包；Linux 无头/桌面资产键分别为 `linux-headless-<arch>` / `linux-<arch>`。
+- Linux 提供两类产物：无头版统一 `eui serve` + 浏览器，仅单一 musl 静态通用包（四架构 x86_64/aarch64/armv7/riscv64）；桌面版提供 x86_64/aarch64/riscv64 Tauri 2 绿色 `tar.gz`，固定 Ubuntu 22.04（glibc 2.35）基线，需目标系统已有 GTK3 / WebKitGTK 4.1 / libsoup3。
+- Windows 10/11 x86_64、macOS arm64/x64、Linux x86_64/aarch64/riscv64 提供 Tauri 桌面壳；Windows 不再提供 Win7 构建/安装器/headless 发布包，macOS 不再提供 DMG/headless 发布包；Linux 无头/桌面资产键分别为 `linux-headless-<arch>` / `linux-<arch>`。
 - 原 P2 功能（自升级、STUN/natmap、Windows 打包下载等）全部纳入首版迁移。
 
 ### 1.2 非目标
 
 - 不重写 EasyTier 内核，不重新实现组网协议。
 - 不要求 iPhone、鸿蒙。
-- Linux 桌面提供 x86_64/aarch64，不发布 deb/rpm/AppImage，也不支持 Debian 10（glibc 2.28，无 WebKitGTK 4.1）；Debian 10 等旧系统使用无头 musl 包 + 浏览器。
+- Linux 桌面提供 x86_64/aarch64/riscv64，不发布 deb/rpm/AppImage，也不支持 Debian 10（glibc 2.28，无 WebKitGTK 4.1）；Debian 10 等旧系统使用无头 musl 包 + 浏览器。
 - 不支持 Windows 7；Windows 10/11 与 macOS 不发布 headless 包。
 - 不引入 Go 后端混编。
 
@@ -87,10 +87,10 @@
 ```text
 1. eui               无界面统一程序：serve / cgi / core-host 子命令（feature 裁剪）
                      Linux 无头（四架构单一 musl 静态包）、OpenWrt、fnOS 发布
-2. eui-desktop       Tauri 2 桌面壳：Windows 10/11 x64、macOS arm64/x64、Linux x86_64/aarch64
+2. eui-desktop       Tauri 2 桌面壳：Windows 10/11 x64、macOS arm64/x64、Linux x86_64/aarch64/riscv64
                      Windows：EasyTier-EUI-windows-x86_64-<ver>.zip
                      macOS：EasyTier-EUI-macos-<arm64|x64>-<ver>.zip（顶层 EasyTier-EUI.app）
-                     Linux：EasyTier-EUI-linux-<x86_64|aarch64>-<ver>.tar.gz（顶层 EasyTier-EUI/，glibc 2.35 基线）
+                     Linux：EasyTier-EUI-linux-<x86_64|aarch64|riscv64>-<ver>.tar.gz（顶层 EasyTier-EUI/，glibc 2.35 基线）
 3. libeui_android.so Android 原生库；与 libeasytier_ffi.so 一起打进 APK
 ```
 
@@ -307,7 +307,7 @@ EasyTier-EUI/
 - **Phase 0**：按 4.1 初始化 workspace、legacy 布局/配置模型、日志、错误类型、`eui` 子命令骨架 + feature 裁剪；旧数据夹具兼容测试；API 契约与 HTTP/CGI 适配器。
 - **Phase 1**：`eui-et` 调用层 + `eui-et-process`（含系统服务、`check_peers` Process 路径）；配置 CRUD、鉴权、单实例、设置基础接口；Linux/浏览器模式、Win/mac 开发模式跑通。
 - **Phase 2**：`eui-et-ffi` + `eui-core-host`；Android 原生库 + 前台服务/VpnService 闭环。
-- **Phase 3**：Tauri 桌面壳（Win10/11 zip、macOS `.app.zip`、Linux x86_64/aarch64 glibc 2.35 绿色 tar.gz）、Linux 四架构单一 musl 静态无头 tar.gz、OpenWrt 全架构（含 mips/mipsel 一等目标）、飞牛 CGI（+ 可选网关）、Android APK、签名/公证。
+- **Phase 3**：Tauri 桌面壳（Win10/11 zip、macOS `.app.zip`、Linux x86_64/aarch64/riscv64 glibc 2.35 绿色 tar.gz）、Linux 四架构单一 musl 静态无头 tar.gz、OpenWrt 全架构（含 mips/mipsel 一等目标）、飞牛 CGI（+ 可选网关）、Android APK、签名/公证。
 - **Phase 4**：P2 全部迁入（版本下载/安装、自升级、STUN/natmap、Windows 打包下载、节点测速），作为首版发布门禁。
 
 ## 8. 已确认决策与待确认项
@@ -316,7 +316,7 @@ EasyTier-EUI/
 
 1. 后端由平台/部署推导，不做全局 `et_mode` 热切换；Android 固定 FFI，OpenWrt/飞牛固定 Process，PC 可选 FFI。
 2. `mips_24kc`/`mipsel_24kc` 为一等发布目标。
-3. Linux 无头版统一 `eui serve` + 浏览器，四架构各一个 musl 静态通用包；桌面版支持 x86_64/aarch64，固定 Ubuntu 22.04（glibc 2.35）基线并需 GTK3 / WebKitGTK 4.1 / libsoup3（2026-12-30 更新，取代此前“Linux 仅无头/8 包”决策；2026-12-31 补齐 aarch64 桌面）。
+3. Linux 无头版统一 `eui serve` + 浏览器，四架构各一个 musl 静态通用包；桌面版支持 x86_64/aarch64/riscv64，固定 Ubuntu 22.04（glibc 2.35）基线并需 GTK3 / WebKitGTK 4.1 / libsoup3（2026-12-30 更新，取代此前“Linux 仅无头/8 包”决策；2026-12-31 补齐 aarch64 桌面，随后补齐 riscv64 桌面交叉构建）。
 4. Windows 仅支持 Windows 10/11 x64 Tauri 桌面壳（绿化 zip 唯一发布产物）；macOS 仅 arm64/x64 Tauri 桌面 `.app.zip`（不再发布 DMG/headless）；Windows 7 不再支持。
 5. P2 全部纳入首版。
 6. ET 采用「调用层（trait+facade+统一映射）+ 实现（process/ffi/系统服务）」两层，对齐现有 `et_adapters/`。
