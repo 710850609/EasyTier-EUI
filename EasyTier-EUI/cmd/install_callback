@@ -5,19 +5,7 @@ set -e
 
 source /var/apps/${TRIM_APPNAME}/cmd/common.sh
 
-mkdir -p "$(dirname ${LOG_FILE})"
-
-active_py() {
-    log_msg "创建虚拟环境"
-    run_cmd "/usr/bin/python3 -m venv ${SCRIPT_PATH}/.venv"
-    log_msg "安装离线依赖"
-    run_cmd "${SCRIPT_PATH}/.venv/bin/pip install --no-index --find-links=${SCRIPT_PATH}/wheels -r ${SCRIPT_PATH}/requirements-base.txt"
-}
-
-active_py
-#makesure_cfg_file
-# save_github_porxy_url
-# update_network
-
+mkdir -p "$(dirname "${LOG_FILE}")"
+log_msg "EasyTier-EUI 安装完成（Rust 后端，无需初始化 Python 虚拟环境）"
 
 exit 0

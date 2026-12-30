@@ -10,7 +10,7 @@ pub fn layout_for_base(base: impl Into<std::path::PathBuf>) -> Layout {
 }
 
 pub fn layout_from_env() -> Layout {
-    if eui_platform::env::is_fn_system() || eui_platform::env::is_android() {
+    if eui_platform::env::is_fn_system_runtime() || eui_platform::env::is_android() {
         if let Ok(p) = eui_platform::paths::PlatformPaths::from_current_env() {
             return Layout::with_dirs(
                 p.base_dir,

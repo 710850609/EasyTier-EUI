@@ -8,7 +8,7 @@ fn core_host_arg() -> Option<String> {
 }
 
 fn print_usage() {
-    eprintln!("usage: eui [serve|cgi|core-host|--version]");
+    eprintln!("usage: eui [serve|cgi|fn-service|core-host|--version]");
     eprintln!(
         "  env: EUI_HOME/EUI_BASE_DIR, EUI_HOST, EUI_PORT, EUI_BASE_URI, EUI_HTTPS, EUI_SOCKET,"
     );
@@ -47,6 +47,18 @@ fn main() -> ExitCode {
             #[cfg(not(feature = "cgi"))]
             {
                 eprintln!("cgi feature not compiled");
+                ExitCode::FAILURE
+            }
+        }
+        "fn-service" | "fn_service" => {
+            #[cfg(feature = "fn-service")]
+            {
+                let action = std::env::args().nth(2);
+                eui::fn_service::run_cli(action.as_deref())
+            }
+            #[cfg(not(feature = "fn-service"))]
+            {
+                eprintln!("fn-service feature not compiled");
                 ExitCode::FAILURE
             }
         }

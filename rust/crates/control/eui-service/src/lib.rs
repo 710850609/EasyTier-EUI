@@ -12,6 +12,7 @@ pub mod et_eui;
 pub mod et_run_info;
 pub mod github_mirror;
 pub mod i18n;
+pub mod lifecycle;
 pub mod logs;
 pub mod messages_data;
 pub mod monitor;

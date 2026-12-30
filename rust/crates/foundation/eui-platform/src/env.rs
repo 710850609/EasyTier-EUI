@@ -37,6 +37,22 @@ pub fn is_fn_system() -> bool {
         .unwrap_or(false)
 }
 
+/// 是否存在 fnOS 注入的运行时环境变量（也用于本地/CI 模拟 fnOS 环境）。
+pub fn has_fn_system_env() -> bool {
+    ["TRIM_APPDEST", "TRIM_PKGVAR", "TRIM_SHARE_DIR"]
+        .iter()
+        .any(|key| {
+            std::env::var_os(key)
+                .map(|v| !v.is_empty())
+                .unwrap_or(false)
+        })
+}
+
+/// 是否按 fnOS 路径布局运行（真实 fnOS 内核或注入 `TRIM_*` 环境）。
+pub fn is_fn_system_runtime() -> bool {
+    is_fn_system() || has_fn_system_env()
+}
+
 /// 是否 musl libc（对齐 `run_configs.is_musl_sys`：`ldd --version` 输出含 `musl`）。
 pub fn is_musl() -> bool {
     if !is_linux() {

@@ -139,6 +139,11 @@ impl Layout {
         self.data_dir().join("et_run.json")
     }
 
+    /// 飞牛开机身份校验文件（对�?`run_configs.fn_check_file`）�?
+    pub fn fn_check_file(&self) -> PathBuf {
+        self.data_dir().join("fn_check.txt")
+    }
+
     pub fn setting_file(&self) -> PathBuf {
         self.data_dir().join("setting.json")
     }

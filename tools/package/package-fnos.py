@@ -99,6 +99,13 @@ def stage_app_with_platform(
         shutil.copy2(str(Path(template_root) / name), str(stage / name))
     for name in ("cmd", "config", "i18n", "wizard"):
         copy_tree(Path(template_root) / name, stage / name)
+    cmd_dir = stage / "cmd"
+    for item in cmd_dir.iterdir():
+        if item.is_file():
+            try:
+                os.chmod(str(item), 0o755)
+            except OSError:
+                pass
     copy_tree(
         Path(template_root) / "app" / "ui" / "images",
         app_dir / "ui" / "images",
@@ -253,7 +260,21 @@ def create_unsigned_fpk(stage, appname, out_path, core_files):
         add_tar_file(tar, stage / "ICON.PNG", "ICON.PNG", mode=0o644)
         add_tar_file(tar, stage / "ICON_256.PNG", "ICON_256.PNG", mode=0o644)
         for name in ("cmd", "config", "i18n", "wizard"):
-            add_tree_to_tar(tar, stage / name, arc_prefix=name, default_mode=0o644)
+            file_modes = None
+            if name == "cmd":
+                cmd_dir = stage / "cmd"
+                file_modes = {
+                    item.name: 0o755
+                    for item in cmd_dir.iterdir()
+                    if item.is_file()
+                }
+            add_tree_to_tar(
+                tar,
+                stage / name,
+                arc_prefix=name,
+                file_modes=file_modes,
+                default_mode=0o644,
+            )
         add_tar_dir(tar, "META-INF", mode=0o755)
 
 

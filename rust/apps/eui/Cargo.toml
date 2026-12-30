@@ -6,8 +6,9 @@ license = "GPL-3.0-only"
 
 [features]
 default = ["serve"]
-serve = ["dep:eui-http", "eui-http/server", "dep:eui-service"]
-cgi = ["dep:eui-http", "eui-http/cgi", "dep:eui-service"]
+fn-service = ["dep:eui-service"]
+serve = ["dep:eui-http", "eui-http/server", "dep:eui-service", "fn-service"]
+cgi = ["dep:eui-http", "eui-http/cgi", "dep:eui-service", "fn-service"]
 core-host = ["dep:eui-core-host", "dep:eui-et-ffi"]
 embed-frontend = ["eui-http?/embed-frontend"]
 desktop = ["eui-service?/desktop"]

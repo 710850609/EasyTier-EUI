@@ -23,6 +23,17 @@ test -f "$WORK/fpk/app.tgz"
 test -f "$WORK/fpk/manifest"
 test -f "$WORK/fpk/META-INF/signature.json"
 test -f "$WORK/fpk/META-INF/checksums.json"
+test -f "$WORK/fpk/cmd/main"
+test -f "$WORK/fpk/cmd/install_callback"
+test -x "$WORK/fpk/cmd/main"
+# 新 .fpk 不再包含 Python 后端；生命周期脚本必须调用 Rust eui fn-service。
+if grep -R -q -E 'backend/\.venv|\.venv/bin/python3|utils\.fn_service|SCRIPT_PATH=.*backend' "$WORK/fpk/cmd"; then
+  echo "cmd 脚本仍引用已移除的 Python 后端:" >&2
+  grep -R -n -E 'backend/\.venv|\.venv/bin/python3|utils\.fn_service|SCRIPT_PATH=.*backend' "$WORK/fpk/cmd" >&2
+  exit 1
+fi
+grep -q 'EUI_BIN.*fn-service\|eui.*fn-service' "$WORK/fpk/cmd/main"
+grep -q 'EUI_BIN=' "$WORK/fpk/cmd/common.sh"
 tar -xzf "$WORK/fpk/app.tgz" -C "$WORK/appdest"
 
 test -x "$WORK/appdest/bin/eui"
@@ -85,5 +96,32 @@ grep -q '"code":0' "$WORK/cgi.out"
 grep -q '"build_version"' "$WORK/cgi.out"
 # 不应依赖 Python（响应首行是 CGI 状态，非 traceback）
 ! grep -qi 'python\|Traceback' "$WORK/cgi.err"
+
+run_fn_service() {
+  set +e
+  env -i PATH="/usr/bin:/bin" \
+    HOME="$WORK" \
+    TRIM_APPDEST="$WORK/appdest" \
+    TRIM_PKGVAR="$WORK/pkgvar" \
+    TRIM_SHARE_DIR="$WORK/share" \
+    TRIM_APPNAME="$APPNAME" \
+    "$WORK/appdest/bin/eui" fn-service "$1" > "$WORK/fn-$1.out" 2> "$WORK/fn-$1.err"
+  local rc=$?
+  set -e
+  if [ -s "$WORK/fn-$1.err" ]; then
+    echo "fn-service $1 stderr:" >&2
+    cat "$WORK/fn-$1.err" >&2
+    exit 1
+  fi
+  return "$rc"
+}
+
+rc=0
+run_fn_service status || rc=$?
+test "$rc" -eq 3
+BOOT_ID="$(tr -d '[:space:]' < /proc/sys/kernel/random/boot_id)"
+printf '%s' "$BOOT_ID" > "$WORK/pkgvar/fn_check.txt"
+run_fn_service status
+! grep -qi 'python\|Traceback' "$WORK/fn-status.out" "$WORK/fn-status.err"
 
 echo "SMOKE_OK fpk app=${APPNAME} version=${VERSION} size=$(wc -c <"$FPK")"

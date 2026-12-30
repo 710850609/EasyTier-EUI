@@ -85,7 +85,7 @@ impl PlatformPaths {
             });
         }
 
-        if env::is_fn_system() {
+        if env::is_fn_system_runtime() {
             let app_name = std::env::var("TRIM_APPNAME")
                 .ok()
                 .filter(|s| !s.is_empty())
