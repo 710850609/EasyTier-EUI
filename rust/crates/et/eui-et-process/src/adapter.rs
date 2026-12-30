@@ -345,11 +345,10 @@ impl SystemServiceControl for ProcessAdapter {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
-    #[cfg(unix)]
     #[test]
     fn new_restores_execute_bits_on_core_and_cli() {
         use std::os::unix::fs::PermissionsExt;
