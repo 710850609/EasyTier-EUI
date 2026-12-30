@@ -43,7 +43,7 @@ jobs:
   sdk-build:
     name: ${{ matrix.sdk }} ${{ matrix.format }} ${{ matrix.arch }}
     runs-on: ubuntu-22.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -170,43 +170,140 @@ jobs:
             libssl-dev python3 python3-dev python3-setuptools rsync swig \
             unzip zlib1g-dev file wget zstd curl cmake
 
+      - name: Restore cached OpenWrt SDK
+        id: sdk-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/eui-openwrt-sdk
+          key: openwrt-sdk-v1-${{ matrix.sdk }}-${{ matrix.arch }}
+
       - name: Download OpenWrt SDK
         id: sdk
         env:
           SDK_VERSION: ${{ matrix.sdk }}
           TARGET_PATH: ${{ matrix.target_path }}
+          SDK_CACHE_HIT: ${{ steps.sdk-cache.outputs.cache-hit }}
         run: |
           set -euo pipefail
-          BASE="https://downloads.openwrt.org/releases/${SDK_VERSION}/targets/${TARGET_PATH}/"
+          CACHE_DIR="$HOME/.cache/eui-openwrt-sdk"
+          CACHE_TAR="$CACHE_DIR/sdk.tar"
+          CACHE_META="$CACHE_DIR/file.txt"
+          mkdir -p "$CACHE_DIR"
           # downloads.openwrt.org intermittently resets HTTP/2 streams with
-          # curl error 92; use HTTP/1.1 with bounded retries/timeouts instead
-          # of failing the whole build on a transient connection error.
-          CURL=(
+          # curl error 92 and can stall mid-transfer; prefer HTTP/1.1, use
+          # mirrors as fallback, resume partial files, and verify sha256sums.
+          BASES=(
+            "https://downloads.openwrt.org/releases/${SDK_VERSION}/targets/${TARGET_PATH}/"
+            "https://mirrors.tuna.tsinghua.edu.cn/openwrt/releases/${SDK_VERSION}/targets/${TARGET_PATH}/"
+            "https://mirror.nju.edu.cn/openwrt/releases/${SDK_VERSION}/targets/${TARGET_PATH}/"
+            "https://mirrors.cloud.tencent.com/openwrt/releases/${SDK_VERSION}/targets/${TARGET_PATH}/"
+          )
+          CURL_SMALL=(
+            curl --http1.1 -fSL
+            --connect-timeout 20
+            --max-time 60
+            --retry 3
+            --retry-delay 5
+            --retry-all-errors
+          )
+          CURL_DOWNLOAD=(
             curl --http1.1 -fSL
             --connect-timeout 30
             --speed-time 60
             --speed-limit 1024
-            --retry 5
-            --retry-delay 10
-            --retry-max-time 2400
-            --retry-all-errors
           )
-          LISTING="$RUNNER_TEMP/sdk-index.html"
-          "${CURL[@]}" "$BASE" -o "$LISTING"
-          FILE="$(grep -oE 'openwrt-sdk-[^"<> ]+Linux-x86_64\.tar\.(zst|xz)' "$LISTING" | head -n1 || true)"
-          if [ -z "$FILE" ]; then
-            echo "OpenWrt SDK tarball not found at $BASE" >&2
-            exit 1
+          FILE=""
+          if [ "${SDK_CACHE_HIT:-}" = "true" ] && [ -s "$CACHE_TAR" ] && [ -f "$CACHE_META" ]; then
+            FILE="$(cat "$CACHE_META")"
+            echo "Using cached OpenWrt SDK: $FILE"
+          else
+            rm -f "$CACHE_TAR" "$CACHE_META"
+            FILE=""
+            for base in "${BASES[@]}"; do
+              LISTING="$RUNNER_TEMP/sdk-index.html"
+              if "${CURL_SMALL[@]}" "$base" -o "$LISTING"; then
+                FILE="$(grep -oE 'openwrt-sdk-[^"<> ]+Linux-x86_64\.tar\.(zst|xz)' "$LISTING" | head -n1 || true)"
+                if [ -n "$FILE" ]; then
+                  break
+                fi
+              fi
+            done
+            if [ -z "$FILE" ]; then
+              echo "OpenWrt SDK tarball not found for ${SDK_VERSION}/${TARGET_PATH}" >&2
+              exit 1
+            fi
+            EXPECTED=""
+            for base in "${BASES[@]}"; do
+              SHA_FILE="$RUNNER_TEMP/sdk-sha256sums"
+              if "${CURL_SMALL[@]}" "${base}sha256sums" -o "$SHA_FILE"; then
+                EXPECTED="$(awk -v f="$FILE" '$2 == ("*" f) || $2 == f {print $1; exit}' "$SHA_FILE")"
+                if [ -n "$EXPECTED" ]; then
+                  break
+                fi
+              fi
+            done
+            if [ -z "$EXPECTED" ]; then
+              echo "Failed to resolve sha256sums for ${FILE}" >&2
+              exit 1
+            fi
+            hash_ok() {
+              [ -s "$CACHE_TAR" ] && printf '%s  %s\n' "$EXPECTED" "$CACHE_TAR" | sha256sum -c --status -
+            }
+            download_ok=0
+            attempts=0
+            while [ "$attempts" -lt 24 ]; do
+              for base in "${BASES[@]}"; do
+                if [ "$attempts" -ge 24 ]; then
+                  break
+                fi
+                attempts=$((attempts + 1))
+                have=0
+                if [ -f "$CACHE_TAR" ]; then
+                  have="$(stat -c%s "$CACHE_TAR" 2>/dev/null || echo 0)"
+                fi
+                echo "Download attempt ${attempts}: ${base}${FILE} (have ${have} bytes)"
+                set +e
+                "${CURL_DOWNLOAD[@]}" -C - "${base}${FILE}" -o "$CACHE_TAR"
+                rc=$?
+                set -e
+                if [ "$rc" -ne 0 ]; then
+                  echo "curl exited with code ${rc}"
+                fi
+                if hash_ok; then
+                  download_ok=1
+                  break
+                fi
+                if [ "$rc" -eq 0 ] || [ "$rc" -eq 33 ]; then
+                  echo "SDK checksum mismatch or completed range error; restarting download"
+                  rm -f "$CACHE_TAR"
+                fi
+                sleep 5
+              done
+              if [ "$download_ok" -eq 1 ]; then
+                break
+              fi
+            done
+            if [ "$download_ok" -ne 1 ] || ! hash_ok; then
+              echo "Failed to download and verify OpenWrt SDK after ${attempts} attempts" >&2
+              exit 1
+            fi
+            printf '%s\n' "$FILE" > "$CACHE_META"
           fi
-          echo "SDK: ${BASE}${FILE}"
-          "${CURL[@]}" "${BASE}${FILE}" -o "$RUNNER_TEMP/sdk.tar"
+          test -s "$CACHE_TAR"
           mkdir -p "$RUNNER_TEMP/sdk"
           case "$FILE" in
-            *.zst) tar --zstd -xf "$RUNNER_TEMP/sdk.tar" -C "$RUNNER_TEMP/sdk" --strip-components=1 ;;
-            *.xz) tar -xJf "$RUNNER_TEMP/sdk.tar" -C "$RUNNER_TEMP/sdk" --strip-components=1 ;;
+            *.zst) tar --zstd -xf "$CACHE_TAR" -C "$RUNNER_TEMP/sdk" --strip-components=1 ;;
+            *.xz) tar -xJf "$CACHE_TAR" -C "$RUNNER_TEMP/sdk" --strip-components=1 ;;
             *) echo "unsupported SDK archive: $FILE" >&2; exit 1 ;;
           esac
           echo "dir=$RUNNER_TEMP/sdk" >> "$GITHUB_OUTPUT"
+
+      - name: Save OpenWrt SDK cache
+        if: ${{ steps.sdk-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/eui-openwrt-sdk
+          key: openwrt-sdk-v1-${{ matrix.sdk }}-${{ matrix.arch }}
 
       - name: Prepare feeds and package sources
         working-directory: ${{ steps.sdk.outputs.dir }}
