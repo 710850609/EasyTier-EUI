@@ -192,3 +192,8 @@
 - **CI**：`rust-build.yml` `build-desktop` 新增 `EasyTier-EUI-linux-riscv64`（`ubuntu-24.04` host，`linux_desktop` + `linux_desktop_riscv64` 标记），使用 `docker/setup-qemu-action@v3` 启用 riscv64 binfmt 仅在构建 sysroot 阶段模拟；job/artifact 名为 `EasyTier-EUI-linux-riscv64`。
 - **下载/自更新**：`linux-riscv64` 资产键映射与桌面自更新选包逻辑由既有 Rust 实现覆盖，并补充 `release_asset_keys` / `self_update_asset_keys_for` 单测断言；前端 Linux 下载页现有 `riscv64` 按钮直接生效。
 - **CI 实跑**：run `52799197456`（commit `ddc640d`）`EasyTier-EUI-linux-riscv64` **success**，sysroot QEMU 构建与 amd64 交叉编译/打包全流程通过；产出 `EasyTier-EUI-linux-riscv64-3.0.020701-977509.tar.gz` 22,840,532 B（21.78 MB，含内置 core），`BUILD_INFO` 标注 `product_variant=desktop`、`linux_glibc_baseline=2.35`、`eui_core=bundled`，`artifact-sizes.json` 无告警；同 run Linux 桌面 `x86_64` / `aarch64` 均 success（该 run 的 OpenWrt SDK 下载失败与本次改动无关）。
+
+### 5.13 OpenWrt CI 下载重试与超时加固（2026-12-31）
+
+- **问题**：run `52799197456` 中 `call-openwrt / 24.10.8 ipk x86_64` 与 `25.12.7 apk aarch64_generic` 下载 OpenWrt SDK 时 `curl: (92) HTTP/2 stream 0 was not closed cleanly: PROTOCOL_ERROR` 失败；`24.10.8 ipk aarch64_generic` 卡在 `Install SDK host tools` 的 `apt-get` 近 6 小时，导致 run 长期 `in_progress`、`release` job 被阻塞。
+- **修复**：`rust-openwrt.yml` `sdk-build` job 增加 `timeout-minutes: 90`；`Install SDK host tools` 显式 `DEBIAN_FRONTEND=noninteractive`，apt 使用 `Acquire::http/https::Timeout=30`、`Acquire::Retries=3`，并用 `timeout 600/900` 限定 `apt-get update/install`；`Download OpenWrt SDK` 统一使用 `curl --http1.1 --connect-timeout 30 --speed-time 60 --speed-limit 1024 --retry 5 --retry-delay 10 --retry-max-time 2400 --retry-all-errors` 下载索引与 SDK 包。
