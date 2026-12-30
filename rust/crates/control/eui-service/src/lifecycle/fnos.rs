@@ -105,7 +105,7 @@ fn cleanup_legacy_system_service(layout: &Layout, facade: &EtFacade) -> Result<(
     if !is_standard_app() {
         return Ok(());
     }
-    if let Some(control) = facade.system_service() {
+    if let Some(control) = facade.system_service_for_cleanup() {
         if let Ok(status) = control.service_status() {
             if status != ServiceStatus::NotInstalled {
                 let _ = control.uninstall();

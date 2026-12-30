@@ -29,8 +29,13 @@ pub trait EtAdapter: Send + Sync {
         None
     }
 
-    /// 系统服务控制能力（仅 Process）。默认无。
+    /// 系统服务控制能力（仅 Process；fnOS/Docker 下禁用，对齐旧 `get_service_adapter`）。
     fn system_service(&self) -> Option<&dyn SystemServiceControl> {
+        None
+    }
+
+    /// 清理旧版错误注册的系统服务时使用的底层控制能力（不受平台禁用影响）。
+    fn system_service_for_cleanup(&self) -> Option<&dyn SystemServiceControl> {
         None
     }
 

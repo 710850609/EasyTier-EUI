@@ -16,6 +16,7 @@ pub struct ProcessAdapter {
     cli_path: PathBuf,
     core_path: PathBuf,
     layout: Layout,
+    allow_system_service: bool,
 }
 
 impl ProcessAdapter {
@@ -23,6 +24,18 @@ impl ProcessAdapter {
         cli_path: impl Into<PathBuf>,
         core_path: impl Into<PathBuf>,
         layout: Layout,
+    ) -> Self {
+        // 对齐旧 Python `CoreAdapter.get_service_adapter()`：fnOS / Docker 不注册系统服务。
+        let allow_system_service =
+            !(eui_platform::env::is_fn_system_runtime() || eui_platform::env::is_docker());
+        Self::new_with_system_service(cli_path, core_path, layout, allow_system_service)
+    }
+
+    fn new_with_system_service(
+        cli_path: impl Into<PathBuf>,
+        core_path: impl Into<PathBuf>,
+        layout: Layout,
+        allow_system_service: bool,
     ) -> Self {
         let cli_path = cli_path.into();
         let core_path = core_path.into();
@@ -34,6 +47,7 @@ impl ProcessAdapter {
             cli_path,
             core_path,
             layout,
+            allow_system_service,
         }
     }
 
@@ -97,6 +111,14 @@ impl EtAdapter for ProcessAdapter {
     }
 
     fn system_service(&self) -> Option<&dyn SystemServiceControl> {
+        if self.allow_system_service {
+            Some(self)
+        } else {
+            None
+        }
+    }
+
+    fn system_service_for_cleanup(&self) -> Option<&dyn SystemServiceControl> {
         Some(self)
     }
 
@@ -375,6 +397,31 @@ mod tests {
             let mode = std::fs::metadata(path).unwrap().permissions().mode();
             assert_eq!(mode & 0o111, 0o111, "missing execute bits: {path:?}");
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fnos_disables_system_service_but_keeps_cleanup_control() {
+        let dir = std::env::temp_dir().join(format!(
+            "eui-process-adapter-svc-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let cli = dir.join("easytier-cli");
+        let core = dir.join("easytier-core");
+
+        let disabled =
+            ProcessAdapter::new_with_system_service(&cli, &core, Layout::new(&dir), false);
+        assert!(disabled.system_service().is_none());
+        assert!(disabled.system_service_for_cleanup().is_some());
+
+        let enabled = ProcessAdapter::new_with_system_service(&cli, &core, Layout::new(&dir), true);
+        assert!(enabled.system_service().is_some());
+        assert!(enabled.system_service_for_cleanup().is_some());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

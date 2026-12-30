@@ -644,4 +644,45 @@ mod tests {
             let _ = std::fs::remove_dir_all(&dir);
         }
     }
+
+    #[test]
+    fn auto_start_without_system_service_only_updates_flags() {
+        let dir = std::env::temp_dir().join(format!(
+            "eui-service-autostart-nosvc-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(dir.join("config")).unwrap();
+        std::fs::create_dir_all(dir.join("data")).unwrap();
+        let layout = Layout::new(dir.clone());
+        let profile = "a.toml";
+        std::fs::write(
+            layout.et_config_file(profile),
+            "instance_name = \"a.toml\"\n",
+        )
+        .unwrap();
+        et_run_info::save(&layout, profile, None, Some(false), Some(false), None).unwrap();
+
+        let facade = EtFacade::new(Box::new(RecordingAdapter {
+            started: std::sync::Mutex::new(Default::default()),
+        }));
+        let svc = InstanceService::new(&layout, &facade);
+        svc.auto_start(profile, true).unwrap();
+        let info = et_run_info::get(&layout, profile).unwrap();
+        assert!(info.autostart);
+        assert!(!info.use_system_service);
+
+        let safe = dir.parent() == Some(std::env::temp_dir().as_path())
+            && dir
+                .file_name()
+                .and_then(|s| s.to_str())
+                .map(|s| s.starts_with("eui-service-autostart-nosvc-"))
+                .unwrap_or(false);
+        if safe {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
 }
