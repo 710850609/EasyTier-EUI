@@ -21,6 +21,10 @@ on:
         description: "Publish GitHub Release on manual dispatch (tag push always publishes)"
         type: boolean
         default: false
+      draft_release:
+        description: "Create release as draft on manual dispatch (ignored on tag push)"
+        type: boolean
+        default: false
   push:
     tags:
       - 'v*'
@@ -353,6 +357,7 @@ jobs:
           tag_name: ${{ github.event_name == 'push' && github.ref_name || format('v{0}', needs.version-info.outputs.version) }}
           name: ${{ needs.version-info.outputs.version }}
           prerelease: ${{ needs.version-info.outputs.prerelease == 'true' }}
+          draft: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.draft_release == 'true' }}
           body: |
             EasyTier-EUI ${{ needs.version-info.outputs.version }} (EasyTier ${{ needs.version-info.outputs.et_version }})
           files: release/*
