@@ -80,6 +80,6 @@
 ## Linux 打包重构后的体积阈值（2026-12-30）
 
 - Linux 无头：四架构各一个单一 musl 静态包 `EasyTier-EUI-linux-headless-<arch>-<ver>.tar.gz`（`size-baseline.json` 阈值 20MB），无头包约 2.3–2.9 MB 量级（历史无头包口径）。
-- Linux 桌面：`x86_64`/`aarch64`/`riscv64` 绿色 `tar.gz` `EasyTier-EUI-linux-<x86_64|aarch64|riscv64>-<ver>.tar.gz`（阈值 30MB，含内嵌前端 `eui-desktop` 与内置 core，实际体积待 CI 实跑回填）。
+- Linux 桌面：`x86_64`/`aarch64`/`riscv64` 绿色 `tar.gz` `EasyTier-EUI-linux-<x86_64|aarch64|riscv64>-<ver>.tar.gz`（阈值 30MB，含内嵌前端 `eui-desktop` 与内置 core）。CI run `52799197456`（commit `ddc640d`）`EasyTier-EUI-linux-riscv64` success：`EasyTier-EUI-linux-riscv64-3.0.020701-977509.tar.gz` 22,840,532 B（21.78 MB），`artifact-sizes.json` `warnings=[]`；同 run `EasyTier-EUI-linux-x86_64` / `EasyTier-EUI-linux-aarch64` 亦 success（该矩阵其他架构体积仍待逐项回填）。
 - 旧 8 包矩阵与阈值已归档为历史记录；新矩阵的 `artifact-sizes.json` 由 `rust-build.yml` 上传后回填本表。
 
