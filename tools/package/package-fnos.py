@@ -28,6 +28,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 
@@ -190,14 +191,41 @@ def resolve_fnpack(arg_fnpack, work_dir):
         "FNPACK_URL", "https://static2.fnnas.com/fnpack/fnpack-1.3.4-linux-amd64"
     )
     target = Path(work_dir) / "fnpack"
+    part = Path(str(target) + ".part")
     out(PREFIX, "下载 fnpack: %s" % url)
-    try:
-        with urllib.request.urlopen(url, timeout=180) as resp:
-            with open(str(target), "wb") as fh:
-                shutil.copyfileobj(resp, fh)
-        os.chmod(str(target), 0o755)
-    except Exception as exc:
-        fail(PREFIX, "无法获取 fnpack: %s" % exc)
+    attempts = 4
+    timeout = 90
+    retry_delays = (3, 8, 20)
+    for attempt in range(1, attempts + 1):
+        if part.exists():
+            part.unlink()
+        try:
+            request = urllib.request.Request(
+                url, headers={"User-Agent": "EasyTier-EUI-package-fnos/1.0"}
+            )
+            with urllib.request.urlopen(request, timeout=timeout) as resp:
+                with open(str(part), "wb") as fh:
+                    shutil.copyfileobj(resp, fh)
+            if part.stat().st_size <= 0:
+                raise RuntimeError("下载内容为空")
+            os.chmod(str(part), 0o755)
+            os.replace(str(part), str(target))
+            return target
+        except Exception as exc:
+            if part.exists():
+                part.unlink()
+            if attempt >= attempts:
+                fail(
+                    PREFIX,
+                    "无法获取 fnpack（已重试 %d 次）: %s" % (attempts, exc),
+                )
+            delay = retry_delays[min(attempt - 1, len(retry_delays) - 1)]
+            out(
+                PREFIX,
+                "下载 fnpack 失败（第 %d/%d 次）: %s，%d 秒后重试"
+                % (attempt, attempts, exc, delay),
+            )
+            time.sleep(delay)
     return target
 
 
