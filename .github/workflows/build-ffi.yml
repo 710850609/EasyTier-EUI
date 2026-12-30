@@ -3,20 +3,12 @@ name: Build EasyTier FFI Libraries
 on:
   workflow_dispatch:
     inputs:
-      source_ref:
-        description: "EasyTier git ref（留空读取 version.env 的 EUI_ET_REF，如 v2.7.1）"
-        required: false
-        default: ""
       et_version:
-        description: "期望 EasyTier 版本（留空读取 version.env 的 EUI_ET_VERSION）"
+        description: "EasyTier 版本（留空读取 version.env 的 EUI_ET_VERSION；源码 ref 自动使用 v<et_version>）"
         required: false
         default: ""
   workflow_call:
     inputs:
-      source_ref:
-        type: string
-        required: false
-        default: ""
       et_version:
         type: string
         required: false
@@ -87,18 +79,15 @@ jobs:
       - name: Resolve FFI source ref
         id: version-info
         env:
-          INPUT_SOURCE_REF: ${{ inputs.source_ref || '' }}
           INPUT_ET_VERSION: ${{ inputs.et_version || '' }}
         run: |
           set -euo pipefail
-          REF="$INPUT_SOURCE_REF"
-          if [ -z "$REF" ]; then
-            REF="$(python3 tools/package/version_info.py --et-version "$INPUT_ET_VERSION" --get et_ref)"
-          fi
           VERSION="$INPUT_ET_VERSION"
           if [ -z "$VERSION" ]; then
             VERSION="$(python3 tools/package/version_info.py --get et_version)"
           fi
+          VERSION="${VERSION#v}"
+          REF="v${VERSION}"
           test -n "$REF"
           echo "source_ref=$REF" >> "$GITHUB_OUTPUT"
           echo "et_version=$VERSION" >> "$GITHUB_OUTPUT"

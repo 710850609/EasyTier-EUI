@@ -21,9 +21,6 @@ load_unified_version_defaults() {
                 EUI_BUILD_VERSION)
                     if [ -z "${EUI_BUILD_VERSION:-}" ]; then EUI_BUILD_VERSION="$value"; fi
                     ;;
-                EUI_ET_REF)
-                    if [ -z "${EUI_ET_REF:-}" ]; then EUI_ET_REF="$value"; fi
-                    ;;
             esac
         done < ./version.env
     fi

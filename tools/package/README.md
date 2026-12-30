@@ -76,11 +76,15 @@
 
 ```dotenv
 EUI_BUILD_VERSION=2.7.020701-957009   # 应用版本号（Rust build_version、APK versionName、fnOS manifest、各包版本）
-EUI_ET_VERSION=2.7.1                 # EasyTier 内核版本（core 下载、FFI 构建校验、BUILD_INFO）
-EUI_ET_REF=v2.7.1                    # EasyTier FFI 源码 git ref（默认 v<EUI_ET_VERSION>）
+EUI_ET_VERSION=2.7.1                 # EasyTier 内核版本（core 下载、FFI 构建/校验、BUILD_INFO）
 EUI_VERSION_CODE=1                   # Android versionCode
-# EUI_FFI_VERSION=                   # 可选；留空时 Android 从 libeasytier_ffi.so 自动识别
 ```
+
+说明：EasyTier 相关只需配置 `EUI_ET_VERSION` 一个值，其余自动派生：
+
+- FFI 源码 git ref 固定使用 `v<EUI_ET_VERSION>`；
+- FFI 实际版本在 Android 打包时自动从 `libeasytier_ffi.so`（或同目录 `BUILD_INFO.txt`）识别，用于与
+  `EUI_ET_VERSION` 做兼容校验、通过 `EUI_FFI_VERSION` 编译期注入 `eui-et-ffi` 并写入 `BUILD_INFO.txt`。
 
 优先级：**命令行参数 > 环境变量 > `version.env` > Rust `settings_service.rs` 内置默认值**。
 
@@ -88,24 +92,20 @@ EUI_VERSION_CODE=1                   # Android versionCode
   `rust-android.yml` / `build-ffi.yml` 全部使用同一组应用版本与 ET 版本；
 - 也可临时覆盖：`EUI_BUILD_VERSION=... EUI_ET_VERSION=...` 或脚本参数 `--version` / `--et-version`；
 - `python3 tools/package/version_info.py` / `tools\package\package.cmd info` 可查看解析结果；
-- `--github-output` 供 Actions 读取输出，`--get et_ref` 可读取单个字段。
+- `--github-output` 供 Actions 读取输出，`--get et_version` 可读取单个字段。
 
 ### 版本字段说明（`version_info.py` 输出）
 
-`version_info.py` / `package.cmd info` 输出的 5 个字段语义不同，**不是重复定义，也不应强行取相同值**：
+`version_info.py` / `package.cmd info` 输出以下字段，语义不同、不应强行取相同值：
 
 | 字段 | 含义 / 格式 | 取值规则与用途 |
 |---|---|---|
 | `version` | 应用版本号（字符串，如 `2.7.020701-957009`） | 命令行 `--version` > `EUI_BUILD_VERSION`/`EUI_APP_VERSION`/`BUILD_VER` > `version.env` 的 `EUI_BUILD_VERSION` > Rust `settings_service.rs`；用于产物文件名、Rust `build_version`、APK `versionName`、fnOS manifest、`BUILD_INFO.txt` |
-| `et_version` | EasyTier 内核版本（如 `2.7.1`） | 命令行 `--et-version` > `EUI_ET_VERSION`/`ET_VER` > `version.env`；用于 core 下载、FFI 版本兼容校验（`ffi_version` 需以 `et_version` 或 `et_version-` 开头）、`BUILD_INFO.txt` |
-| `et_ref` | EasyTier FFI 源码 git ref（如 `v2.7.1`，也可是分支/tag/commit） | 命令行 `--et-ref` > 环境变量 `EUI_ET_REF` > `version.env` 的 `EUI_ET_REF`（仅当 `et_version` 与 `EUI_ET_VERSION` 一致时）> 由 `et_version` 推导 `v<et_version>`；与 `et_version` 的版本号格式不同，不要求字面相等 |
-| `ffi_version` | 实际内置 FFI 库版本（如 `2.7.1-0d9c52b1-20261115`） | 命令行 `--ffi-version` > `EUI_FFI_VERSION`/`FFI_VERSION` > `version.env`（可选）；留空时 Android 打包脚本从 `libeasytier_ffi.so` 自动识别；通常带 `<et_version>-<commit8>-<YYYYMMDD>`，与 `et_version` 只需前缀兼容，不应强制相等 |
+| `et_version` | EasyTier 内核版本（如 `2.7.1`） | 命令行 `--et-version` > `EUI_ET_VERSION`/`ET_VER` > `version.env`；用于 core 下载、FFI 源码 ref `v<et_version>`、FFI 版本兼容校验与 `BUILD_INFO.txt` |
 | `version_code` | Android 整数 `versionCode`（如 `1`） | 命令行 `--version-code` > `EUI_VERSION_CODE`/`ANDROID_VERSION_CODE` > `version.env`；必须是正整数且随发布递增，与字符串 `version` 语义独立，不能取相同值 |
 
-补充：
-
-- `rust-android.yml` 的 `ffi_ref` 是 `et_ref` 的历史兼容别名，解析时 `et_ref` 优先、为空才回退 `ffi_ref`，二者最终都传给 `resolve_et_ref`；
-- `build-ffi.yml` 的 `source_ref` 对应这里的 `et_ref`，并用 `et_version` 校验 clone 下来的 EasyTier 源码 `Cargo.toml` 版本一致。
+> `ffi_version` 不是用户配置项：Android 打包脚本从内置 `libeasytier_ffi.so` 自动识别（通常形如
+> `<et_version>-<commit8>-<YYYYMMDD>`），并校验其与 `et_version` 前缀兼容，再注入 Rust 构建与 `BUILD_INFO.txt`。
 
 ## 脚本与产物
 
@@ -257,12 +257,12 @@ bash tools/package/package-openwrt.sh --eui-bin path/to/eui --arch mips_24kc --s
 - `.github/workflows/rust-ci.yml`：`openwrt-static` 静态校验 + `openwrt-package-smoke` 本地 ipk 结构/嵌入前端 API 冒烟；
   `linux-glibc228-gate` 在 Debian 10 容器中构建并校验 x86_64/aarch64/armv7/riscv64 四个 glibc 2.28 产物，
   musl 冒烟校验静态链接；
-- `.github/workflows/rust-android.yml`：`version-info` 解析版本 → `build-ffi.yml` 按 `EUI_ET_REF`
-  构建双 ABI FFI 并校验源码版本 → `package-android.sh` 打包 APK。
+- `.github/workflows/rust-android.yml`：`version-info` 解析版本 → `build-ffi.yml` 按
+  `et_version` 推导 `v<et_version>` 构建双 ABI FFI 并校验源码版本 → `package-android.sh` 自动识别 FFI 实际版本后打包 APK。
 
 各 workflow 可通过 `workflow_dispatch` / `workflow_call` 输入覆盖 `version.env` 对应值：
-`version`、`et_version`（`rust-android.yml` 还支持 `et_ref`/`ffi_version`/`version_code`；`build-ffi.yml`
-使用 `source_ref` 对应 `et_ref`）；未传时自动读取 `version.env`。
+`version`、`et_version`（`rust-android.yml` 还支持 `version_code` 与 `build_type`；`build-ffi.yml` 仅接收
+`et_version` 并自动推导源码 ref）；未传时自动读取 `version.env`。
 
 已知限制：
 

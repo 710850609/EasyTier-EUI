@@ -87,13 +87,8 @@ def load_version_defaults():
         "EUI_BUILD_VERSION": ("EUI_BUILD_VERSION", "EUI_APP_VERSION", "BUILD_VER"),
         "EUI_ET_VERSION": ("EUI_ET_VERSION", "ET_VER"),
         "EUI_VERSION_CODE": ("EUI_VERSION_CODE", "ANDROID_VERSION_CODE"),
-        "EUI_FFI_VERSION": ("EUI_FFI_VERSION", "FFI_VERSION"),
     }
     for key, value in values.items():
-        if key == "EUI_ET_REF":
-            # 不注入 EUI_ET_REF：保留「用户环境变量」与 version.env 的区分，
-            # 便于 --et-version 覆盖时自动推导 v<et_version>。
-            continue
         if not key.startswith("EUI_"):
             continue
         aliases = alias_groups.get(key, (key,))
@@ -146,32 +141,6 @@ def resolve_et_version(cli_value=None, fallback="2.7.1"):
     )
 
 
-def resolve_et_ref(cli_value=None, et_version=None):
-    config = parse_env_file(VERSION_ENV)
-    if cli_value is not None and str(cli_value).strip():
-        return str(cli_value).strip()
-    env_ref = os.environ.get("EUI_ET_REF", "").strip()
-    if env_ref:
-        return env_ref
-    version = (et_version or resolve_et_version(None)).strip()
-    cfg_version = str(config.get("EUI_ET_VERSION", "")).strip()
-    cfg_ref = str(config.get("EUI_ET_REF", "")).strip()
-    if cfg_ref and version.lstrip("vV") == cfg_version.lstrip("vV"):
-        return cfg_ref
-    if version.startswith("v"):
-        return version
-    return "v" + version
-
-
-def resolve_ffi_version(cli_value=None):
-    load_version_defaults()
-    return _first_value(
-        cli_value,
-        ("EUI_FFI_VERSION", "FFI_VERSION"),
-        fallback="",
-    )
-
-
 def resolve_version_code(cli_value=None):
     load_version_defaults()
     value = _first_value(
@@ -188,13 +157,11 @@ def resolve_version_code(cli_value=None):
     return code
 
 
-def build_env(build_version, et_version=None, ffi_version=None):
+def build_env(build_version, et_version=None):
     env = os.environ.copy()
     env["EUI_BUILD_VERSION"] = build_version
     if et_version:
         env["EUI_ET_VERSION"] = et_version
-    if ffi_version:
-        env["EUI_FFI_VERSION"] = ffi_version
     return env
 
 

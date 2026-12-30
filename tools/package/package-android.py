@@ -13,9 +13,9 @@
   # 本地 Windows / Linux：默认 release，两个 ABI，使用 jniLibs 现有 FFI
   python tools/package/package-android.py --offline
 
-  # 指定版本与 FFI 版本，构建 release + debug
+  # 指定版本，构建 release + debug（FFI 实际版本自动从 libeasytier_ffi.so / BUILD_INFO.txt 识别）
   python tools/package/package-android.py \
-      --version 2.7.020701-957009 --ffi-version 2.7.1-0d9c52b1-20261115 \
+      --version 2.7.020701-957009 \
       --build-type both --offline
 
   # GitHub Actions：FFI 由 build-ffi.yml 产出并解压到 ffi-libs/<abi>/
@@ -24,7 +24,7 @@
 
 环境变量（也可通过参数覆盖）：
   EUI_BUILD_VERSION / BUILD_VER    APK versionName 与内置 build_version
-  EUI_FFI_VERSION / FFI_VERSION    内置 FFI 版本号
+  EUI_ET_VERSION                   EasyTier 内核版本（用于 FFI 兼容校验；FFI ref 自动为 v<et_version>）
   EUI_VERSION_CODE                 Android versionCode（默认 1）
   EUI_ABIS                         逗号分隔 ABI（默认 arm64-v8a,x86_64）
   ANDROID_NDK_HOME / ANDROID_HOME / ANDROID_SDK_ROOT
@@ -46,7 +46,6 @@ from package_common import (  # noqa: E402
     load_version_defaults,
     resolve_build_version,
     resolve_et_version,
-    resolve_ffi_version,
     resolve_version_code,
     write_artifact_manifest,
 )
@@ -425,11 +424,6 @@ def main():
         help="APK versionName / 内置 build_version（默认读取 settings_service.rs BUILD_VERSION）",
     )
     parser.add_argument(
-        "--ffi-version",
-        default=os.environ.get("EUI_FFI_VERSION") or os.environ.get("FFI_VERSION") or "",
-        help="内置 FFI 版本号（默认从 libeasytier_ffi.so 自动识别）",
-    )
-    parser.add_argument(
         "--et-version",
         default=os.environ.get("EUI_ET_VERSION") or os.environ.get("ET_VER") or "",
         help="EasyTier 内核版本（默认读取 version.env 的 EUI_ET_VERSION）",
@@ -518,18 +512,16 @@ def main():
     et_version = resolve_et_version(args.et_version)
     prepare_ffi_libs(abis, args.ffi_dir)
 
-    ffi_version = resolve_ffi_version(args.ffi_version)
-    if not ffi_version:
-        ffi_version = detect_ffi_version(abis) or ""
+    ffi_version = detect_ffi_version(abis) or ""
     if not ffi_version:
         fail(
-            "无法从 %s 自动识别内置 FFI 版本号；请通过 --ffi-version 或 EUI_FFI_VERSION 指定"
+            "无法从 %s 或同目录 BUILD_INFO.txt 自动识别内置 FFI 版本号"
             % FFI_LIB_NAME
         )
     if not et_versions_compatible(et_version, ffi_version):
         fail(
             "内置 FFI 版本 %s 与统一配置的 EasyTier 版本 %s 不一致；"
-            "请更新 version.env 的 EUI_ET_VERSION/EUI_ET_REF 或传入匹配的 --ffi-version"
+            "请更新 version.env 的 EUI_ET_VERSION 或更换匹配的 libeasytier_ffi.so"
             % (ffi_version, et_version)
         )
 

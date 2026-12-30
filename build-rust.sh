@@ -9,7 +9,7 @@
 #   out_dir=/path/out build_ver=2.7.020701-957009 bash build-rust.sh
 #   arch=aarch64 eui_bin=... et_zip=/path/easytier-linux-aarch64-2.7.1.zip bash build-rust.sh
 #
-# 版本默认读取仓库根目录 version.env（EUI_BUILD_VERSION / EUI_ET_VERSION / EUI_ET_REF）。
+# 版本默认读取仓库根目录 version.env（EUI_BUILD_VERSION / EUI_ET_VERSION / EUI_VERSION_CODE）。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

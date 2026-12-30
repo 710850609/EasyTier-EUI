@@ -19,7 +19,8 @@ tools/package/package-android.cmd                      # Windows cmd 入口
 ## 统一打包（本地 & GitHub Actions 复用）
 
 全仓库发布版本统一在根目录 `version.env` 指定（`EUI_BUILD_VERSION` 应用版本、
-`EUI_ET_VERSION` EasyTier 版本、`EUI_ET_REF` FFI 源码 ref、`EUI_VERSION_CODE`），
+`EUI_ET_VERSION` EasyTier 版本、`EUI_VERSION_CODE` Android versionCode；FFI 源码 ref 自动使用
+`v<EUI_ET_VERSION>`，FFI 实际版本自动从 `libeasytier_ffi.so`/`BUILD_INFO.txt` 识别），
 Android 脚本也会自动读取；Android 打包脚本入口仍为：
 
 ```text
@@ -47,7 +48,7 @@ Windows cmd：
 
 ```bat
 tools\package\package-android.cmd --offline --build-type both
-tools\package\package-android.cmd --version 2.7.020701-957009 --ffi-version 2.7.1-0d9c52b1-20261115 --offline
+tools\package\package-android.cmd --version 2.7.020701-957009 --build-type both --offline
 ```
 
 Linux / macOS / WSL / Git Bash（`sh`）：
@@ -63,7 +64,6 @@ bash tools/package/package-android.sh --build-type both --ffi-dir /path/to/ffi-l
 |---|---|
 | `--version` / `EUI_BUILD_VERSION` / `BUILD_VER` | APK `versionName` 与内置 `build_version`（默认读 `version.env`，再回退 `settings_service.rs::BUILD_VERSION`） |
 | `--et-version` / `EUI_ET_VERSION` | EasyTier 内核版本，用于校验内置 FFI 与统一发布版本一致（默认读 `version.env`） |
-| `--ffi-version` / `EUI_FFI_VERSION` | 内置 FFI 版本号（默认自动从 `libeasytier_ffi.so` 识别；也可读取同目录 `BUILD_INFO.txt`） |
 | `--version-code` / `EUI_VERSION_CODE` | Android `versionCode`（默认 1） |
 | `--abis` / `EUI_ABIS` | 目标 ABI，逗号分隔（默认 `arm64-v8a,x86_64`） |
 | `--build-type` | `release` / `debug` / `both`（默认 `release`） |
@@ -86,7 +86,8 @@ bash tools/package/package-android.sh --build-type both --ffi-dir /path/to/ffi-l
 - `build-ffi` job 复用 `./.github/workflows/build-ffi.yml` 构建 `arm64-v8a` + `x86_64` FFI；
 - `build-apk` job 解压 FFI 到 `ffi-libs/<abi>/`，执行
   `bash tools/package/package-android.sh --ffi-dir ffi-libs --out-dir artifacts/android`；
-- 传入 `version`/`ffi_ref`/`build_type` 即可控制版本、FFI 源码 ref、构建类型；
+- 传入 `version`/`et_version`/`version_code`/`build_type` 即可控制版本与构建类型；FFI 源码 ref 自动使用
+  `v<et_version>`，FFI 实际版本从内置库自动识别；
 - 与旧 `build-android.yml` 行为对照：旧流程的 `versionName`/`_FFI_LIB_VERSION`/前端 assets/keystore/ABI 过滤/APK 重命名均已纳入统一脚本，不再通过 `sed` 修改受控源码文件。
 
 ## JNI 契约
