@@ -162,6 +162,14 @@ def stage_app_with_platform(
 # Rust EasyTier-EUI CGI 入口（package-fnos.py 生成）
 DIR="$(cd "$(dirname "$0")" && pwd)"
 APPDEST="$(cd "$DIR/.." && pwd)"
+APPNAME="${TRIM_APPNAME:-$(basename "$APPDEST")}"
+if [ "$APPNAME" = "target" ]; then
+  APPNAME="$(basename "$(dirname "$APPDEST")")"
+fi
+export TRIM_APPNAME="${TRIM_APPNAME:-$APPNAME}"
+export TRIM_APPDEST="${TRIM_APPDEST:-/var/apps/$APPNAME/target}"
+export TRIM_PKGVAR="${TRIM_PKGVAR:-/var/apps/$APPNAME/var}"
+export TRIM_SHARE_DIR="${TRIM_SHARE_DIR:-/var/apps/$APPNAME/shares/$APPNAME}"
 export EUI_BASE_URI="${EUI_BASE_URI:-%s}"
 if [ -f "$APPDEST/bin/eui" ] && [ ! -x "$APPDEST/bin/eui" ]; then
   chmod +x "$APPDEST/bin/eui" 2>/dev/null || true

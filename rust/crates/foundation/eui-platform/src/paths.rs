@@ -37,6 +37,28 @@ fn env_path(key: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+/// 从 fnOS 路径推导应用名（CGI 环境可能未注入 TRIM_APPNAME）。
+fn derive_fnos_app_name(path: &Path) -> Option<String> {
+    let comps: Vec<String> = path
+        .components()
+        .filter_map(|c| c.as_os_str().to_str().map(str::to_string))
+        .collect();
+    if let Some(idx) = comps.iter().rposition(|c| c == "target") {
+        if idx > 0 && !comps[idx - 1].is_empty() {
+            return Some(comps[idx - 1].clone());
+        }
+    }
+    if let Some(idx) = comps.iter().rposition(|c| c == "bin") {
+        if idx > 0 && !comps[idx - 1].is_empty() {
+            return Some(comps[idx - 1].clone());
+        }
+    }
+    path.file_name()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
 impl PlatformPaths {
     /// 解析当前进程环境的路径布局。
     pub fn from_current_env() -> io::Result<Self> {
@@ -88,7 +110,14 @@ impl PlatformPaths {
         if env::is_fn_system_runtime() {
             let app_name = std::env::var("TRIM_APPNAME")
                 .ok()
+                .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
+                .or_else(|| {
+                    env_path("TRIM_APPDEST")
+                        .as_deref()
+                        .and_then(derive_fnos_app_name)
+                })
+                .or_else(|| exe_dir.as_deref().and_then(derive_fnos_app_name))
                 .unwrap_or_else(|| DEFAULT_TRIM_APPNAME.to_string());
             let appdest = env_path("TRIM_APPDEST")
                 .unwrap_or_else(|| PathBuf::from(format!("/var/apps/{app_name}/target")));
@@ -174,6 +203,22 @@ impl PlatformPaths {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn derive_fnos_app_name_from_target_or_bin_path() {
+        assert_eq!(
+            derive_fnos_app_name(Path::new("/var/apps/EasyTier-EUI.User/target")).as_deref(),
+            Some("EasyTier-EUI.User")
+        );
+        assert_eq!(
+            derive_fnos_app_name(Path::new("/var/apps/EasyTier-EUI.User/target/bin")).as_deref(),
+            Some("EasyTier-EUI.User")
+        );
+        assert_eq!(
+            derive_fnos_app_name(Path::new("/vol1/@appcenter/EasyTier-EUI.User/bin")).as_deref(),
+            Some("EasyTier-EUI.User")
+        );
+    }
 
     #[test]
     fn generic_base_layout_matches_python_names() {

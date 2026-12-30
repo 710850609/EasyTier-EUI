@@ -50,6 +50,31 @@ VERSION="$(sed -n 's/^[[:space:]]*version[[:space:]]*=[[:space:]]*//p' "$WORK/fp
 test -n "$APPNAME"
 BASE_URI="/cgi/ThirdParty/${APPNAME}/index.cgi"
 
+# fnOS CGI 环境不一定会注入 TRIM_*；index.cgi 必须从自身路径推导应用名并导出布局变量。
+FIXTURE="$WORK/apps/$APPNAME"
+mkdir -p "$FIXTURE/ui" "$FIXTURE/bin"
+cp "$WORK/appdest/ui/index.cgi" "$FIXTURE/ui/index.cgi"
+cat > "$FIXTURE/bin/eui" <<'EOF'
+#!/bin/sh
+printf 'TRIM_APPNAME=%s\n' "$TRIM_APPNAME"
+printf 'TRIM_APPDEST=%s\n' "$TRIM_APPDEST"
+printf 'TRIM_PKGVAR=%s\n' "$TRIM_PKGVAR"
+printf 'TRIM_SHARE_DIR=%s\n' "$TRIM_SHARE_DIR"
+printf 'EUI_BASE_URI=%s\n' "$EUI_BASE_URI"
+EOF
+chmod 0755 "$FIXTURE/ui/index.cgi" "$FIXTURE/bin/eui"
+env -i PATH="/usr/bin:/bin" "$FIXTURE/ui/index.cgi" > "$WORK/env.out" 2> "$WORK/env.err" || {
+  echo "index.cgi env fixture failed:" >&2
+  cat "$WORK/env.out" "$WORK/env.err" >&2
+  exit 1
+}
+grep -q "^TRIM_APPNAME=${APPNAME}$" "$WORK/env.out"
+grep -q "^TRIM_APPDEST=/var/apps/${APPNAME}/target$" "$WORK/env.out"
+grep -q "^TRIM_PKGVAR=/var/apps/${APPNAME}/var$" "$WORK/env.out"
+grep -q "^TRIM_SHARE_DIR=/var/apps/${APPNAME}/shares/${APPNAME}$" "$WORK/env.out"
+grep -q "^EUI_BASE_URI=${BASE_URI}$" "$WORK/env.out"
+test ! -s "$WORK/env.err"
+
 # 模拟安装/解包后丢失执行位：index.cgi 应先补回 eui 可执行位再启动。
 chmod 0644 "$WORK/appdest/bin/eui" "$WORK/appdest/bin/easytier-core" "$WORK/appdest/bin/easytier-cli"
 

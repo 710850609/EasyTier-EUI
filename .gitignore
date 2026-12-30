@@ -50,6 +50,7 @@ frontend/pnpm-debug.log*
 frontend/lerna-debug.log*
 frontend/node_modules
 frontend/dist
+frontend/dist-user
 frontend/dist-ssr
 # 桌面壳 Tauri 占位 dist（frontendDist 需要目录存在；运行时仍加载 eui 本地 HTTP）
 !rust/apps/eui-desktop/dist/
