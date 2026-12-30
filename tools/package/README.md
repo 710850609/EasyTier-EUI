@@ -211,11 +211,9 @@ Linux 不提供 Tauri 桌面壳；四个架构（x64/arm64/armv7/riscv64）各�
 ### 飞牛 fnOS
 
 ```bash
-# 本地一键构建 eui cgi + 下载/复用 ET core + 同步前端 + 版本注入 + 打包（自动检测签名）
-bash build-rust.sh
-app_name=both arch=aarch64 bash build-rust.sh
-# 直接调用统一脚本
-bash tools/package/package-fnos.sh --appname both --arch x86_64 --sign-mode unsigned
+# 统一入口：构建 eui cgi + 下载/复用 ET core + 同步前端 + 版本注入 + 打包（自动检测签名）
+bash tools/package/package-fnos.sh --appname EasyTier-EUI --arch x86_64
+bash tools/package/package-fnos.sh --appname both --arch aarch64 --sign-mode unsigned
 # 标准版与用户版使用各自 BASE_URI 的前端目录（默认 frontend/dist 与 frontend/dist-user）
 bash tools/package/package-fnos.sh --appname both --arch x86_64 \
   --frontend-dist frontend/dist --user-frontend-dist frontend/dist-user

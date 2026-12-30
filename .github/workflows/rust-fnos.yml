@@ -2,7 +2,7 @@ name: Rust fnOS (CGI 包)
 
 # 飞牛默认 CGI 部署：`eui cgi` 编译为 CGI 应用 + `index.cgi` 包装入口；
 # 标准版 + 用户版 EasyTier-EUI.User 两个 .fpk。
-# 统一打包脚本：tools/package/package-fnos.py（本地 build-rust.sh 与 CI 共用）。
+# 统一打包脚本：tools/package/package-fnos.py（本地 package-fnos.sh 与 CI 共用）。
 # 发布版本由仓库根目录 version.env 统一指定，也可通过输入覆盖。
 on:
   workflow_call:
