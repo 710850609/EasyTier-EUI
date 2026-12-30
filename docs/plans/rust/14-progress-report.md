@@ -552,3 +552,11 @@ Windows/macOS 已移除本地 headless 开发包脚本，仅保留 `package-desk
 - **保留项**：旧 glibc 2.28 辅助文件（`.github/docker/rust-glibc228.Dockerfile`、`tools/ci/run-linux-glibc228.sh`、`tools/ci/build-linux-glibc228.sh`、`tools/ci/install-glibc-cross.sh`）不删除但不再被 workflow 引用；未触碰前端代码、未跟踪用户文件与既有未提交改动。
 - **本地验证**：`python -m py_compile`（`package-linux.py` / `package-desktop.py` / `package_common.py` / `check_linux_binary.py`）、`node --check tools/ci/verify-android-frontend.mjs`、`bash -n tools/ci/run-linux-desktop-2204.sh`、workflow YAML 解析与脚本参数一致性检查通过；`cargo fmt --check`、相关 Rust 单测结果见本轮最终汇报。
 - **待外部环境**：Linux 桌面 Tauri 产物与 glibc 2.35 符号校验需经 CI 的固定 Ubuntu 22.04 容器实跑验证（本机 Windows 无法直接构建）；Linux 无头新名称产物待 CI 实跑后回填体积记录。
+
+## 26. Linux 桌面补齐 aarch64（2026-12-31）
+
+- **目标**：在既有 Linux 桌面 x86_64 之外补齐 `aarch64` 绿色 `tar.gz`，不新增 deb/rpm/AppImage。
+- **打包脚本**：`tools/package/package-desktop.py` 的 Linux target 映射新增 `aarch64-unknown-linux-gnu`（`arch=aarch64`），本机 Linux 自动识别 `aarch64/arm64`；产物 `EasyTier-EUI-linux-aarch64-<ver>.tar.gz`，沿用固定 Ubuntu 22.04 / glibc 2.35 基线、回环解压校验与 `check_linux_binary.py --libc glibc` 符号上限校验。
+- **CI**：`rust-build.yml` `build-desktop` 矩阵新增 `EasyTier-EUI-linux-aarch64`（`ubuntu-24.04-arm`），通过 `linux_desktop` 标记与 x86_64 共用固定 Ubuntu 22.04 容器构建路径（原生 arm64 Docker 镜像）；job/artifact 名为 `EasyTier-EUI-linux-aarch64`。
+- **下载/自更新**：`et_eui.rs` 既有 `release_asset_keys`/`self_update_asset_keys_for` 已支持 `linux-aarch64`，本次补充对应单测断言；前端 Linux 下载页 `aarch64` 按钮现在可直接下载桌面资产。
+- **文档与门禁**：`tools/package/README.md`、`rust/apps/eui-desktop/README.md`、`docs/plans/rust/{01-overview,07-fnos-openwrt,09-testing-ci,11-acceptance-checklist,16-embed-frontend-single-binary}.md`、`tools/ci/memory-baseline.md` 已同步 x86_64/aarch64 桌面说明；本地执行 Python 语法检查、workflow YAML 校验、Rust 相关单测与打包脚本 target 解析检查。

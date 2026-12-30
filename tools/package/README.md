@@ -8,7 +8,7 @@
 | 构建宿主 | 可构建产物 | 说明 |
 |---|---|---|
 | **Linux / WSL** | Linux 无头 `tar.gz`：`musl` 静态 × `x86_64` / `aarch64` / `armv7` / `riscv64`（共 4 个） | 单一 musl 静态通用包，不区分 glibc/musl，不依赖构建机 glibc；需对应 musl 交叉工具链 |
-| **Linux / WSL** | Linux 桌面 `tar.gz`：`x86_64`（1 个，第一版） | 固定 `ubuntu:22.04`（glibc 2.35）镜像内构建，需 GTK3 / WebKitGTK 4.1 / libsoup3；不生成 deb/rpm/AppImage |
+| **Linux / WSL** | Linux 桌面 `tar.gz`：`x86_64`、`aarch64`（共 2 个） | 固定 `ubuntu:22.04`（glibc 2.35）镜像内构建（aarch64 需 arm64 构建机/runner），需 GTK3 / WebKitGTK 4.1 / libsoup3；不生成 deb/rpm/AppImage |
 | Linux / WSL | 飞牛 fnOS `.fpk`：`x86_64`、`aarch64` 标准版 + 用户版（共 4 个） | 需 Linux + `fnpack`（签名）；Windows 原生当前不支持 |
 | Linux / WSL | OpenWrt：`x86_64` / `aarch64_generic` 的 24.10 `.ipk`、25.12 `.apk`；MIPS `mips_24kc` / `mipsel_24kc` `.ipk` | SDK 矩阵与 MIPS `build-std` 在 Linux 构建；本地 `package-openwrt.py` 还支持 armv7/riscv64/loongarch64 等已有二进制架构 |
 | Linux / WSL | Android APK：默认 `arm64-v8a`、`x86_64`；Android FFI `.so` | 需 JDK 17、Android SDK/NDK、`cargo-ndk` 与 FFI `.so`；可按工具链扩展 ABI |
@@ -71,7 +71,8 @@
   x86_64 musl 需 `musl-tools`/`musl-gcc`；其余 musl 交叉架构需对应 musl C 编译器（例如 Zig 0.15
   `zig cc -target <triple>` 并通过 Cargo target linker + `CC_<target>`/`AR_<target>` 配置，或交叉 gcc）。
   无头包为静态通用包，不受构建机 glibc 影响，可在较新的 Ubuntu runner 上构建。
-- **Linux 桌面版（Tauri 2，glibc 2.35 基线）**：第一版仅 `x86_64-unknown-linux-gnu`，需在固定
+- **Linux 桌面版（Tauri 2，glibc 2.35 基线）**：支持 `x86_64-unknown-linux-gnu` 与
+  `aarch64-unknown-linux-gnu`（原生架构构建；aarch64 需 arm64 主机/runner），需在固定
   `ubuntu:22.04` 镜像中构建（Docker + `.github/docker/rust-linux-desktop-2204.Dockerfile` +
   `tools/ci/run-linux-desktop-2204.sh`）。镜像内提供：
   - `glibc 2.35`（`getconf GNU_LIBC_VERSION` 必须为 `2.35`，`package-desktop.py` 构建前强制校验）；
@@ -163,7 +164,7 @@ EUI_ANDROID_VERSION_CODE=2 # Android versionCode（兼容旧别名 EUI_VERSION_C
 | 目标 | 核心脚本 | 入口 | 主要产物 | 对应 workflow |
 |---|---|---|---|---|
 | Android | `package-android.py` | `package-android.sh` / `.cmd` | APK（arm64-v8a/x86_64）+ 兼容别名 | `rust-android.yml` |
-| Windows / macOS / Linux 桌面壳（唯一正式产物） | `package-desktop.py` | `package-desktop.sh` / `.cmd` | Windows `EasyTier-EUI-windows-x86_64-<ver>.zip`（`EasyTier-EUI/eui-desktop.exe` + `core/`）；macOS `EasyTier-EUI-macos-<arm64\|x64>-<ver>.zip`（顶层 `EasyTier-EUI.app`，内置 `Contents/Resources/core/`）；Linux x86_64 `EasyTier-EUI-linux-x86_64-<ver>.tar.gz`（顶层 `EasyTier-EUI/`，含 `eui-desktop` + `core/`，固定 Ubuntu 22.04 / glibc 2.35 基线） | `rust-build.yml` |
+| Windows / macOS / Linux 桌面壳（唯一正式产物） | `package-desktop.py` | `package-desktop.sh` / `.cmd` | Windows `EasyTier-EUI-windows-x86_64-<ver>.zip`（`EasyTier-EUI/eui-desktop.exe` + `core/`）；macOS `EasyTier-EUI-macos-<arm64\|x64>-<ver>.zip`（顶层 `EasyTier-EUI.app`，内置 `Contents/Resources/core/`）；Linux `EasyTier-EUI-linux-<x86_64\|aarch64>-<ver>.tar.gz`（顶层 `EasyTier-EUI/`，含 `eui-desktop` + `core/`，固定 Ubuntu 22.04 / glibc 2.35 基线） | `rust-build.yml` |
 | Linux 无头 | `package-linux.py` | `package-linux.sh` / `.cmd` | 单一 musl 静态通用包：`EasyTier-EUI-linux-headless-<x86_64\|aarch64\|armv7\|riscv64>-<ver>.tar.gz`（含 `eui` + 内置 `core/`） | `rust-build.yml` |
 | 飞牛 fnOS | `package-fnos.py` | `package-fnos.sh` / `.cmd` | `EasyTier-EUI-fnos-<arch>-<ver>.fpk` / `EasyTier-EUI.User-fnos-<arch>-<ver>.fpk`（用户版使用独立 `dist-user` 前端） | `rust-fnos.yml` |
 | OpenWrt | `package-openwrt.py` | `package-openwrt.sh` / `.cmd` | `EasyTier-EUI_<ver>_<arch>.ipk`（内嵌前端）+ `EasyTier-EUI-luci-app-easytier-eui_*.ipk`（JS view）+ 可选 `EasyTier-EUI-app-meta-easytier-eui_*.ipk` | `rust-mips.yml` / `rust-openwrt.yml` / `rust-ci.yml` |
@@ -203,6 +204,8 @@ bash tools/package/package-desktop.sh --target x86_64-apple-darwin
 bash tools/package/package-desktop.sh --target aarch64-apple-darwin
 # Linux 桌面必须在固定 Ubuntu 22.04（glibc 2.35）镜像内构建：
 bash tools/ci/run-linux-desktop-2204.sh --target x86_64-unknown-linux-gnu --out-dir artifacts/desktop-linux
+# aarch64 需在 arm64 主机/runner（或对应架构 Docker）执行：
+bash tools/ci/run-linux-desktop-2204.sh --target aarch64-unknown-linux-gnu --out-dir artifacts/desktop-linux-arm64
 python3 tools/package/package-desktop.py --skip-build --bundle-dir path/to/bundle --out-dir artifacts/desktop
 ```
 
@@ -240,15 +243,15 @@ python3 tools/package/package-desktop.py --skip-build --bundle-dir path/to/bundl
 - macOS 自更新按桌面 variant 选择 `macos-<aarch64|x86_64>` 资产，下载 zip 后以 `ditto -x -k` 解压到应用同目录
   临时目录，校验可执行位与 `codesign --verify --deep --strict`，再由外部辅助脚本退出后整包替换
   `EasyTier-EUI.app`、验签失败回滚并重启；日志写入 `<base>/logs/app.log`；
-- Linux x86_64（第一版仅 x86_64）：固定 `ubuntu:22.04`（glibc 2.35）镜像构建，不生成 deb/rpm/AppImage；
-  仅输出 `EasyTier-EUI-linux-x86_64-<ver>.tar.gz`，顶层 `EasyTier-EUI/`（`eui-desktop` + `core/` +
+- Linux（`x86_64` / `aarch64`）：固定 `ubuntu:22.04`（glibc 2.35）镜像原生构建，不生成 deb/rpm/AppImage；
+  输出 `EasyTier-EUI-linux-<arch>-<ver>.tar.gz`，顶层 `EasyTier-EUI/`（`eui-desktop` + `core/` +
   `README.txt` + `BUILD_INFO.txt`），并对归档做回环解压校验。打包脚本在构建前校验构建环境
   `glibc == 2.35`，在打包前后强制校验 `eui-desktop` 动态符号最高 `GLIBC_2.35`
   （`check_linux_binary.py --libc glibc`，基线固化不可覆盖，`--skip-build` 复用产物时同样执行）；
 - Release 资产键映射：`EasyTier-EUI-windows-x86_64-<ver>.zip` → `windows-x86_64`；
   `EasyTier-EUI-macos-arm64-<ver>.zip` → `macos-aarch64`（并保留通用键 `macos-arm64`）；
   `EasyTier-EUI-macos-x64-<ver>.zip` → `macos-x86_64`（并保留通用键 `macos-x64`）；
-  `EasyTier-EUI-linux-x86_64-<ver>.tar.gz` → `linux-x86_64`；
+  `EasyTier-EUI-linux-<x86_64|aarch64>-<ver>.tar.gz` → `linux-<x86_64|aarch64>`；
   `EasyTier-EUI-linux-headless-<arch>-<ver>.tar.gz` → `linux-headless-<arch>`（并保留兼容别名
   `linux-musl-<arch>`）；历史 `EasyTier-EUI-linux-glibc-<arch>-<ver>.tar.gz` 仍映射到 `linux-<arch>`；
   fnOS/Android 保持 `fnos-<arch>`/`android-<arch>`。
@@ -260,7 +263,7 @@ python3 tools/package/package-desktop.py --skip-build --bundle-dir path/to/bundl
   生成的 `upgrade.sh`（桌面替换 `eui-desktop` 并同步 `core/`，无头替换 `eui` 并同步 `core/`）；
   OpenWrt 由 opkg/apk 管理，应用内更新提示使用包管理器。
 
-### Linux 无头（musl 静态，四架构）与 Linux 桌面（x86_64 glibc 2.35）
+### Linux 无头（musl 静态，四架构）与 Linux 桌面（x86_64 / aarch64 glibc 2.35）
 
 ```bash
 # Linux 无头：单一 musl 静态通用包
@@ -268,14 +271,15 @@ bash tools/package/package-linux.sh --arch x86_64
 bash tools/package/package-linux.sh --arch aarch64 --target aarch64-unknown-linux-musl
 bash tools/package/package-linux.sh --arch armv7
 bash tools/package/package-linux.sh --arch riscv64
-# Linux 桌面：固定 Ubuntu 22.04 镜像内构建（本机需 Docker）
+# Linux 桌面：固定 Ubuntu 22.04 镜像内构建（本机需 Docker；aarch64 需 arm64 主机/runner）
 bash tools/ci/run-linux-desktop-2204.sh --target x86_64-unknown-linux-gnu --out-dir artifacts/desktop-linux
+bash tools/ci/run-linux-desktop-2204.sh --target aarch64-unknown-linux-gnu --out-dir artifacts/desktop-linux-arm64
 ```
 
 - Linux 无头版不再区分 glibc/musl，也不再接受 `--libc` / `--max-glibc` 参数；四个架构
   （x86_64/aarch64/armv7/riscv64）各产出一个 `EasyTier-EUI-linux-headless-<arch>-<ver>.tar.gz`，
   `BUILD_INFO` 标注 `variant=headless`、`product_variant=headless`、`libc=musl`。
-- Linux 桌面版第一版仅 x86_64，产物 `EasyTier-EUI-linux-<arch>-<ver>.tar.gz`（默认不带 `headless`），
+- Linux 桌面版支持 `x86_64` / `aarch64`，产物 `EasyTier-EUI-linux-<arch>-<ver>.tar.gz`（默认不带 `headless`），
   `BUILD_INFO` 标注 `product_variant=desktop`、`linux_glibc_baseline=2.35`。
 - **最低 glibc 基线是项目固定值，不是构建参数**：桌面版固定 `ubuntu:22.04`（glibc 2.35），
   构建前由 `package-desktop.py` 校验 `getconf GNU_LIBC_VERSION == 2.35`，否则直接失败并提示使用
@@ -339,7 +343,7 @@ SDK 构建等效通过 `EUI_BUNDLE_CORE=1`（默认，配合 `EUI_ET_CORE_DIR`�
 
 - `.github/workflows/rust-build.yml`：先解析统一版本、构建一次前端，再按平台矩阵构建 Linux 4 个无头 musl 包
   （`package-linux.sh`，Ubuntu 24.04 / Ubuntu 24.04 arm，x86_64 运行 `smoke-linux-eui.sh` 冒烟）与 Tauri 桌面
-  4 个包（Windows x64、macOS x64/arm64、Linux x86_64，`package-desktop.py`）；Linux 桌面通过
+  5 个包（Windows x64、macOS x64/arm64、Linux x86_64/aarch64，`package-desktop.py`）；Linux 桌面通过
   `.github/docker/rust-linux-desktop-2204.Dockerfile` + `tools/ci/run-linux-desktop-2204.sh` 在固定
   Ubuntu 22.04（glibc 2.35）容器内构建，安装 GTK3 / WebKitGTK 4.1 / libsoup3 等依赖，并强制执行
   `check_linux_binary.py --libc glibc` 校验；无头 musl 包不受构建机 glibc 影响；Windows/macOS 仅构建
@@ -363,8 +367,9 @@ SDK 构建等效通过 `EUI_BUNDLE_CORE=1`（默认，配合 `EUI_ET_CORE_DIR`�
 
 已知限制：
 
-- Linux 桌面第一版仅 `x86_64`，固定在 Ubuntu 22.04（glibc 2.35）镜像构建并通过符号上限校验；在更高
-  glibc 构建机直接构建会被 `package-desktop.py` 拒绝。Debian 10（glibc 2.28）请使用无头 musl 静态包；
+- Linux 桌面支持 `x86_64` / `aarch64`，固定在 Ubuntu 22.04（glibc 2.35）镜像内原生架构构建并通过符号上限校验；
+  aarch64 需 arm64 构建机/runner，在更高 glibc 构建机直接构建会被 `package-desktop.py` 拒绝。
+  Debian 10（glibc 2.28）请使用无头 musl 静态包；
 - Linux 无头版为 musl 静态通用包，不再提供 glibc 无头包；无头/桌面资产键分别为
   `linux-headless-<arch>` 与 `linux-<arch>`，旧 `linux-musl-<arch>` 请求仅作兼容映射；
 - 桌面壳缺少签名/公证凭据时只产出 `unsigned-preview` 预览包；

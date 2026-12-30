@@ -39,7 +39,7 @@
 - [ ] 【真机】OpenWrt 其余架构：x86_64 / a53 / a7 / riscv64 / loongarch64 冒烟
 - [ ] 【真机】飞牛：CGI 同请求集 + 开机恢复 +（可选）socket 网关
 - [ ] 【真机】Android：`android/` vs `android-rust/` 灰度、VpnService 授权/撤销/磁贴/通知、`AndroidBridge`、APK 自升级
-- [x] 【自动】Linux 无头 musl 静态产物无 GTK/glibc 动态依赖 + Linux 桌面固定 glibc 2.35 符号上限（`tools/ci/check_linux_binary.py --libc musl|glibc` 已接入 `rust-ci.yml` `linux-build-smoke` 与 `rust-build.yml`：无头四架构为单一 musl 静态包 `EasyTier-EUI-linux-headless-<arch>-<ver>.tar.gz`；桌面第一版仅 `x86_64` 绿色 `tar.gz`，由固定 `ubuntu:22.04`（glibc 2.35）镜像 `.github/docker/rust-linux-desktop-2204.Dockerfile` + `tools/ci/run-linux-desktop-2204.sh` 构建，`package-desktop.py` 强制校验构建环境 glibc==2.35 且对二进制执行 `check_linux_binary.py --libc glibc`（上限固化 2.35，无覆盖参数，`--skip-build` 同样校验）；`riscv64gc-unknown-linux-musl` 经 `package-linux.py` 注入 `RUSTFLAGS` + `rust/.cargo/config.toml` 强制 `crt-static` 后静态链接校验通过；旧 `linux-glibc228-gate` 已移除）
+- [x] 【自动】Linux 无头 musl 静态产物无 GTK/glibc 动态依赖 + Linux 桌面固定 glibc 2.35 符号上限（`tools/ci/check_linux_binary.py --libc musl|glibc` 已接入 `rust-ci.yml` `linux-build-smoke` 与 `rust-build.yml`：无头四架构为单一 musl 静态包 `EasyTier-EUI-linux-headless-<arch>-<ver>.tar.gz`；桌面 `x86_64`/`aarch64` 绿色 `tar.gz`，由固定 `ubuntu:22.04`（glibc 2.35）镜像 `.github/docker/rust-linux-desktop-2204.Dockerfile` + `tools/ci/run-linux-desktop-2204.sh` 在对应架构 runner 原生构建，`package-desktop.py` 强制校验构建环境 glibc==2.35 且对二进制执行 `check_linux_binary.py --libc glibc`（上限固化 2.35，无覆盖参数，`--skip-build` 同样校验）；`riscv64gc-unknown-linux-musl` 经 `package-linux.py` 注入 `RUSTFLAGS` + `rust/.cargo/config.toml` 强制 `crt-static` 后静态链接校验通过；旧 `linux-glibc228-gate` 已移除）
 
 ## E. 性能 / 资源
 
@@ -77,7 +77,7 @@
 
 > GitHub Actions 全平台打包实跑（2026-12-26）：`rust-build` run `51882817462`（commit `ade9513`，attempt 2）23/23 job success、21 个产物全部上传，含 OpenWrt 24.10.8 ipk / 25.12.7 apk（x86_64 + aarch64_generic）、MIPS 双端、fnOS 双架构、Windows/macOS/Linux 全矩阵及 Android APK；`rust-ci` run `51882817500` 9/9、`rust-android` run `51882817484` 4/4。OpenWrt CI 使用交叉编译预构建 `eui` + `EUI_PREBUILT_EUI`（标准源码路径 `rust/host` 保持不变），包级 `EUI_PKG_VERSION`/`EUI_PKG_RELEASE`、`NO_DEPS=1` 与显式主机工具构建策略详见 `14-progress-report.md` §16。
 >
-> 发布判定：A/B/C/E + PR 门禁全绿，D/F 按平台覆盖（Windows 10/11/macOS/Linux 桌面、OpenWrt/飞牛/Android 为发布阻塞项，须真机/灰度通过；Windows 7 已移出支持矩阵）。当前唯一发布矩阵：Windows 仅桌面绿化 zip、macOS 仅 `.app.zip`、Linux 无头仅四架构单一 musl 静态 tar.gz + Linux 桌面 x86_64 绿色 tar.gz（固定 Ubuntu 22.04 / glibc 2.35 基线，需 GTK3 / WebKitGTK 4.1 / libsoup3；Debian 10 仅用无头包）、Android/fnOS/OpenWrt 保持现有包；资产键 Linux 桌面 `linux-<arch>`、无头 `linux-headless-<arch>`（兼容旧 `linux-musl-<arch>`）。
+> 发布判定：A/B/C/E + PR 门禁全绿，D/F 按平台覆盖（Windows 10/11/macOS/Linux 桌面、OpenWrt/飞牛/Android 为发布阻塞项，须真机/灰度通过；Windows 7 已移出支持矩阵）。当前唯一发布矩阵：Windows 仅桌面绿化 zip、macOS 仅 `.app.zip`、Linux 无头仅四架构单一 musl 静态 tar.gz + Linux 桌面 x86_64/aarch64 绿色 tar.gz（固定 Ubuntu 22.04 / glibc 2.35 基线，需 GTK3 / WebKitGTK 4.1 / libsoup3；Debian 10 仅用无头包）、Android/fnOS/OpenWrt 保持现有包；资产键 Linux 桌面 `linux-<arch>`、无头 `linux-headless-<arch>`（兼容旧 `linux-musl-<arch>`）。
 >
 > 2026-12-28 单一产物矩阵实跑：`rust-build.yml` run `52214310600`（commit `7f1a2e8`）25 success + `Publish GitHub Release` skipped、23 artifacts；`rust-ci.yml` run `52214290149` 12/12、`rust-android.yml` run `52214290148` 4/4 全绿；Windows/macOS 桌面 zip 结构、macOS `ditto`/回环验签/可执行位与 OpenWrt iStore 元包均已抽检通过。
 >
@@ -85,4 +85,4 @@
 >
 > 2026-12-29 打包命名统一：所有打包产物文件名、归档根目录与 CI artifact 名称统一以 `EasyTier-EUI` 开头并带对应版本号（Linux `EasyTier-EUI-linux-<glibc|musl>-<arch>-<ver>.tar.gz`、Windows 桌面 `EasyTier-EUI-windows-x86_64-<ver>.zip`、macOS 桌面 `EasyTier-EUI-macos-<arch>-<ver>.zip`、OpenWrt `EasyTier-EUI_<ver>_<arch>.ipk` / `EasyTier-EUI-luci-*` / `EasyTier-EUI-app-meta-*`）；Windows/macOS 已移除本地 headless 开发包脚本，仅保留桌面产物；内部二进制名与 OpenWrt 控制包名保持不变，Linux 自更新仅使用新 `EasyTier-EUI-linux-*` 资产名（详见 `09-testing-ci.md` §5.9、`14-progress-report.md` §24）。
 >
-> 2026-12-30 Linux 打包重构：Linux 无头收敛为单一 musl 静态通用包 `EasyTier-EUI-linux-headless-<arch>-<ver>.tar.gz`（四架构，移除 `--libc`/`--max-glibc` 与 glibc 无头包）；Linux 桌面第一版仅 `x86_64` 绿色 `tar.gz` `EasyTier-EUI-linux-x86_64-<ver>.tar.gz`，固定 `ubuntu:22.04`（glibc 2.35）镜像构建并强制符号上限校验，依赖 GTK3 / WebKitGTK 4.1（>=2.40）/ libsoup3，不发布 deb/rpm/AppImage；Debian 10（glibc 2.28）使用无头 musl 包 + 浏览器；资产键 `linux-<arch>` / `linux-headless-<arch>`（兼容 `linux-musl-<arch>`）同步下载与自更新（详见 `09-testing-ci.md` §5.10、`14-progress-report.md` §25）。
+> 2026-12-30 Linux 打包重构：Linux 无头收敛为单一 musl 静态通用包 `EasyTier-EUI-linux-headless-<arch>-<ver>.tar.gz`（四架构，移除 `--libc`/`--max-glibc` 与 glibc 无头包）；Linux 桌面 `x86_64`/`aarch64` 绿色 `tar.gz` `EasyTier-EUI-linux-<arch>-<ver>.tar.gz`，固定 `ubuntu:22.04`（glibc 2.35）镜像内原生架构构建并强制符号上限校验，依赖 GTK3 / WebKitGTK 4.1（>=2.40）/ libsoup3，不发布 deb/rpm/AppImage；Debian 10（glibc 2.28）使用无头 musl 包 + 浏览器；资产键 `linux-<arch>` / `linux-headless-<arch>`（兼容 `linux-musl-<arch>`）同步下载与自更新（详见 `09-testing-ci.md` §5.10、`14-progress-report.md` §25）。
