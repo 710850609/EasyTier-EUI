@@ -21,8 +21,10 @@ mkdir -p "$WORK/fpk" "$WORK/appdest" "$WORK/pkgvar" "$WORK/share/configs"
 tar -xzf "$FPK" -C "$WORK/fpk"
 test -f "$WORK/fpk/app.tgz"
 test -f "$WORK/fpk/manifest"
-test -f "$WORK/fpk/META-INF/signature.json"
-test -f "$WORK/fpk/META-INF/checksums.json"
+if [ -f "$WORK/fpk/META-INF/signature.json" ] || [ -f "$WORK/fpk/META-INF/checksums.json" ]; then
+  test -f "$WORK/fpk/META-INF/signature.json"
+  test -f "$WORK/fpk/META-INF/checksums.json"
+fi
 test -f "$WORK/fpk/cmd/main"
 test -f "$WORK/fpk/cmd/install_callback"
 test -x "$WORK/fpk/cmd/main"

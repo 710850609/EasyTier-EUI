@@ -133,6 +133,17 @@ jobs:
           if [ -n "${INPUT_ET_VERSION:-}" ]; then ARGS+=(--et-version "$INPUT_ET_VERSION"); fi
           bash tools/package/package-fnos.sh "${ARGS[@]}"
 
+      - name: Smoke test fnOS fpk (x86_64)
+        if: matrix.arch == 'x86_64'
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          fpks=(artifacts/EasyTier-EUI-fnos-${{ matrix.arch }}/*.fpk)
+          test "${#fpks[@]}" -gt 0
+          for fpk in "${fpks[@]}"; do
+            bash tools/ci/smoke-fnos-fpk.sh "$fpk"
+          done
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
