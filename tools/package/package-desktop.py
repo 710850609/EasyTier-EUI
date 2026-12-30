@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""EasyTier-EUI Tauri 2 桌面壳统一打包脚本（Windows 10/11 + macOS）。
+"""EasyTier-EUI Tauri 2 桌面壳统一打包脚本（Windows 10/11 + macOS + Linux）。
 
 每平台只输出一个桌面产物：
-- Windows x64：`EasyTier-EUI-windows-x86_64-<version>.zip`（`EasyTier-EUI/eui-desktop.exe`）
+- Windows x64：`EasyTier-EUI-windows-x86_64-<version>.zip`（`EasyTier-EUI/eui-desktop.exe`
+  + `EasyTier-EUI/core/` 内置 `easytier-core.exe` / `easytier-cli.exe` 及运行依赖）
 - macOS arm64/x64：`EasyTier-EUI-macos-<arm64|x64>-<version>.zip`（顶层 `EasyTier-EUI.app`，
-  使用 `ditto -c -k --keepParent --sequesterRsrc` 保留可执行位、符号链接与签名）
+  内置 core 资源位于 `Contents/Resources/core/`；使用 `ditto -c -k --keepParent --sequesterRsrc`
+  保留可执行位、符号链接与签名）
+- Linux x86_64：`EasyTier-EUI-linux-x86_64-<version>.tar.gz`（顶层 `EasyTier-EUI/`，含
+  `eui-desktop` + `core/`；glibc 桌面绿色版，目标系统需已有 GTK3 / WebKitGTK 4.1 / libsoup3）
 - `<out-dir>/BUILD_INFO.txt` / `checksums.txt` / `artifact-sizes.json`
 
 桌面壳链接共享 `eui` crate，构建时注入 `EUI_FRONTEND_DIST` + `EUI_REQUIRE_FRONTEND_EMBED=1`，
-将前端内嵌进单可执行文件；版本号从统一配置解析并转换为合法 semver 传给 Tauri bundler。
+将前端内嵌进单可执行文件；并按 `et_version` 下载对应平台的 EasyTier core/cli 一起打包。
+版本号从统一配置解析并转换为合法 semver 传给 Tauri bundler。
 无签名证书/公证凭据时输出 unsigned 预览包（BUILD_INFO 标注 signing=unsigned-preview；
 macOS 预览包会执行 ad-hoc codesign 以保证整包自更新的 codesign 校验可执行）。
 
@@ -28,6 +33,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 import zipfile
 from pathlib import Path
@@ -35,21 +41,32 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from package_common import (  # noqa: E402
     ROOT,
+    add_tree_to_tar,
     apply_frontend_embed_env,
+    copy_et_core_runtime,
     ensure_frontend,
+    et_arch_for_arch,
+    et_core_runtime_files,
     fail,
     load_version_defaults,
     out,
+    prepare_et_core,
     resolve_build_version,
     resolve_et_version,
     run_cmd,
     write_artifact_manifest,
     write_build_info,
+    write_text_lf,
 )
 
 PREFIX = "package-desktop"
 DESKTOP_DIR = ROOT / "rust" / "apps" / "eui-desktop" / "src-tauri"
 DESKTOP_FEATURES = "serve,core-host,embed-frontend,desktop"
+
+# Linux 桌面（Tauri 2）固定兼容基线：Ubuntu 22.04 / glibc 2.35。
+# 该基线是项目支持范围的最低值，不是可调构建参数；不得通过环境变量/CLI 放宽。
+LINUX_DESKTOP_BUILD_IMAGE = "ubuntu:22.04"
+LINUX_DESKTOP_GLIBC_BASELINE = "2.35"
 
 
 def normalize_semver(raw, prefix=PREFIX):
@@ -96,29 +113,90 @@ def resolve_target(raw):
                 if machine in ("arm64", "aarch64")
                 else "x86_64-apple-darwin"
             )
+        elif sys.platform.startswith("linux"):
+            if machine in ("x86_64", "amd64"):
+                value = "x86_64-unknown-linux-gnu"
+            else:
+                fail(
+                    PREFIX,
+                    "当前 Linux 主机架构 %s 暂不支持桌面壳；第一版仅支持 Linux x86_64"
+                    % machine,
+                )
         else:
             fail(
                 PREFIX,
-                "当前系统 %s 不提供 Tauri 桌面壳；仅支持 Windows 10/11 x64 与 macOS x64/aarch64"
-                % sys.platform,
+                "当前系统 %s 不提供 Tauri 桌面壳；仅支持 Windows 10/11 x64、"
+                "macOS x64/aarch64 与 Linux x86_64" % sys.platform,
             )
     mapping = {
         "x86_64-pc-windows-msvc": ("windows", "x64"),
         "x86_64-apple-darwin": ("macos", "x64"),
         "aarch64-apple-darwin": ("macos", "arm64"),
+        "x86_64-unknown-linux-gnu": ("linux", "x86_64"),
     }
     if value not in mapping:
         fail(
             PREFIX,
             "不支持的桌面壳 target: %s（支持 x86_64-pc-windows-msvc / "
-            "x86_64-apple-darwin / aarch64-apple-darwin）" % value,
+            "x86_64-apple-darwin / aarch64-apple-darwin / x86_64-unknown-linux-gnu）"
+            % value,
         )
     platform_name, arch = mapping[value]
     if platform_name == "windows" and not sys.platform.startswith("win"):
         fail(PREFIX, "Windows 桌面壳需在 Windows 主机构建: %s" % value)
     if platform_name == "macos" and sys.platform != "darwin":
         fail(PREFIX, "macOS 桌面壳需在 macOS 主机构建: %s" % value)
+    if platform_name == "linux" and not sys.platform.startswith("linux"):
+        fail(PREFIX, "Linux 桌面壳需在 Linux 主机构建: %s" % value)
     return value, platform_name, arch
+
+
+def read_linux_glibc_version():
+    try:
+        proc = subprocess.run(
+            ["getconf", "GNU_LIBC_VERSION"],
+            capture_output=True,
+            text=True,
+        )
+    except OSError as exc:
+        fail(PREFIX, "无法读取构建环境 glibc 版本: %s" % exc)
+    text = (proc.stdout or "").strip()
+    if proc.returncode != 0 or not text:
+        fail(PREFIX, "无法读取构建环境 glibc 版本（getconf GNU_LIBC_VERSION 失败）")
+    return text.split()[-1]
+
+
+def verify_linux_desktop_build_env():
+    """Linux 桌面必须在固定 Ubuntu 22.04（glibc 2.35）镜像内构建。"""
+    version = read_linux_glibc_version()
+    if version != LINUX_DESKTOP_GLIBC_BASELINE:
+        fail(
+            PREFIX,
+            "Linux 桌面构建环境 glibc=%s，项目固定基线为 %s（%s）；"
+            "请在固定镜像中构建: bash tools/ci/run-linux-desktop-2204.sh ..."
+            % (version, LINUX_DESKTOP_GLIBC_BASELINE, LINUX_DESKTOP_BUILD_IMAGE),
+        )
+    out(
+        PREFIX,
+        "Linux 桌面构建环境校验通过: image=%s glibc=%s"
+        % (LINUX_DESKTOP_BUILD_IMAGE, version),
+    )
+
+
+def verify_linux_desktop_binary(desktop_exe, env):
+    """强制校验桌面二进制的最高 GLIBC_* 符号版本不超过项目固定基线。"""
+    checker = ROOT / "tools" / "ci" / "check_linux_binary.py"
+    if not checker.is_file():
+        fail(PREFIX, "缺少 Linux 二进制校验脚本: %s" % checker)
+    out(PREFIX, "校验 Linux 桌面二进制 glibc 基线 <= %s: %s" % (
+        LINUX_DESKTOP_GLIBC_BASELINE, desktop_exe
+    ))
+    run_cmd(
+        PREFIX,
+        [sys.executable, str(checker), str(desktop_exe), "--libc", "glibc"],
+        ROOT,
+        env,
+    )
 
 
 def resolve_tauri_command(explicit):
@@ -128,10 +206,22 @@ def resolve_tauri_command(explicit):
     if env_bin:
         return [env_bin]
     names = (
-        ("tauri.cmd", "tauri.exe", "tauri")
+        ("tauri.cmd", "tauri.exe", "tauri.bat", "tauri")
         if os.name == "nt"
         else ("tauri",)
     )
+    # Prefer a project-local devDependency CLI (frontend/node_modules/.bin/tauri)
+    # so the CLI version stays locked with the project.
+    for bin_dir in (
+        ROOT / "frontend" / "node_modules" / ".bin",
+        ROOT / "node_modules" / ".bin",
+    ):
+        for name in names:
+            candidate = bin_dir / name
+            if candidate.is_file() and (
+                os.name == "nt" or os.access(str(candidate), os.X_OK)
+            ):
+                return [str(candidate)]
     for name in names:
         found = shutil.which(name)
         if found:
@@ -140,13 +230,20 @@ def resolve_tauri_command(explicit):
     cargo = shutil.which("cargo")
     if cargo_tauri and cargo:
         return [cargo, "tauri"]
-    npx = shutil.which("npx.cmd" if os.name == "nt" else "npx")
-    if npx:
-        return [npx, "--yes", "@tauri-apps/cli@^2"]
+    npx_names = (
+        ("npx.cmd", "npx.exe", "npx.bat", "npx")
+        if os.name == "nt"
+        else ("npx",)
+    )
+    for name in npx_names:
+        npx = shutil.which(name)
+        if npx:
+            return [npx, "--yes", "@tauri-apps/cli@^2"]
     fail(
         PREFIX,
-        "未找到 Tauri CLI；请先安装 @tauri-apps/cli（npm install -g @tauri-apps/cli@^2）"
-        " 或 cargo install tauri-cli --locked，或通过 --tauri-bin 指定",
+        "未找到 Tauri CLI；请先安装本地依赖（cd frontend && npm install -D @tauri-apps/cli@^2）、"
+        "全局依赖（npm install -g @tauri-apps/cli@^2）、cargo install tauri-cli --locked，"
+        "或通过 --tauri-bin 指定",
     )
 
 
@@ -171,9 +268,10 @@ def sanitize_signing_env(env):
     return env
 
 
-def build_config_override(platform_name, tauri_version, env):
-    if platform_name == "windows":
-        # Only the portable desktop zip is published; no NSIS/MSI bundles.
+def build_config_override(platform_name, tauri_version, env, et_core_dir=None):
+    if platform_name in ("windows", "linux"):
+        # Only the portable desktop archive is published; no NSIS/MSI or
+        # deb/rpm/AppImage bundles.
         return {
             "version": tauri_version,
             "bundle": {
@@ -181,12 +279,17 @@ def build_config_override(platform_name, tauri_version, env):
                 "targets": [],
             },
         }
+    bundle = {
+        "active": True,
+        "targets": ["app"],
+    }
+    if platform_name == "macos" and et_core_dir:
+        # Tauri copies resources before signing, so bundled core is covered by
+        # both ad-hoc preview signing and real Apple Developer signing.
+        bundle["resources"] = {str(Path(et_core_dir).resolve()): "core"}
     return {
         "version": tauri_version,
-        "bundle": {
-            "active": True,
-            "targets": ["app"],
-        },
+        "bundle": bundle,
     }
 
 
@@ -314,7 +417,7 @@ def find_macos_app(bundle_root, explicit=None):
     fail(PREFIX, "未找到 EasyTier-EUI.app: %s" % bundle_root)
 
 
-def find_desktop_exe(explicit, target):
+def find_desktop_exe(explicit, target, platform_name="windows"):
     if explicit:
         p = Path(explicit)
         if not p.is_absolute():
@@ -330,6 +433,11 @@ def find_desktop_exe(explicit, target):
             roots.extend([p, p.parent, p.parent.parent])
     for base in bundle_search_roots(""):
         roots.extend([base / target / "release", base / "release"])
+    names = (
+        ("eui-desktop", "EasyTier-EUI")
+        if platform_name == "linux"
+        else ("eui-desktop.exe", "EasyTier-EUI.exe")
+    )
     seen = set()
     for root in roots:
         root = Path(root)
@@ -337,7 +445,7 @@ def find_desktop_exe(explicit, target):
         if key in seen:
             continue
         seen.add(key)
-        for name in ("eui-desktop.exe", "EasyTier-EUI.exe"):
+        for name in names:
             candidate = root / name
             if candidate.is_file() and candidate.stat().st_size > 0:
                 return candidate
@@ -409,13 +517,24 @@ def verify_macos_app(app_dir, env, allow_adhoc_sign=False):
     return True
 
 
-def write_macos_zip(out_dir, arch, build_version, app_dir, env, allow_adhoc_sign):
+def verify_macos_bundled_core(prefix, app_dir, expected_core_files):
+    if not expected_core_files:
+        return
+    core_dir = Path(app_dir) / "Contents" / "Resources" / "core"
+    missing = [name for name in expected_core_files if not (core_dir / name).is_file()]
+    if missing:
+        fail(prefix, "macOS .app 缺少内置 EasyTier core 文件: %s" % ", ".join(missing))
+
+
+def write_macos_zip(out_dir, arch, build_version, app_dir, env, allow_adhoc_sign,
+                    expected_core_files=()):
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     app_dir = Path(app_dir)
     if app_dir.name != "EasyTier-EUI.app":
         fail(PREFIX, "macOS .app 名称必须为 EasyTier-EUI.app: %s" % app_dir.name)
     verify_macos_app(app_dir, env, allow_adhoc_sign)
+    verify_macos_bundled_core(PREFIX, app_dir, expected_core_files)
     zip_path = out_dir / ("EasyTier-EUI-macos-%s-%s.zip" % (arch, build_version))
     if zip_path.exists():
         zip_path.unlink()
@@ -439,15 +558,18 @@ def write_macos_zip(out_dir, arch, build_version, app_dir, env, allow_adhoc_sign
         if not extracted.is_dir():
             fail(PREFIX, "macOS zip 回环解压未找到 EasyTier-EUI.app: %s" % zip_path)
         verify_macos_app(extracted, env, False)
+        verify_macos_bundled_core(PREFIX, extracted, expected_core_files)
     out(PREFIX, "已生成: %s (%d B)" % (zip_path, zip_path.stat().st_size))
     return zip_path
 
 
-def write_portable_zip(out_dir, build_version, et_version, desktop_exe, signing):
+def write_portable_zip(out_dir, build_version, et_version, desktop_exe, signing,
+                       et_core_dir=None):
     """Create the Windows desktop portable zip expected by download/self-update.
 
     Layout matches the historical `EasyTier-EUI/` root so profile merging and
-    self-update extraction stay compatible.
+    self-update extraction stay compatible. Bundled core files live in
+    `EasyTier-EUI/core/`, matching the desktop runtime core lookup path.
     """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -455,13 +577,24 @@ def write_portable_zip(out_dir, build_version, et_version, desktop_exe, signing)
     if zip_path.exists():
         zip_path.unlink()
     exe_name = desktop_exe.name
+    core_files = []
+    if et_core_dir is not None:
+        core_files = et_core_runtime_files(PREFIX, et_core_dir)
+    core_state = "bundled" if et_core_dir is not None else "external"
     readme = (
         "EasyTier-EUI Windows x64 (portable desktop)\n"
         "单可执行文件已内嵌前端与后端；双击 %s 启动。\n"
         "数据目录默认为可执行文件所在目录（可用 EUI_HOME / EUI_BASE_DIR 覆盖）\n"
-        "EasyTier core 置于同目录 core\\ 下\n"
+        "%s\n"
         "应用版本: %s\n"
-        "EasyTier 版本: %s\n" % (exe_name, build_version, et_version)
+        "EasyTier 版本: %s\n"
+        % (
+            exe_name,
+            "已内置 EasyTier core/cli 于 core\\ 目录" if core_files
+            else "未内置 EasyTier core：请将 easytier-core.exe / easytier-cli.exe 放入 core\\ 目录",
+            build_version,
+            et_version,
+        )
     )
     build_info = (
         "version=%s\n"
@@ -470,11 +603,14 @@ def write_portable_zip(out_dir, build_version, et_version, desktop_exe, signing)
         "variant=portable-desktop\n"
         "product_variant=desktop\n"
         "desktop=%s\n"
+        "eui_core=%s\n"
         "single_executable=true\n"
-        "signing=%s\n" % (build_version, et_version, exe_name, signing)
+        "signing=%s\n" % (build_version, et_version, exe_name, core_state, signing)
     )
     with zipfile.ZipFile(str(zip_path), "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         zf.write(str(desktop_exe), "EasyTier-EUI/" + exe_name)
+        for src in core_files:
+            zf.write(str(src), "EasyTier-EUI/core/" + src.name)
         zf.writestr(
             "EasyTier-EUI/README.txt",
             readme.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8"),
@@ -487,6 +623,132 @@ def write_portable_zip(out_dir, build_version, et_version, desktop_exe, signing)
     return zip_path
 
 
+def verify_linux_desktop_tar_gz(tar_path, arch, expected_core_files=(), env=None):
+    expected_name = "EasyTier-EUI"
+    with tempfile.TemporaryDirectory(prefix="eui-linux-desktop-verify-") as tmp:
+        with tarfile.open(str(tar_path), "r:gz") as tar:
+            names = tar.getnames()
+            if expected_name not in names:
+                fail(
+                    PREFIX,
+                    "Linux 桌面 tar.gz 缺少顶层目录 %s: %s"
+                    % (expected_name, tar_path),
+                )
+            for member in tar.getmembers():
+                if member.name.startswith("/") or ".." in Path(member.name).parts:
+                    fail(PREFIX, "Linux 桌面 tar.gz 含不安全路径: %s" % member.name)
+            tar.extractall(tmp)
+        root = Path(tmp) / expected_name
+        exe = root / "eui-desktop"
+        if not exe.is_file() or exe.stat().st_size <= 0:
+            fail(PREFIX, "Linux 桌面 tar.gz 缺少 eui-desktop: %s" % tar_path)
+        if not (exe.stat().st_mode & stat.S_IXUSR):
+            fail(PREFIX, "Linux 桌面 tar.gz 中 eui-desktop 缺少可执行位: %s" % tar_path)
+        if env is not None:
+            # 回环解压后再校验一次，确保归档内实际分发的二进制满足固定 glibc 基线。
+            verify_linux_desktop_binary(exe, env)
+        for name in expected_core_files:
+            core_file = root / "core" / name
+            if not core_file.is_file():
+                fail(PREFIX, "Linux 桌面 tar.gz 缺少内置 core 文件: %s" % name)
+            if name in ("easytier-core", "easytier-cli") and not (
+                core_file.stat().st_mode & stat.S_IXUSR
+            ):
+                fail(PREFIX, "Linux 桌面 tar.gz 中 core 文件缺少可执行位: %s" % name)
+        for meta in ("README.txt", "BUILD_INFO.txt"):
+            if not (root / meta).is_file():
+                fail(PREFIX, "Linux 桌面 tar.gz 缺少 %s: %s" % (meta, tar_path))
+    out(PREFIX, "Linux 桌面 tar.gz 回环校验通过: %s" % tar_path)
+
+
+def write_linux_desktop_tar_gz(out_dir, arch, build_version, et_version, desktop_exe,
+                               et_core_dir=None, env=None):
+    """Create the Linux glibc portable desktop tar.gz expected by download/self-update.
+
+    Layout uses a top-level `EasyTier-EUI/` directory containing `eui-desktop`,
+    bundled `core/`, README.txt and BUILD_INFO.txt, matching the Windows portable
+    zip and the runtime/self-update lookup paths.
+    """
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tar_path = out_dir / ("EasyTier-EUI-linux-%s-%s.tar.gz" % (arch, build_version))
+    if tar_path.exists():
+        tar_path.unlink()
+    core_files = []
+    if et_core_dir is not None:
+        core_files = [p.name for p in et_core_runtime_files(PREFIX, et_core_dir)]
+    core_state = "bundled" if et_core_dir is not None else "external"
+    readme = (
+        "EasyTier-EUI Linux %s (portable desktop)\n"
+        "单可执行文件已内嵌前端与后端；执行 ./eui-desktop 启动。\n"
+        "数据目录默认为可执行文件所在目录（可用 EUI_HOME / EUI_BASE_DIR 覆盖）\n"
+        "构建基线: %s（glibc %s）；产物最高只引用 GLIBC_%s。\n"
+        "兼容范围: glibc >= %s 且已安装 GTK3、WebKitGTK 4.1（>= 2.40）、libsoup3 的发行版"
+        "（如 Ubuntu 22.04+、Debian 12+）。\n"
+        "Debian 10 等 glibc 2.28 且无 WebKitGTK 4.1 的系统请使用 Linux 无头 musl 静态包 + 浏览器。\n"
+        "%s\n"
+        "应用版本: %s\n"
+        "EasyTier 版本: %s\n"
+        % (
+            arch,
+            LINUX_DESKTOP_BUILD_IMAGE,
+            LINUX_DESKTOP_GLIBC_BASELINE,
+            LINUX_DESKTOP_GLIBC_BASELINE,
+            LINUX_DESKTOP_GLIBC_BASELINE,
+            "已内置 EasyTier core/cli 于 core/ 目录" if core_files
+            else "未内置 EasyTier core：请将 easytier-core / easytier-cli 放入 core/ 目录",
+            build_version,
+            et_version,
+        )
+    )
+    build_info = (
+        "version=%s\n"
+        "et_version=%s\n"
+        "platform=linux-%s\n"
+        "variant=portable-desktop\n"
+        "product_variant=desktop\n"
+        "desktop=eui-desktop\n"
+        "eui_core=%s\n"
+        "linux_glibc_baseline=%s\n"
+        "linux_build_image=%s\n"
+        "single_executable=true\n"
+        "signing=unsigned-preview\n"
+        % (
+            build_version,
+            et_version,
+            arch,
+            core_state,
+            LINUX_DESKTOP_GLIBC_BASELINE,
+            LINUX_DESKTOP_BUILD_IMAGE,
+        )
+    )
+    with tempfile.TemporaryDirectory(prefix="eui-linux-desktop-stage-") as tmp:
+        stage = Path(tmp) / "EasyTier-EUI"
+        stage.mkdir(parents=True, exist_ok=True)
+        exe = stage / "eui-desktop"
+        shutil.copy2(str(desktop_exe), str(exe))
+        os.chmod(str(exe), 0o755)
+        if et_core_dir is not None:
+            copy_et_core_runtime(PREFIX, et_core_dir, stage / "core")
+        write_text_lf(stage / "README.txt", readme)
+        write_text_lf(stage / "BUILD_INFO.txt", build_info)
+        file_modes = {"eui-desktop": 0o755}
+        for name in core_files:
+            file_modes["core/%s" % name] = 0o755
+        with tarfile.open(str(tar_path), "w:gz", format=tarfile.GNU_FORMAT) as tar:
+            add_tree_to_tar(
+                tar,
+                stage,
+                arc_prefix="EasyTier-EUI",
+                file_modes=file_modes,
+            )
+    verify_linux_desktop_tar_gz(
+        tar_path, arch, expected_core_files=core_files, env=env
+    )
+    out(PREFIX, "已生成: %s (%d B)" % (tar_path, tar_path.stat().st_size))
+    return tar_path
+
+
 def main():
     load_version_defaults()
     parser = argparse.ArgumentParser(description="EasyTier-EUI Tauri 桌面壳统一打包")
@@ -497,7 +759,7 @@ def main():
         "--target",
         default="",
         help="桌面壳 Rust target（默认当前 host；支持 x86_64-pc-windows-msvc / "
-        "x86_64-apple-darwin / aarch64-apple-darwin）",
+        "x86_64-apple-darwin / aarch64-apple-darwin / x86_64-unknown-linux-gnu）",
     )
     parser.add_argument("--features", default=DESKTOP_FEATURES,
                         help="eui cargo features（桌面壳固定 serve,core-host,embed-frontend,desktop）")
@@ -510,6 +772,11 @@ def main():
     parser.add_argument("--build-frontend", action="store_true", help="强制重新构建前端")
     parser.add_argument("--skip-frontend", action="store_true",
                         help="跳过前端构建（仅 --skip-build 时有效）")
+    parser.add_argument("--et-core-dir", default="",
+                        help="已有 EasyTier core/cli 目录（Windows 需含 .exe 文件）")
+    parser.add_argument("--et-zip", default="", help="EasyTier release zip 路径")
+    parser.add_argument("--skip-et-core", action="store_true",
+                        help="不内置 EasyTier core/cli（默认按 et_version 下载并打包）")
     parser.add_argument("--out-dir", default=str(ROOT / "artifacts" / "desktop"))
     args = parser.parse_args()
 
@@ -531,20 +798,24 @@ def main():
             signing = "apple-signing-configured"
         else:
             signing = "unsigned-preview"
-    else:
+    elif platform_name == "windows":
         signing = (
             "certificate-thumbprint"
             if env.get("TAURI_WINDOWS_CERTIFICATE_THUMBPRINT", "").strip()
             else "unsigned-preview"
         )
+    else:
+        signing = "unsigned-preview"
 
     out(PREFIX, "版本: version=%s et_version=%s target=%s tauri_semver=%s" % (
         build_version, et_version, target, tauri_version
     ))
+    will_build = not args.skip_build
+    if platform_name == "linux" and will_build:
+        verify_linux_desktop_build_env()
     frontend = ensure_frontend(
         PREFIX, args.frontend_dist, args.build_frontend, args.skip_frontend, env
     )
-    will_build = not args.skip_build
     apply_frontend_embed_env(PREFIX, env, frontend, args.features, will_build)
 
     out_dir = Path(args.out_dir)
@@ -552,80 +823,141 @@ def main():
         out_dir = ROOT / out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    bundle_root = ""
-    if not will_build:
-        if platform_name == "windows":
-            out(PREFIX, "跳过 Tauri 构建，从已有产物整理 Windows 桌面 exe（bundle=%s target=%s）" % (
-                args.bundle_dir or "<auto>", target
-            ))
+    with tempfile.TemporaryDirectory(prefix="eui-desktop-et-core-") as et_work:
+        et_core_dir = prepare_et_core(
+            PREFIX,
+            et_version,
+            et_arch_for_arch(arch),
+            args.et_core_dir or os.environ.get("ET_CORE_DIR", ""),
+            args.et_zip or os.environ.get("ET_ZIP", ""),
+            et_work,
+            allow_download=True,
+            skip=args.skip_et_core,
+            et_platform=platform_name,
+        )
+        core_runtime_files = (
+            [p.name for p in et_core_runtime_files(PREFIX, et_core_dir)]
+            if et_core_dir is not None
+            else []
+        )
+        core_state = "bundled" if et_core_dir is not None else "external"
+
+        bundle_root = ""
+        if not will_build:
+            if platform_name in ("windows", "linux"):
+                label = "Windows" if platform_name == "windows" else "Linux"
+                out(PREFIX, "跳过 Tauri 构建，从已有产物整理 %s 桌面可执行文件（bundle=%s target=%s）" % (
+                    label, args.bundle_dir or "<auto>", target
+                ))
+            else:
+                bundle_root = locate_macos_bundle_root(args.bundle_dir, target)
+                out(PREFIX, "跳过 Tauri 构建，整理已有 macOS app bundle: %s" % bundle_root)
         else:
-            bundle_root = locate_macos_bundle_root(args.bundle_dir, target)
-            out(PREFIX, "跳过 Tauri 构建，整理已有 macOS app bundle: %s" % bundle_root)
-    else:
-        if args.bundle_dir:
-            out(PREFIX, "提示: 构建模式下 --bundle-dir 仅用于限定查找根目录")
-        config = build_config_override(platform_name, tauri_version, env)
-        tauri_cmd = resolve_tauri_command(args.tauri_bin)
-        with tempfile.TemporaryDirectory(prefix="eui-desktop-config-") as tmp:
-            config_path = Path(tmp) / "tauri.override.json"
-            config_path.write_text(
-                json.dumps(config, ensure_ascii=False, indent=2) + "\n",
-                encoding="utf-8",
+            if args.bundle_dir:
+                out(PREFIX, "提示: 构建模式下 --bundle-dir 仅用于限定查找根目录")
+            config = build_config_override(
+                platform_name, tauri_version, env, et_core_dir=et_core_dir
             )
-            cmd = tauri_cmd + [
-                "build",
-                "--config",
-                str(config_path),
-                "--target",
-                target,
-            ]
-            run_cmd(PREFIX, cmd, DESKTOP_DIR, env)
-        if platform_name == "macos":
-            bundle_root = locate_macos_bundle_root(args.bundle_dir, target)
-        if args.bundle_dir:
-            explicit_root = Path(args.bundle_dir)
-            if not explicit_root.is_absolute():
-                explicit_root = ROOT / explicit_root
-            if not explicit_root.is_dir():
-                fail(PREFIX, "构建后 --bundle-dir 不存在: %s" % explicit_root)
+            tauri_cmd = resolve_tauri_command(args.tauri_bin)
+            with tempfile.TemporaryDirectory(prefix="eui-desktop-config-") as tmp:
+                config_path = Path(tmp) / "tauri.override.json"
+                config_path.write_text(
+                    json.dumps(config, ensure_ascii=False, indent=2) + "\n",
+                    encoding="utf-8",
+                )
+                cmd = tauri_cmd + [
+                    "build",
+                    "--config",
+                    str(config_path),
+                    "--target",
+                    target,
+                ]
+                run_cmd(PREFIX, cmd, DESKTOP_DIR, env)
             if platform_name == "macos":
-                bundle_root = explicit_root
+                bundle_root = locate_macos_bundle_root(args.bundle_dir, target)
+            if args.bundle_dir:
+                explicit_root = Path(args.bundle_dir)
+                if not explicit_root.is_absolute():
+                    explicit_root = ROOT / explicit_root
+                if not explicit_root.is_dir():
+                    fail(PREFIX, "构建后 --bundle-dir 不存在: %s" % explicit_root)
+                if platform_name == "macos":
+                    bundle_root = explicit_root
 
-    if platform_name == "windows":
-        desktop_exe = find_desktop_exe(args.bundle_dir, target)
-        if desktop_exe is None:
-            fail(
-                PREFIX,
-                "未找到桌面可执行文件（eui-desktop.exe / EasyTier-EUI.exe）：target=%s bundle=%s"
-                % (target, args.bundle_dir or "<auto>"),
-            )
-        out(PREFIX, "桌面可执行文件: %s (%d B)" % (desktop_exe, desktop_exe.stat().st_size))
-        with tempfile.TemporaryDirectory(prefix="eui-win-sign-") as sign_tmp:
-            packed_exe = desktop_exe
-            if signing == "certificate-thumbprint":
-                packed_exe = Path(sign_tmp) / desktop_exe.name
-                shutil.copy2(str(desktop_exe), str(packed_exe))
-                signing = sign_windows_exe(PREFIX, packed_exe, env)
+        if platform_name == "windows":
+            desktop_exe = find_desktop_exe(args.bundle_dir, target, platform_name)
+            if desktop_exe is None:
+                fail(
+                    PREFIX,
+                    "未找到桌面可执行文件（eui-desktop.exe / EasyTier-EUI.exe）：target=%s bundle=%s"
+                    % (target, args.bundle_dir or "<auto>"),
+                )
+            out(PREFIX, "桌面可执行文件: %s (%d B)" % (desktop_exe, desktop_exe.stat().st_size))
+            with tempfile.TemporaryDirectory(prefix="eui-win-sign-") as sign_tmp:
+                packed_exe = desktop_exe
+                if signing == "certificate-thumbprint":
+                    packed_exe = Path(sign_tmp) / desktop_exe.name
+                    shutil.copy2(str(desktop_exe), str(packed_exe))
+                    signing = sign_windows_exe(PREFIX, packed_exe, env)
+                artifacts = [
+                    write_portable_zip(
+                        out_dir,
+                        build_version,
+                        et_version,
+                        packed_exe,
+                        signing,
+                        et_core_dir=et_core_dir,
+                    )
+                ]
+        elif platform_name == "linux":
+            desktop_exe = find_desktop_exe(args.bundle_dir, target, platform_name)
+            if desktop_exe is None:
+                fail(
+                    PREFIX,
+                    "未找到 Linux 桌面可执行文件（eui-desktop）：target=%s bundle=%s"
+                    % (target, args.bundle_dir or "<auto>"),
+                )
+            out(PREFIX, "桌面可执行文件: %s (%d B)" % (desktop_exe, desktop_exe.stat().st_size))
+            verify_linux_desktop_binary(desktop_exe, env)
             artifacts = [
-                write_portable_zip(out_dir, build_version, et_version, packed_exe, signing)
+                write_linux_desktop_tar_gz(
+                    out_dir,
+                    arch,
+                    build_version,
+                    et_version,
+                    desktop_exe,
+                    et_core_dir=et_core_dir,
+                    env=env,
+                )
             ]
-    else:
-        app_dir = find_macos_app(bundle_root, args.bundle_dir)
-        out(PREFIX, "macOS app bundle: %s" % app_dir)
-        artifacts = [
-            write_macos_zip(
-                out_dir,
-                arch,
-                build_version,
-                app_dir,
-                env,
-                signing == "unsigned-preview",
-            )
-        ]
+        else:
+            app_dir = find_macos_app(bundle_root, args.bundle_dir)
+            out(PREFIX, "macOS app bundle: %s" % app_dir)
+            if not will_build and et_core_dir is not None:
+                if signing == "apple-signing-configured":
+                    fail(
+                        PREFIX,
+                        "macOS 签名包使用 --skip-build 时无法重新注入内置 core；"
+                        "请去掉 --skip-build 让 Tauri 在签名前打包 resources，或显式 --skip-et-core",
+                    )
+                copy_et_core_runtime(
+                    PREFIX,
+                    et_core_dir,
+                    Path(app_dir) / "Contents" / "Resources" / "core",
+                )
+            artifacts = [
+                write_macos_zip(
+                    out_dir,
+                    arch,
+                    build_version,
+                    app_dir,
+                    env,
+                    signing == "unsigned-preview",
+                    expected_core_files=core_runtime_files,
+                )
+            ]
 
-    write_build_info(
-        out_dir / "BUILD_INFO.txt",
-        {
+        build_info = {
             "version": build_version,
             "et_version": et_version,
             "platform": "%s-%s" % (platform_name, arch),
@@ -634,11 +966,15 @@ def main():
             "tauri_version": tauri_version,
             "features": args.features,
             "frontend_embed": "true",
+            "eui_core": core_state,
             "product_variant": "desktop",
             "signing": signing,
             "artifacts": ",".join(p.name for p in artifacts),
-        },
-    )
+        }
+        if platform_name == "linux":
+            build_info["linux_glibc_baseline"] = LINUX_DESKTOP_GLIBC_BASELINE
+            build_info["linux_build_image"] = LINUX_DESKTOP_BUILD_IMAGE
+        write_build_info(out_dir / "BUILD_INFO.txt", build_info)
     write_artifact_manifest(PREFIX, out_dir)
     out(PREFIX, "打包完成: version=%s et_version=%s out=%s" % (
         build_version, et_version, out_dir

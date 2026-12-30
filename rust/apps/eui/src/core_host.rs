@@ -22,7 +22,7 @@ fn ffi_candidates(layout: &Layout, explicit: Option<String>) -> Vec<std::path::P
     } else {
         ""
     };
-    let core_path = layout.core_dir().join(format!("easytier-core{ext}"));
+    let core_path = layout.resolve_core_file(&format!("easytier-core{ext}"));
     let mut out = vec![crate::compose::ffi_lib_path(&core_path)];
     // 契约目录：`core/<version>/<target-triple>/libeasytier_ffi.*`（按版本/三元组排序取最后可用）。
     if let Ok(entries) = std::fs::read_dir(layout.core_dir()) {

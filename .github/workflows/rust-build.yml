@@ -91,62 +91,30 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: EasyTier-EUI-linux-glibc-x86_64
-            os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            artifact: EasyTier-EUI-linux-glibc-x86_64-*.tar.gz
-            kind: linux
-            arch: x86_64
-            libc: glibc
-          - name: EasyTier-EUI-linux-glibc-aarch64
-            os: ubuntu-22.04
-            target: aarch64-unknown-linux-gnu
-            artifact: EasyTier-EUI-linux-glibc-aarch64-*.tar.gz
-            kind: linux
-            arch: aarch64
-            libc: glibc
-          - name: EasyTier-EUI-linux-glibc-armv7
-            os: ubuntu-22.04
-            target: armv7-unknown-linux-gnueabihf
-            artifact: EasyTier-EUI-linux-glibc-armv7-*.tar.gz
-            kind: linux
-            arch: armv7
-            libc: glibc
-          - name: EasyTier-EUI-linux-glibc-riscv64
-            os: ubuntu-22.04
-            target: riscv64gc-unknown-linux-gnu
-            artifact: EasyTier-EUI-linux-glibc-riscv64-*.tar.gz
-            kind: linux
-            arch: riscv64
-            libc: glibc
-          - name: EasyTier-EUI-linux-musl-x86_64
-            os: ubuntu-22.04
+          - name: EasyTier-EUI-linux-headless-x86_64
+            os: ubuntu-24.04
             target: x86_64-unknown-linux-musl
-            artifact: EasyTier-EUI-linux-musl-x86_64-*.tar.gz
+            artifact: EasyTier-EUI-linux-headless-x86_64-*.tar.gz
             kind: linux
             arch: x86_64
-            libc: musl
-          - name: EasyTier-EUI-linux-musl-aarch64
-            os: ubuntu-22.04-arm
+          - name: EasyTier-EUI-linux-headless-aarch64
+            os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-musl
-            artifact: EasyTier-EUI-linux-musl-aarch64-*.tar.gz
+            artifact: EasyTier-EUI-linux-headless-aarch64-*.tar.gz
             kind: linux
             arch: aarch64
-            libc: musl
-          - name: EasyTier-EUI-linux-musl-armv7
-            os: ubuntu-22.04
+          - name: EasyTier-EUI-linux-headless-armv7
+            os: ubuntu-24.04
             target: armv7-unknown-linux-musleabihf
-            artifact: EasyTier-EUI-linux-musl-armv7-*.tar.gz
+            artifact: EasyTier-EUI-linux-headless-armv7-*.tar.gz
             kind: linux
             arch: armv7
-            libc: musl
-          - name: EasyTier-EUI-linux-musl-riscv64
-            os: ubuntu-22.04
+          - name: EasyTier-EUI-linux-headless-riscv64
+            os: ubuntu-24.04
             target: riscv64gc-unknown-linux-musl
-            artifact: EasyTier-EUI-linux-musl-riscv64-*.tar.gz
+            artifact: EasyTier-EUI-linux-headless-riscv64-*.tar.gz
             kind: linux
             arch: riscv64
-            libc: musl
     steps:
       - uses: actions/checkout@v4
 
@@ -156,11 +124,10 @@ jobs:
           name: frontend-dist
           path: frontend/dist
 
-      - name: Install musl tools (musl targets)
-        if: contains(matrix.target, 'musl')
+      - name: Install musl tools and binary check tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y musl-tools
+          sudo apt-get install -y musl-tools file binutils
 
       - name: Install musl cross toolchains (armv7 / riscv64)
         if: matrix.target == 'armv7-unknown-linux-musleabihf' || matrix.target == 'riscv64gc-unknown-linux-musl'
@@ -175,84 +142,25 @@ jobs:
           toolchain: "1.100.1"
           target: ${{ matrix.target }}
 
-      - name: Cache glibc 2.28 Rust target
-        if: matrix.libc == 'glibc'
-        uses: actions/cache@v4
-        with:
-          path: rust/target/${{ matrix.target }}
-          key: ${{ runner.os }}-glibc228-${{ matrix.target }}-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-glibc228-${{ matrix.target }}-
-
-      - name: Set up Docker Buildx (glibc 2.28)
-        if: matrix.libc == 'glibc'
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build pinned glibc 2.28 environment image (Debian 10.13)
-        if: matrix.libc == 'glibc'
-        uses: docker/build-push-action@v5
-        with:
-          context: .github/docker
-          file: .github/docker/rust-glibc228.Dockerfile
-          platforms: linux/amd64
-          tags: rust-glibc228:local
-          load: true
-          cache-from: type=gha,scope=rust-glibc228
-          cache-to: type=gha,mode=max,scope=rust-glibc228
-
-      - name: Build Linux glibc eui (glibc 2.28)
-        if: matrix.libc == 'glibc'
-        env:
-          EUI_BUILD_VERSION: ${{ needs.version-info.outputs.version }}
-          EUI_ET_VERSION: ${{ needs.version-info.outputs.et_version }}
-          EUI_FRONTEND_DIST: /workspace/frontend/dist
-          EUI_REQUIRE_FRONTEND_EMBED: "1"
-        run: |
-          set -euo pipefail
-          bash tools/ci/run-linux-glibc228.sh "${{ matrix.target }}" "serve,embed-frontend"
-
-      - name: Verify glibc 2.28 symbol baseline
-        if: matrix.libc == 'glibc'
-        run: |
-          set -euo pipefail
-          python3 tools/ci/check_linux_binary.py \
-            "rust/target/${{ matrix.target }}/release/eui" \
-            --libc glibc --max-glibc 2.28
-
-      - name: Smoke test glibc 2.28 eui (x86_64)
-        if: matrix.libc == 'glibc' && matrix.arch == 'x86_64'
-        run: |
-          set -euo pipefail
-          bash tools/ci/run-linux-glibc228.sh --run \
-            bash tools/ci/smoke-linux-eui.sh \
-            "rust/target/${{ matrix.target }}/release/eui"
-
-      - name: Package Linux (unified script)
-        if: matrix.kind == 'linux'
+      - name: Package Linux headless (unified script)
         env:
           VERSION: ${{ needs.version-info.outputs.version }}
           ET_VERSION: ${{ needs.version-info.outputs.et_version }}
         run: |
           set -euo pipefail
-          if [ "${{ matrix.libc }}" = "glibc" ]; then
-            bash tools/package/package-linux.sh \
-              --arch "${{ matrix.arch }}" \
-              --libc glibc \
-              --target "${{ matrix.target }}" \
-              --version "$VERSION" \
-              --et-version "$ET_VERSION" \
-              --skip-build \
-              --eui-bin "rust/target/${{ matrix.target }}/release/eui" \
-              --out-dir "artifacts/${{ matrix.name }}"
-          else
-            bash tools/package/package-linux.sh \
-              --arch "${{ matrix.arch }}" \
-              --libc "${{ matrix.libc }}" \
-              --target "${{ matrix.target }}" \
-              --version "$VERSION" \
-              --et-version "$ET_VERSION" \
-              --out-dir "artifacts/${{ matrix.name }}"
-          fi
+          bash tools/package/package-linux.sh \
+            --arch "${{ matrix.arch }}" \
+            --target "${{ matrix.target }}" \
+            --version "$VERSION" \
+            --et-version "$ET_VERSION" \
+            --out-dir "artifacts/${{ matrix.name }}"
+
+      - name: Smoke test Linux headless eui (x86_64)
+        if: matrix.arch == 'x86_64'
+        run: |
+          set -euo pipefail
+          bash tools/ci/smoke-linux-eui.sh \
+            "rust/target/${{ matrix.target }}/release/eui"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -285,6 +193,10 @@ jobs:
             os: macos-15
             target: aarch64-apple-darwin
             artifact: EasyTier-EUI-macos-arm64-*.zip
+          - name: EasyTier-EUI-desktop-linux-x64
+            os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            artifact: EasyTier-EUI-linux-x86_64-*.tar.gz
     steps:
       - uses: actions/checkout@v4
 
@@ -295,11 +207,13 @@ jobs:
           path: frontend/dist
 
       - name: Setup Node.js
+        if: matrix.target != 'x86_64-unknown-linux-gnu'
         uses: actions/setup-node@v4
         with:
           node-version: '24'
 
       - name: Setup Python
+        if: matrix.target != 'x86_64-unknown-linux-gnu'
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -312,9 +226,20 @@ jobs:
           cache: false
 
       - name: Install Tauri CLI
+        if: matrix.target != 'x86_64-unknown-linux-gnu'
         run: npm install -g @tauri-apps/cli@^2
 
-      - name: Package desktop (Tauri bundler, unified script)
+      - name: Build fixed Linux desktop image (Ubuntu 22.04, glibc 2.35)
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: |
+          set -euo pipefail
+          docker build \
+            --file .github/docker/rust-linux-desktop-2204.Dockerfile \
+            --tag rust-linux-desktop-2204:local \
+            .github/docker
+
+      - name: Package Windows/macOS desktop (Tauri bundler, unified script)
+        if: matrix.target != 'x86_64-unknown-linux-gnu'
         env:
           VERSION: ${{ needs.version-info.outputs.version }}
           ET_VERSION: ${{ needs.version-info.outputs.et_version }}
@@ -328,6 +253,19 @@ jobs:
         run: |
           set -euo pipefail
           bash tools/package/package-desktop.sh \
+            --target "${{ matrix.target }}" \
+            --version "$VERSION" \
+            --et-version "$ET_VERSION" \
+            --out-dir "artifacts/${{ matrix.name }}"
+
+      - name: Package Linux desktop in fixed Ubuntu 22.04 image
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        env:
+          VERSION: ${{ needs.version-info.outputs.version }}
+          ET_VERSION: ${{ needs.version-info.outputs.et_version }}
+        run: |
+          set -euo pipefail
+          bash tools/ci/run-linux-desktop-2204.sh \
             --target "${{ matrix.target }}" \
             --version "$VERSION" \
             --et-version "$ET_VERSION" \

@@ -29,18 +29,38 @@ test -x "$WORK/appdest/bin/eui"
 test -x "$WORK/appdest/bin/easytier-core"
 test -x "$WORK/appdest/bin/easytier-cli"
 test -x "$WORK/appdest/ui/index.cgi"
-test -f "$WORK/appdest/frontend/index.html"
+test ! -e "$WORK/appdest/frontend"
 test ! -d "$WORK/appdest/backend"
 
 APPNAME="$(sed -n 's/^[[:space:]]*appname[[:space:]]*=[[:space:]]*//p' "$WORK/fpk/manifest" | head -n1 | tr -d '[:space:]')"
 VERSION="$(sed -n 's/^[[:space:]]*version[[:space:]]*=[[:space:]]*//p' "$WORK/fpk/manifest" | head -n1 | tr -d '[:space:]')"
 test -n "$APPNAME"
 BASE_URI="/cgi/ThirdParty/${APPNAME}/index.cgi"
-if ! grep -q "${BASE_URI}/assets/" "$WORK/appdest/frontend/index.html"; then
-  echo "frontend index.html 未使用应用 base_uri=${BASE_URI}（可能打包了错误的前端构建）" >&2
-  cat "$WORK/appdest/frontend/index.html" >&2
+
+env -i PATH="/usr/bin:/bin" \
+  HOME="$WORK" \
+  REQUEST_METHOD=GET \
+  REQUEST_URI="${BASE_URI}/" \
+  QUERY_STRING="" \
+  REMOTE_ADDR=127.0.0.1 \
+  HTTP_HOST=localhost \
+  CONTENT_LENGTH=0 \
+  TRIM_APPDEST="$WORK/appdest" \
+  TRIM_PKGVAR="$WORK/pkgvar" \
+  TRIM_SHARE_DIR="$WORK/share" \
+  TRIM_APPNAME="$APPNAME" \
+  "$WORK/appdest/ui/index.cgi" > "$WORK/static.out" 2> "$WORK/static.err" || {
+    echo "static cgi exited non-zero:" >&2
+    cat "$WORK/static.out" "$WORK/static.err" >&2
+    exit 1
+  }
+grep -q '^Status: 200' "$WORK/static.out"
+if ! grep -q "${BASE_URI}/assets/" "$WORK/static.out"; then
+  echo "embedded frontend 未使用应用 base_uri=${BASE_URI}（可能打包了错误的前端构建）" >&2
+  cat "$WORK/static.out" >&2
   exit 1
 fi
+! grep -qi 'python\|Traceback' "$WORK/static.err"
 
 env -i PATH="/usr/bin:/bin" \
   HOME="$WORK" \

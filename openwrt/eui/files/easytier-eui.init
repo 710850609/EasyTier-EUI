@@ -17,7 +17,8 @@ start_service() {
 	mkdir -p /opt/easytier-eui/core /opt/easytier-eui/data \
 		/opt/easytier-eui/logs /opt/easytier-eui/config
 
-	# External core/cli: keep bundled/user files, otherwise link to system /usr/bin.
+	# Default bundled package ships real core/cli files above. In external mode
+	# (or when files were removed), fall back to /usr/bin via symlink.
 	local bin
 	for bin in easytier-core easytier-cli; do
 		if [ ! -e "/opt/easytier-eui/core/$bin" ] && [ -x "/usr/bin/$bin" ]; then

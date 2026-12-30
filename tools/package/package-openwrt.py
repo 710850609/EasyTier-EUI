@@ -9,10 +9,13 @@
 
 默认 `--features serve,embed-frontend`，前端通过 `EUI_FRONTEND_DIST` 编译进
 `eui` 可执行文件，包内不复制 `data/frontend`；OpenWrt 固定 Process 后端，
-不内置 FFI。`openwrt/` 目录是 SDK 构建与本地 ipk 打包共用的唯一包源码。
+不内置 FFI。默认按 `et_version` 内置 `easytier-core` / `easytier-cli`；
+`--skip-et-core` 可生成依赖外部 `easytier-core` 包的精简包。
+`openwrt/` 目录是 SDK 构建与本地 ipk 打包共用的唯一包源码。
 
 用法：
   python3 tools/package/package-openwrt.py --arch x86_64
+  python3 tools/package/package-openwrt.py --arch x86_64 --skip-et-core
   bash tools/package/package-openwrt.sh --eui-bin path/to/eui --arch mips_24kc \
       --version 3.0.020701-123456 --et-version 2.7.1 --out-dir artifacts/openwrt
 """
@@ -141,14 +144,15 @@ def write_eui_package(data_root, eui_bin, et_core_dir):
                 pass
 
 
-def write_eui_control(ctl_root, arch, pkg_version, installed_size):
+def write_eui_control(ctl_root, arch, pkg_version, installed_size, bundle_core=True):
     ctl_root = Path(ctl_root)
     ctl_root.mkdir(parents=True, exist_ok=True)
+    depends = "libc" if bundle_core else "libc, easytier-core"
     write_text_lf(
         ctl_root / "control",
         """Package: eui
 Version: %s
-Depends: libc
+Depends: %s
 Source: EasyTier-EUI
 SourceName: eui
 License: GPL-3.0-only
@@ -158,7 +162,7 @@ Installed-Size: %d
 Maintainer: EasyTier-EUI <https://github.com/710850609/EasyTier-EUI>
 Description: EasyTier-EUI headless backend (Rust, embedded frontend, Process backend)
 """
-        % (pkg_version, arch, installed_size),
+        % (pkg_version, depends, arch, installed_size),
     )
     write_text_lf(ctl_root / "conffiles", "/etc/config/easytier-eui\n")
     write_text_lf(
@@ -335,7 +339,9 @@ def main():
     parser.add_argument("--et-core-dir", default="", help="已有 EasyTier core/cli 目录")
     parser.add_argument("--et-zip", default="", help="EasyTier release zip 路径")
     parser.add_argument("--include-et-core", action="store_true",
-                        help="按统一 ET 版本下载并内置 easytier-core/cli")
+                        help="兼容旧参数；默认已内置 easytier-core/cli")
+    parser.add_argument("--skip-et-core", action="store_true",
+                        help="不内置 core/cli，改为依赖外部 easytier-core 包（/usr/bin 软链接回退）")
     parser.add_argument("--include-meta", action="store_true",
                         help="同时生成 iStore app-meta-easytier-eui ipk")
     parser.add_argument("--out-dir", default=str(ROOT / "artifacts" / "openwrt"))
@@ -399,10 +405,13 @@ def main():
     luci_version = version_norm + "-1"
     meta_version = version_norm + "-1"
 
+    if args.skip_et_core and (args.et_core_dir or args.et_zip):
+        fail(PREFIX, "--skip-et-core 不能与 --et-core-dir / --et-zip 同时使用")
+
     with tempfile.TemporaryDirectory(prefix="EasyTier-EUI-openwrt-pkg-") as tmp:
         work = Path(tmp)
         et_core_dir = None
-        if args.et_core_dir or args.et_zip or args.include_et_core:
+        if not args.skip_et_core:
             et_core_dir = prepare_et_core(
                 PREFIX,
                 et_version,
@@ -410,14 +419,21 @@ def main():
                 args.et_core_dir or os.environ.get("ET_CORE_DIR", ""),
                 args.et_zip or os.environ.get("ET_ZIP", ""),
                 work,
-                allow_download=args.include_et_core or bool(args.et_zip),
+                allow_download=True,
                 skip=False,
+                et_platform="linux",
             )
 
         eui_data = work / "eui" / "data"
         eui_ctl = work / "eui" / "control"
         write_eui_package(eui_data, eui_bin, et_core_dir)
-        write_eui_control(eui_ctl, arch, pkg_version, dir_size_kb(eui_data))
+        write_eui_control(
+            eui_ctl,
+            arch,
+            pkg_version,
+            dir_size_kb(eui_data),
+            bundle_core=et_core_dir is not None,
+        )
 
         luci_data = work / "luci" / "data"
         luci_ctl = work / "luci" / "control"

@@ -40,6 +40,8 @@ windows-sys = { version = "0.59", features = [
 rand = "0.8"
 # ZIP 解压（deflate；M7 下载/升级/打包）
 flate2 = "1"
+# 终端访问地址二维码（无默认 image/svg 特性）
+qrcode = { version = "0.14", default-features = false }
 # HTTP 客户端（M7 主动下载/GitHub API；ureq 3 + rustls 0.23，避开 0.21/旧根证书安全公告）
 # rustls-no-provider：由本仓库显式安装 ring CryptoProvider，避免引入 aws-lc 构建链
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip", "json"] }

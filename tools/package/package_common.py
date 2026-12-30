@@ -28,7 +28,7 @@ import tarfile
 import time
 import urllib.request
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 # GitHub Actions Windows runners use cp1252 stdout by default; Chinese log
 # messages must not crash packaging with UnicodeEncodeError.
@@ -467,10 +467,16 @@ def et_arch_for_arch(arch):
     mapping = {
         "x86_64": "x86_64",
         "amd64": "x86_64",
+        "x64": "x86_64",
         "aarch64": "aarch64",
         "arm64": "aarch64",
-        "armv7": "armv7",
-        "armv7l": "armv7",
+        # EasyTier Linux release uses:
+        #   armv7    = armv7-unknown-linux-musleabi (soft-float)
+        #   armv7hf  = armv7-unknown-linux-musleabihf (hard-float)
+        # Our Rust Linux/OpenWrt armv7 targets are both *hf.
+        "armv7": "armv7hf",
+        "armv7l": "armv7hf",
+        "armv7hf": "armv7hf",
         "riscv64": "riscv64",
     }
     if value in mapping:
@@ -478,11 +484,17 @@ def et_arch_for_arch(arch):
     if value.startswith("aarch64") or value.startswith("arm64"):
         return "aarch64"
     if value.startswith("armv7") or value.startswith("arm_cortex"):
-        return "armv7"
+        return "armv7hf"
     if value.startswith("riscv64"):
         return "riscv64"
     if value.startswith("x86_64"):
         return "x86_64"
+    if value.startswith("mipsel"):
+        return "mipsel"
+    if value.startswith("mips"):
+        return "mips"
+    if value.startswith("loongarch64"):
+        return "loongarch64"
     return value
 
 
@@ -510,17 +522,33 @@ def prepare_et_core(
     work_dir,
     allow_download=True,
     skip=False,
+    et_platform="linux",
 ):
-    """定位/下载 EasyTier release 中的 easytier-core 与 easytier-cli。"""
+    """定位/下载 EasyTier release 中的 easytier-core 与 easytier-cli。
+
+    返回仅包含运行时文件的目录（Windows 额外保留 Packet.dll / wintun.dll /
+    WinDivert64.sys 等同目录依赖；排除体积较大的 easytier-web* 服务端程序）。
+    """
+    platform = str(et_platform or "linux").strip().lower()
+    if platform in ("darwin", "mac", "osx"):
+        platform = "macos"
+    if platform not in ("linux", "windows", "macos"):
+        fail(prefix, "不支持的 EasyTier 平台: %s" % et_platform)
+    exe_ext = ".exe" if platform == "windows" else ""
+    core_name = "easytier-core%s" % exe_ext
+    cli_name = "easytier-cli%s" % exe_ext
+
     if et_core_dir:
         core_dir = Path(et_core_dir)
         if not core_dir.is_absolute():
             core_dir = ROOT / core_dir
-        core = core_dir / "easytier-core"
-        cli = core_dir / "easytier-cli"
+        core = core_dir / core_name
+        cli = core_dir / cli_name
         if not core.is_file() or not cli.is_file():
-            fail(prefix, "ET_CORE_DIR 缺少 easytier-core / easytier-cli: %s" % core_dir)
-        out(prefix, "使用已有 EasyTier core: %s (version=%s)" % (core_dir, et_version))
+            fail(prefix, "ET_CORE_DIR 缺少 %s / %s: %s" % (core_name, cli_name, core_dir))
+        out(prefix, "使用已有 EasyTier core: %s (platform=%s version=%s)" % (
+            core_dir, platform, et_version
+        ))
         return core_dir
     if skip:
         out(prefix, "跳过内置 EasyTier core")
@@ -534,46 +562,92 @@ def prepare_et_core(
         if not zpath.is_file():
             fail(prefix, "--et-zip 不存在: %s" % zpath)
     else:
-        zpath = ROOT / ("easytier-linux-%s-%s.zip" % (et_arch, et_version))
+        zpath = ROOT / ("easytier-%s-%s-%s.zip" % (platform, et_arch, et_version))
         if not zpath.is_file():
             if not allow_download:
                 fail(prefix, "缺少 EasyTier release 缓存: %s" % zpath)
             url = (
                 "https://github.com/EasyTier/EasyTier/releases/download/"
-                "v%s/easytier-linux-%s-v%s.zip" % (et_version, et_arch, et_version)
+                "v%s/easytier-%s-%s-v%s.zip"
+                % (et_version, platform, et_arch, et_version)
             )
             proxy = (os.environ.get("GITHUB_PROXY") or "").strip()
             if proxy:
                 url = proxy.rstrip("/") + "/" + url
             zpath = download_file(prefix, url, zpath)
 
-    extract_root = Path(work_dir) / "et-core"
+    extract_root = Path(work_dir) / ("et-core-%s-%s" % (platform, et_arch))
     extract_root.mkdir(parents=True, exist_ok=True)
-    out(prefix, "解压 EasyTier core: %s" % zpath)
+    out(prefix, "解压 EasyTier core: %s (platform=%s arch=%s)" % (
+        zpath, platform, et_arch
+    ))
     try:
         with zipfile.ZipFile(str(zpath), "r") as zf:
-            zf.extractall(str(extract_root))
+            for info in zf.infolist():
+                if info.is_dir():
+                    continue
+                name = PurePosixPath(info.filename).name
+                if name.startswith("easytier-web"):
+                    continue
+                zf.extract(info, str(extract_root))
     except Exception as exc:
         fail(prefix, "解压 EasyTier zip 失败: %s" % exc)
     core = None
     cli = None
-    for found in extract_root.rglob("easytier-core"):
+    for found in extract_root.rglob(core_name):
         if found.is_file():
             core = found
             break
     if core is not None:
-        candidate = core.parent / "easytier-cli"
+        candidate = core.parent / cli_name
         if candidate.is_file():
             cli = candidate
     if core is None or cli is None:
-        fail(prefix, "EasyTier zip 中未找到 easytier-core / easytier-cli: %s" % zpath)
+        fail(prefix, "EasyTier zip 中未找到 %s / %s: %s" % (
+            core_name, cli_name, zpath
+        ))
     for path in (core, cli):
         try:
             os.chmod(str(path), 0o755)
         except OSError:
             pass
-    out(prefix, "EasyTier core 就绪: %s (version=%s)" % (core.parent, et_version))
+    out(prefix, "EasyTier core 就绪: %s (platform=%s arch=%s version=%s)" % (
+        core.parent, platform, et_arch, et_version
+    ))
     return core.parent
+
+
+def et_core_runtime_files(prefix, et_core_dir):
+    """返回需要随包分发的 EasyTier 运行时文件（排除 easytier-web*）。"""
+    core_dir = Path(et_core_dir)
+    if not core_dir.is_dir():
+        fail(prefix, "EasyTier core 目录不存在: %s" % core_dir)
+    files = [
+        p for p in sorted(core_dir.iterdir())
+        if p.is_file() and not p.name.startswith("easytier-web")
+    ]
+    names = {p.name for p in files}
+    has_core = any(n in names for n in ("easytier-core", "easytier-core.exe"))
+    has_cli = any(n in names for n in ("easytier-cli", "easytier-cli.exe"))
+    if not has_core or not has_cli:
+        fail(prefix, "EasyTier core 目录缺少 easytier-core/easytier-cli: %s" % core_dir)
+    return files
+
+
+def copy_et_core_runtime(prefix, et_core_dir, dest_dir):
+    """复制 EasyTier 运行时文件到目标目录，返回已复制文件名列表。"""
+    dest_dir = Path(dest_dir)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    copied = []
+    for src in et_core_runtime_files(prefix, et_core_dir):
+        dst = dest_dir / src.name
+        shutil.copy2(str(src), str(dst))
+        try:
+            os.chmod(str(dst), 0o755)
+        except OSError:
+            pass
+        copied.append(src.name)
+    return copied
 
 
 def write_build_info(path, values):
@@ -742,8 +816,9 @@ def write_unix_bundle(
     version,
     et_version,
     extra_info=None,
+    et_core_dir=None,
 ):
-    """构建 Linux/macOS tar.gz 发行包（eui（内嵌前端）+ 示例配置 + BUILD_INFO）。"""
+    """构建 Linux 无头发行包（eui（内嵌前端）+ 可选内置 core/ + 示例配置 + BUILD_INFO）。"""
     package_root = Path(package_root)
     package_root.mkdir(parents=True, exist_ok=True)
     stage = package_root / bundle_dir_name
@@ -755,6 +830,9 @@ def write_unix_bundle(
         os.chmod(str(stage / "eui"), 0o755)
     except OSError:
         pass
+    core_files = []
+    if et_core_dir is not None:
+        core_files = copy_et_core_runtime(prefix, et_core_dir, stage / "core")
     write_text_lf(
         stage / "eui.toml.example",
         """# 复制为 eui.toml 后按需修改（环境变量 EUI_* 优先于 eui.toml）
@@ -770,10 +848,17 @@ base_uri = "/cgi/ThirdParty/EasyTier-EUI/index.cgi"
         "name": bundle_dir_name,
         "version": version,
         "et_version": et_version,
+        "eui_core": "bundled" if et_core_dir is not None else "external",
     }
     if extra_info:
         info.update(extra_info)
     write_build_info(stage / "BUILD_INFO.txt", info)
+    core_note = (
+        "内置 EasyTier core: core/easytier-core、core/easytier-cli（版本 %s）"
+        % et_version
+        if et_core_dir is not None
+        else "未内置 EasyTier core：请将 easytier-core/easytier-cli 放入 core/ 或在界面下载安装"
+    )
     write_text_lf(
         stage / "README.txt",
         """EasyTier-EUI %s (%s)
@@ -783,20 +868,23 @@ base_uri = "/cgi/ThirdParty/EasyTier-EUI/index.cgi"
   浏览器访问: http://127.0.0.1:5666/
   前端已内嵌到 eui 可执行文件；EUI_FRONTEND_DIR 可显式覆盖为外部目录
 环境变量: EUI_HOST / EUI_PORT / EUI_BASE_URI / EUI_HOME / EUI_FRONTEND_DIR
-内置 EasyTier 版本: %s
+%s
 """
-        % (version, bundle_dir_name, bundle_dir_name, et_version),
+        % (version, bundle_dir_name, bundle_dir_name, core_note),
     )
     tarball_path = Path(tarball_path)
     tarball_path.parent.mkdir(parents=True, exist_ok=True)
     if tarball_path.exists():
         tarball_path.unlink()
     with tarfile.open(str(tarball_path), "w:gz", format=tarfile.GNU_FORMAT) as tar:
+        file_modes = {"eui": 0o755}
+        for name in core_files:
+            file_modes["core/%s" % name] = 0o755
         add_tree_to_tar(
             tar,
             stage,
             arc_prefix=bundle_dir_name,
-            file_modes={"eui": 0o755},
+            file_modes=file_modes,
         )
     out(prefix, "已生成: %s (%d B)" % (tarball_path, tarball_path.stat().st_size))
     return tarball_path

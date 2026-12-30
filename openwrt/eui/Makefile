@@ -18,11 +18,24 @@ PKG_RELEASE:=$(if $(EUI_PKG_RELEASE),$(EUI_PKG_RELEASE),957009)
 EUI_LOCAL_SOURCE_DIR?=
 EUI_FRONTEND_DIST?=
 EUI_ET_VERSION?=2.7.1
+# Default bundle easytier-core/easytier-cli into /opt/easytier-eui/core.
+# Set EUI_BUNDLE_CORE=0 to build the slim package that depends on external
+# easytier-core (init falls back to /usr/bin symlinks).
+EUI_BUNDLE_CORE?=1
+# Existing directory containing easytier-core / easytier-cli for bundled builds.
+# CI prepares it from the EasyTier release matching EUI_ET_VERSION.
+EUI_ET_CORE_DIR?=
 # CI-only override: use an eui binary cross-compiled by the workflow with the
 # same Rust source/toolchain instead of bootstrapping rust/host from source
 # inside every SDK job. Real buildroot/SDK source builds leave this empty and
 # use the standard rust/host + rust-package.mk path below.
 EUI_PREBUILT_EUI?=
+
+ifeq ($(strip $(EUI_BUNDLE_CORE)),0)
+  EUI_CORE_DEPENDS:=+easytier-core
+else
+  EUI_CORE_DEPENDS:=
+endif
 
 ifeq ($(strip $(EUI_LOCAL_SOURCE_DIR)),)
 PKG_SOURCE_PROTO:=git
@@ -70,14 +83,15 @@ define Package/eui
   SUBMENU:=VPN
   TITLE:=EasyTier-EUI headless backend (Rust, embedded frontend)
   URL:=https://github.com/710850609/EasyTier-EUI
-  DEPENDS:=@(aarch64||arm||i386||loongarch64||mips||mips64||mips64el||mipsel||powerpc||powerpc64||riscv64||x86_64) +libc
+  DEPENDS:=@(aarch64||arm||i386||loongarch64||mips||mips64||mips64el||mipsel||powerpc||powerpc64||riscv64||x86_64) +libc $(EUI_CORE_DEPENDS)
   PROVIDES:=easytier-eui
 endef
 
 define Package/eui/description
   EasyTier-EUI headless HTTP backend written in Rust with an embedded web UI.
-  Uses the external easytier-core / easytier-cli Process backend and does not
-  bundle FFI libraries.
+  Uses the Process backend (easytier-core / easytier-cli) and does not bundle
+  FFI libraries. Bundles easytier-core/easytier-cli by default; set
+  EUI_BUNDLE_CORE=0 to use the external easytier-core package instead.
 endef
 
 define Package/eui/conffiles
@@ -140,6 +154,16 @@ define Package/eui/install
 	$(INSTALL_DIR) $(1)/opt/easytier-eui/logs
 	$(INSTALL_DIR) $(1)/opt/easytier-eui/config
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/bin/eui $(1)/opt/easytier-eui/eui
+	@if [ "$(strip $(EUI_BUNDLE_CORE))" != "0" ]; then \
+		test -n "$(strip $(EUI_ET_CORE_DIR))" || { \
+			echo "ERROR: EUI_BUNDLE_CORE=$(EUI_BUNDLE_CORE) requires EUI_ET_CORE_DIR (or set EUI_BUNDLE_CORE=0)" >&2; \
+			exit 1; \
+		}; \
+		test -f "$(EUI_ET_CORE_DIR)/easytier-core" || { echo "ERROR: missing $(EUI_ET_CORE_DIR)/easytier-core" >&2; exit 1; }; \
+		test -f "$(EUI_ET_CORE_DIR)/easytier-cli" || { echo "ERROR: missing $(EUI_ET_CORE_DIR)/easytier-cli" >&2; exit 1; }; \
+		$(INSTALL_BIN) "$(EUI_ET_CORE_DIR)/easytier-core" $(1)/opt/easytier-eui/core/easytier-core; \
+		$(INSTALL_BIN) "$(EUI_ET_CORE_DIR)/easytier-cli" $(1)/opt/easytier-eui/core/easytier-cli; \
+	fi
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/easytier-eui.init $(1)/etc/init.d/easytier-eui
 	$(INSTALL_DIR) $(1)/etc/config

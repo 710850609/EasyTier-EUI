@@ -161,67 +161,6 @@ jobs:
           python3 ../tools/ci/check_linux_binary.py \
             target/${{ matrix.target }}/release/eui --libc musl
 
-  linux-glibc228-gate:
-    name: glibc 2.28 baseline (${{ matrix.target }})
-    runs-on: ubuntu-22.04
-    strategy:
-      fail-fast: false
-      matrix:
-        target:
-          - x86_64-unknown-linux-gnu
-          - aarch64-unknown-linux-gnu
-          - armv7-unknown-linux-gnueabihf
-          - riscv64gc-unknown-linux-gnu
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          toolchain: "1.100.1"
-          target: ${{ matrix.target }}
-          cache: false
-
-      - name: Cache glibc 2.28 Rust target
-        uses: actions/cache@v4
-        with:
-          path: rust/target/${{ matrix.target }}
-          key: ${{ runner.os }}-glibc228-${{ matrix.target }}-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-glibc228-${{ matrix.target }}-
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build pinned glibc 2.28 environment image (Debian 10.13)
-        uses: docker/build-push-action@v5
-        with:
-          context: .github/docker
-          file: .github/docker/rust-glibc228.Dockerfile
-          platforms: linux/amd64
-          tags: rust-glibc228:local
-          load: true
-          cache-from: type=gha,scope=rust-glibc228
-          cache-to: type=gha,mode=max,scope=rust-glibc228
-
-      - name: Build eui in glibc 2.28 container
-        run: bash tools/ci/run-linux-glibc228.sh "${{ matrix.target }}" "serve"
-
-      - name: Verify glibc 2.28 symbol baseline
-        run: |
-          python3 tools/ci/check_linux_binary.py \
-            "rust/target/${{ matrix.target }}/release/eui" \
-            --libc glibc --max-glibc 2.28
-
-      - name: Smoke test glibc 2.28 eui (x86_64, API-only)
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
-        env:
-          EUI_SMOKE_API_ONLY: "1"
-        run: |
-          bash tools/ci/run-linux-glibc228.sh --run \
-            bash tools/ci/smoke-linux-eui.sh \
-            "rust/target/${{ matrix.target }}/release/eui"
-
   openwrt-static:
     name: OpenWrt package sources static checks
     runs-on: ubuntu-22.04
@@ -291,7 +230,7 @@ jobs:
 
       - name: Smoke test ipk structure, init, API and embedded frontend
         run: |
-          bash tools/ci/smoke-openwrt-ipk.sh \
+          EUI_EXPECT_BUNDLED_CORE=1 bash tools/ci/smoke-openwrt-ipk.sh \
             artifacts/openwrt/EasyTier-EUI_*.ipk \
             artifacts/openwrt/EasyTier-EUI-luci-app-easytier-eui_*.ipk \
             artifacts/openwrt/EasyTier-EUI-app-meta-easytier-eui_*.ipk

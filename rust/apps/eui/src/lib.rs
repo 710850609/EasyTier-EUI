@@ -3,6 +3,7 @@
 //! 子命令：`serve` / `cgi` / `core-host`（按 feature 裁剪）。
 
 pub use eui_config::Layout;
+pub use eui_platform::access;
 
 pub mod compose;
 pub mod config;

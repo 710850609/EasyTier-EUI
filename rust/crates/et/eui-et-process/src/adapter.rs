@@ -31,12 +31,28 @@ impl ProcessAdapter {
         }
     }
 
-    fn cli(&self) -> &str {
-        self.cli_path.to_str().unwrap_or("")
+    fn active_path(&self, configured: &Path) -> PathBuf {
+        // 用户可通过界面下载/切换 core 到可写 core_dir；若该目录出现同名文件，
+        // 即使启动时回退到了内置只读 core（如 macOS .app Resources/core），也优先使用新文件。
+        if let Some(name) = configured.file_name() {
+            let primary = self.layout.core_dir().join(name);
+            if primary.is_file() {
+                return primary;
+            }
+        }
+        configured.to_path_buf()
     }
 
-    fn core(&self) -> &str {
-        self.core_path.to_str().unwrap_or("")
+    fn cli(&self) -> String {
+        self.active_path(&self.cli_path)
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    fn core(&self) -> String {
+        self.active_path(&self.core_path)
+            .to_string_lossy()
+            .into_owned()
     }
 
     fn portal(&self, instance: &InstanceId) -> Result<String, CoreError> {
@@ -85,7 +101,7 @@ impl EtAdapter for ProcessAdapter {
                 return Ok(mark);
             }
         }
-        let out = self.run(&cmd::version_cmd(self.core()))?;
+        let out = self.run(&cmd::version_cmd(&self.core()))?;
         let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
         Ok(s.replace("easytier-core ", "v"))
     }
@@ -110,7 +126,7 @@ impl EtAdapter for ProcessAdapter {
             .unwrap_or("error")
             .to_string();
         let argv = cmd::start_cmd(
-            self.core(),
+            &self.core(),
             &toml_path.to_string_lossy(),
             &portal,
             &self.layout.log_dir().to_string_lossy(),
@@ -175,7 +191,7 @@ impl EtAdapter for ProcessAdapter {
         };
         // 对齐 Python：仅当 `relay_path or proxy_info` 走 route list，否则走 peer。
         if !opts.relay_path && !opts.proxy_info {
-            let out = match self.run(&cmd::peer_query_cmd(self.cli(), &portal)) {
+            let out = match self.run(&cmd::peer_query_cmd(&self.cli(), &portal)) {
                 Ok(o) => o,
                 Err(CoreError::CliFailed(msg)) if msg.contains("failed to connect to server") => {
                     return Ok(Vec::new());
@@ -187,7 +203,7 @@ impl EtAdapter for ProcessAdapter {
             )));
         }
 
-        let out = match self.run(&cmd::route_query_cmd(self.cli(), &portal)) {
+        let out = match self.run(&cmd::route_query_cmd(&self.cli(), &portal)) {
             Ok(o) => o,
             Err(CoreError::CliFailed(msg)) if msg.contains("failed to connect to server") => {
                 return Ok(Vec::new());
@@ -197,7 +213,7 @@ impl EtAdapter for ProcessAdapter {
         let s = String::from_utf8_lossy(&out.stdout).to_string();
         let mut views = mapping::peers_from_route_list(&s, &opts);
         if opts.proxy_info {
-            if let Ok(pout) = self.run(&cmd::proxy_query_cmd(self.cli(), &portal)) {
+            if let Ok(pout) = self.run(&cmd::proxy_query_cmd(&self.cli(), &portal)) {
                 let ps = String::from_utf8_lossy(&pout.stdout);
                 mapping::apply_proxy_map(&mut views, &mapping::group_proxy_map(&ps));
             }
@@ -210,7 +226,7 @@ impl EtAdapter for ProcessAdapter {
         uris: Vec<String>,
         max_wait: std::time::Duration,
     ) -> Result<PeerCheckResult, CoreError> {
-        check_peers::check_peers(self.core(), self.cli(), &uris, max_wait)
+        check_peers::check_peers(&self.core(), &self.cli(), &uris, max_wait)
     }
 
     fn change_log_level(&self, level: LogLevel) -> Result<(), CoreError> {
@@ -228,7 +244,7 @@ impl EtAdapter for ProcessAdapter {
                 continue;
             }
             if let Some(portal) = &info.rpc_portal {
-                let argv = cmd::logger_set_cmd(self.cli(), portal, level.to_core_level());
+                let argv = cmd::logger_set_cmd(&self.cli(), portal, level.to_core_level());
                 let _ = self.run(&argv)?;
             }
         }
@@ -275,8 +291,8 @@ impl SystemServiceControl for ProcessAdapter {
         let level = log_level.to_core_level();
 
         let argv = cmd::service_install_cmd(
-            self.cli(),
-            self.core(),
+            &self.cli(),
+            &self.core(),
             "EasyTier-EUI",
             &desc,
             &self.layout.data_dir().to_string_lossy(),
@@ -303,22 +319,22 @@ impl SystemServiceControl for ProcessAdapter {
     }
 
     fn uninstall(&self) -> Result<(), CoreError> {
-        let _ = self.run(&cmd::service_uninstall_cmd(self.cli()))?;
+        let _ = self.run(&cmd::service_uninstall_cmd(&self.cli()))?;
         Ok(())
     }
 
     fn service_status(&self) -> Result<ServiceStatus, CoreError> {
-        let out = self.run(&cmd::service_status_cmd(self.cli()))?;
+        let out = self.run(&cmd::service_status_cmd(&self.cli()))?;
         service::parse_service_status(&String::from_utf8_lossy(&out.stdout))
     }
 
     fn start_service(&self) -> Result<(), CoreError> {
-        let _ = self.run(&cmd::service_start_cmd(self.cli()))?;
+        let _ = self.run(&cmd::service_start_cmd(&self.cli()))?;
         Ok(())
     }
 
     fn stop_service(&self) -> Result<(), CoreError> {
-        let _ = self.run(&cmd::service_stop_cmd(self.cli()))?;
+        let _ = self.run(&cmd::service_stop_cmd(&self.cli()))?;
         Ok(())
     }
 }

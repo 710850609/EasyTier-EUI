@@ -66,7 +66,7 @@
 | Android release `x86_64` APK | 12.72 MB (13,337,123 B) | 同上 |
 | Android debug `arm64-v8a` / `x86_64` APK | 18.13 MB / 19.17 MB (19,006,542 / 20,097,650 B) | 本地历史产物（`versionName=2.7.020701-957009`） |
 | Windows 桌面发布 `EasyTier-EUI-windows-x86_64-<ver>.zip` | 5.78 MB (6,064,603 B) | 内含 `EasyTier-EUI/{eui-desktop.exe,README.txt,BUILD_INFO.txt}`；`product_variant=desktop`、`signing=unsigned-preview` |
-| Linux 发布 `EasyTier-EUI-linux-<glibc\|musl>-<arch>-<ver>.tar.gz` | 8 包 2.23–2.86 MB（2,341,464–2,997,015 B）：x64 2.79/2.86、arm64 2.69/2.73、armv7 2.34/2.37、riscv64 2.50/2.55 | 四架构 × glibc 2.28/musl 各一包；glibc 符号上限与 musl 静态校验通过 |
+| Linux 发布 `EasyTier-EUI-linux-<glibc\|musl>-<arch>-<ver>.tar.gz`（历史，2026-12-28 矩阵） | 8 包 2.23–2.86 MB（2,341,464–2,997,015 B）：x64 2.79/2.86、arm64 2.69/2.73、armv7 2.34/2.37、riscv64 2.50/2.55 | 四架构 × glibc 2.28/musl 各一包；glibc 符号上限与 musl 静态校验通过；2026-12-30 起重构为无头单一 musl + 桌面 x86_64（见下） |
 | macOS 桌面发布 `EasyTier-EUI-macos-<arm64\|x64>-<ver>.zip` | arm64 6.17 MB (6,466,171 B)；x64 6.48 MB (6,794,388 B) | 顶层 `EasyTier-EUI.app`；`ditto` 打包/回环解压验签、可执行位 `0755`、`signing=unsigned-preview` |
 | 飞牛标准/用户版 `.fpk` | x86_64 12.33 MB (12,931,747 / 12,932,361 B)；aarch64 10.44 MB (10,944,209 / 10,944,467 B) | 签名 + `smoke-fnos-fpk.sh` 通过 |
 | OpenWrt `eui` 24.10 ipk（x86_64 / aarch64_generic） | 2.87 / 2.73 MB (3,006,226 / 2,865,182 B) | `max_glibc`/musl 静态由 `package-openwrt.py` 校验；`smoke-openwrt-ipk.sh` 通过 |
@@ -76,4 +76,10 @@
 
 尚未录入的 target：OpenWrt a53/a7/riscv64/loongarch64/其余架构，需后续交叉工具链或 CI 矩阵产出后回填；
 正式签名/公证产物（Apple 与 Windows 证书）需外部凭据后单独记录。
+
+## Linux 打包重构后的体积阈值（2026-12-30）
+
+- Linux 无头：四架构各一个单一 musl 静态包 `EasyTier-EUI-linux-headless-<arch>-<ver>.tar.gz`（`size-baseline.json` 阈值 20MB），无头包约 2.3–2.9 MB 量级（历史无头包口径）。
+- Linux 桌面：第一版仅 `x86_64` 绿色 `tar.gz` `EasyTier-EUI-linux-x86_64-<ver>.tar.gz`（阈值 30MB，含内嵌前端 `eui-desktop` 与内置 core，实际体积待 CI 实跑回填）。
+- 旧 8 包矩阵与阈值已归档为历史记录；新矩阵的 `artifact-sizes.json` 由 `rust-build.yml` 上传后回填本表。
 

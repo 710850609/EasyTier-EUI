@@ -322,6 +322,9 @@ fn release_asset_keys(filename: &str, ver: &str) -> Vec<String> {
     if !generic.is_empty() {
         keys.push(generic.clone());
     }
+    if let Some(rest) = generic.strip_prefix("linux-headless-") {
+        keys.push(format!("linux-musl-{rest}"));
+    }
     if let Some(rest) = generic.strip_prefix("linux-glibc-") {
         keys.push(format!("linux-{rest}"));
     }
@@ -515,8 +518,8 @@ fn do_update(layout: &Layout, task: &UpdateTask, ver_tag: &str, lang: Lang) -> R
                 ],
             );
         } else {
-            // Rust fnOS package layout: app.tgz contains bin/eui + core/cli,
-            // frontend/, ui/ (index.cgi/config).
+            // Rust fnOS package layout: app.tgz contains bin/eui (embedded frontend)
+            // + core/cli + ui/ (index.cgi/config). Old packages may still have frontend/.
             apply_rust_fn_os_update(&app_dir, &app_root)?;
         }
         task.set_completed(Some(&message(
@@ -596,7 +599,11 @@ fn do_update(layout: &Layout, task: &UpdateTask, ver_tag: &str, lang: Lang) -> R
         {
             let app_root = find_update_root(&extract_dir)?;
             let current_exe = current_exe_name();
-            let update_exe = find_update_exe(&app_root, &current_exe, &["eui", "EasyTier-EUI"])?;
+            let update_exe = find_update_exe(
+                &app_root,
+                &current_exe,
+                &["eui-desktop", "eui", "EasyTier-EUI"],
+            )?;
             let update_dir = app_path.join("_update");
             if update_dir.exists() {
                 std::fs::remove_dir_all(&update_dir).map_err(|e| e.to_string())?;
@@ -973,7 +980,7 @@ fn current_exe_name() -> String {
         })
 }
 
-/// 编译期产品形态：`desktop` = Windows/macOS 桌面壳；`headless` = Linux/fnOS/Android 等。
+/// 编译期产品形态：`desktop` = Windows/macOS/Linux 桌面壳；`headless` = Linux 无头/fnOS/Android 等。
 fn product_variant() -> &'static str {
     if cfg!(feature = "desktop") {
         "desktop"
@@ -986,7 +993,6 @@ fn self_update_asset_keys_for(
     os: &str,
     product_variant: &str,
     arch_name: &str,
-    is_musl: bool,
     is_fnos: bool,
 ) -> Vec<String> {
     if os == "windows" {
@@ -1006,12 +1012,13 @@ fn self_update_asset_keys_for(
     } else if is_fnos {
         vec![format!("fnos-{arch_name}")]
     } else if os == "linux" {
-        let glibc = format!("linux-{arch_name}");
-        let musl = format!("linux-musl-{arch_name}");
-        if is_musl {
-            vec![musl, glibc]
+        if product_variant == "desktop" {
+            vec![format!("linux-{arch_name}")]
         } else {
-            vec![glibc, musl]
+            vec![
+                format!("linux-headless-{arch_name}"),
+                format!("linux-musl-{arch_name}"),
+            ]
         }
     } else {
         vec![format!("{os}-{arch_name}")]
@@ -1092,6 +1099,18 @@ if [ -f \"$UPDATE_DIR/$EXE_NAME\" ]; then\n\
 else\n\
   log \"ERROR update file missing $UPDATE_DIR/$EXE_NAME\"\n\
   exit 1\n\
+fi\n\
+if [ -d \"$UPDATE_DIR/core\" ]; then\n\
+  mkdir -p \"$APP_DIR/core\"\n\
+  for f in \"$UPDATE_DIR/core\"/*; do\n\
+    [ -f \"$f\" ] || continue\n\
+    if ! cp -f \"$f\" \"$APP_DIR/core/\"; then\n\
+      log \"ERROR copy bundled core failed: $f\"\n\
+      exit 1\n\
+    fi\n\
+  done\n\
+  [ ! -f \"$APP_DIR/core/easytier-core\" ] || chmod +x \"$APP_DIR/core/easytier-core\"\n\
+  [ ! -f \"$APP_DIR/core/easytier-cli\" ] || chmod +x \"$APP_DIR/core/easytier-cli\"\n\
 fi\n\
 rm -rf \"$UPDATE_DIR\"\n\
 log \"restarted\"\n\
@@ -1175,6 +1194,14 @@ if exist \"%UPDATE_DIR%\\%EXE_NAME%\" (\n\
     exit /b 1\n\
 )\n\
 :move_done\n\
+if exist \"%UPDATE_DIR%\\core\\easytier-core.exe\" (\n\
+    if not exist \"%APP_DIR%\\core\" mkdir \"%APP_DIR%\\core\"\n\
+    xcopy /E /I /Y /Q \"%UPDATE_DIR%\\core\" \"%APP_DIR%\\core\\\" >nul\n\
+    if errorlevel 1 (\n\
+        call :log \"ERROR copy bundled core failed\"\n\
+        exit /b 1\n\
+    )\n\
+)\n\
 rmdir /s /q \"%UPDATE_DIR%\" >nul 2>&1\n\
 if \"%RESTART_ARGS%\"==\"\" (\n\
     start \"\" /D \"%APP_DIR%\" \"%APP_DIR%\\%EXE_NAME%\"\n\
@@ -1234,7 +1261,6 @@ fn get_self_update_url(
         os,
         product_variant(),
         arch_name,
-        eui_platform::env::is_musl(),
         eui_platform::env::is_fn_system(),
     );
     let mut download_url = String::new();
@@ -1275,6 +1301,14 @@ fn do_download_eui(
     profile: &str,
     lang: Lang,
 ) -> Result<(), String> {
+    // `linux-musl` was the historical headless Linux platform key; keep it
+    // as an alias for the unified `linux-headless` asset while old frontends
+    // still send it.
+    let platform = if platform == "linux-musl" {
+        "linux-headless"
+    } else {
+        platform
+    };
     task.update_progress(5, Some(&message(lang, "download.fetching_version", &[])));
     let info = EtEuiService::new(layout).get_release_info(&json!({ "refresh": "false" }));
     let latest = info.get("latest_release");
@@ -1283,14 +1317,24 @@ fn do_download_eui(
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_string();
-    let asset_key = format!("{platform}-{arch}");
-    let download_url = latest
-        .and_then(|v| v.get("assets"))
-        .and_then(|a| a.get(&asset_key))
-        .and_then(|a| a.get("download_url"))
-        .and_then(|u| u.as_str())
-        .unwrap_or("")
-        .to_string();
+    let assets = latest.and_then(|v| v.get("assets"));
+    let mut asset_keys = vec![format!("{platform}-{arch}")];
+    if platform == "linux-headless" {
+        asset_keys.push(format!("linux-musl-{arch}"));
+    }
+    let mut download_url = String::new();
+    for asset_key in &asset_keys {
+        if let Some(url) = assets
+            .and_then(|a| a.get(asset_key))
+            .and_then(|a| a.get("download_url"))
+            .and_then(|u| u.as_str())
+        {
+            if !url.is_empty() {
+                download_url = url.to_string();
+                break;
+            }
+        }
+    }
     if version.is_empty() || download_url.is_empty() {
         return Err(message(
             lang,
@@ -1333,7 +1377,7 @@ fn do_download_eui(
     }
 
     let name = file_name_str(&download_file).unwrap_or_default();
-    if platform == "linux" || platform == "linux-musl" {
+    if platform == "linux" || platform == "linux-headless" || platform == "linux-musl" {
         if profile.is_empty() {
             task.update_progress(95, Some(&message(lang, "download.preparing", &[])));
             task.set_completed(&download_file.to_string_lossy(), &name);
@@ -1373,7 +1417,19 @@ fn get_eui_package<F>(
 where
     F: FnMut(i32),
 {
-    let platforms = ["windows", "linux", "linux-musl", "macos", "fnos", "android"];
+    let platform = if platform == "linux-musl" {
+        "linux-headless"
+    } else {
+        platform
+    };
+    let platforms = [
+        "windows",
+        "linux",
+        "linux-headless",
+        "macos",
+        "fnos",
+        "android",
+    ];
     if !platforms.contains(&platform) {
         return Err(message(
             lang,
@@ -1416,7 +1472,7 @@ where
             fallback = fallback.replace(".zip", ".fpk");
         } else if platform == "android" {
             fallback = fallback.replace(".zip", ".apk");
-        } else if platform == "linux" || platform == "linux-musl" {
+        } else if platform == "linux" || platform == "linux-headless" || platform == "linux-musl" {
             fallback = fallback.replace(".zip", ".tar.gz");
         }
         fallback
@@ -1595,8 +1651,15 @@ mod tests {
     #[test]
     fn release_asset_keys_cover_current_artifacts() {
         let ver = "2.7.020701-957009";
-        let keys = release_asset_keys(&format!("EasyTier-EUI-linux-musl-x86_64-{ver}.tar.gz"), ver);
+        let keys = release_asset_keys(
+            &format!("EasyTier-EUI-linux-headless-x86_64-{ver}.tar.gz"),
+            ver,
+        );
+        assert!(keys.contains(&"linux-headless-x86_64".to_string()));
         assert!(keys.contains(&"linux-musl-x86_64".to_string()));
+        let keys = release_asset_keys(&format!("EasyTier-EUI-linux-x86_64-{ver}.tar.gz"), ver);
+        assert!(keys.contains(&"linux-x86_64".to_string()));
+        // Historical glibc artifact names keep mapping to the generic linux key.
         let keys = release_asset_keys(
             &format!("EasyTier-EUI-linux-glibc-aarch64-{ver}.tar.gz"),
             ver,
@@ -1617,37 +1680,37 @@ mod tests {
     #[test]
     fn self_update_asset_keys_match_platforms() {
         assert_eq!(
-            self_update_asset_keys_for("windows", "desktop", "x86_64", false, false),
+            self_update_asset_keys_for("windows", "desktop", "x86_64", false),
             vec!["windows-x86_64"]
         );
-        assert!(
-            self_update_asset_keys_for("windows", "headless", "x86_64", false, false).is_empty()
-        );
+        assert!(self_update_asset_keys_for("windows", "headless", "x86_64", false).is_empty());
         assert_eq!(
-            self_update_asset_keys_for("macos", "desktop", "aarch64", false, false),
+            self_update_asset_keys_for("macos", "desktop", "aarch64", false),
             vec!["macos-aarch64"]
         );
         assert_eq!(
-            self_update_asset_keys_for("macos", "desktop", "x86_64", false, false),
+            self_update_asset_keys_for("macos", "desktop", "x86_64", false),
             vec!["macos-x86_64"]
         );
-        assert!(
-            self_update_asset_keys_for("macos", "headless", "aarch64", false, false).is_empty()
+        assert!(self_update_asset_keys_for("macos", "headless", "aarch64", false).is_empty());
+        assert_eq!(
+            self_update_asset_keys_for("linux", "desktop", "x86_64", false),
+            vec!["linux-x86_64"]
         );
         assert_eq!(
-            self_update_asset_keys_for("linux", "headless", "x86_64", true, false),
-            vec!["linux-musl-x86_64", "linux-x86_64"]
+            self_update_asset_keys_for("linux", "headless", "x86_64", false),
+            vec!["linux-headless-x86_64", "linux-musl-x86_64"]
         );
         assert_eq!(
-            self_update_asset_keys_for("linux", "headless", "aarch64", false, false),
-            vec!["linux-aarch64", "linux-musl-aarch64"]
+            self_update_asset_keys_for("linux", "headless", "aarch64", false),
+            vec!["linux-headless-aarch64", "linux-musl-aarch64"]
         );
         assert_eq!(
-            self_update_asset_keys_for("linux", "headless", "x86_64", true, true),
+            self_update_asset_keys_for("linux", "headless", "x86_64", true),
             vec!["fnos-x86_64"]
         );
         assert_eq!(
-            self_update_asset_keys_for("android", "headless", "aarch64", false, false),
+            self_update_asset_keys_for("android", "headless", "aarch64", false),
             vec!["android-aarch64"]
         );
     }
@@ -1701,13 +1764,26 @@ mod tests {
         );
 
         let single = dir.join("single");
-        let linux_pkg = single.join("EasyTier-EUI-linux-musl-aarch64-2.7.020701-957009");
+        let linux_pkg = single.join("EasyTier-EUI-linux-headless-aarch64-2.7.020701-957009");
         std::fs::create_dir_all(&linux_pkg).unwrap();
         std::fs::write(linux_pkg.join("eui"), b"new").unwrap();
         assert_eq!(find_update_root(&single).unwrap(), linux_pkg);
         assert_eq!(
-            find_update_exe(&linux_pkg, "eui", &["eui", "EasyTier-EUI"]).unwrap(),
+            find_update_exe(&linux_pkg, "eui", &["eui-desktop", "eui", "EasyTier-EUI"]).unwrap(),
             linux_pkg.join("eui")
+        );
+
+        let desktop = dir.join("desktop").join("EasyTier-EUI");
+        std::fs::create_dir_all(&desktop).unwrap();
+        std::fs::write(desktop.join("eui-desktop"), b"new").unwrap();
+        assert_eq!(
+            find_update_exe(
+                &desktop,
+                "eui-desktop",
+                &["eui-desktop", "eui", "EasyTier-EUI"]
+            )
+            .unwrap(),
+            desktop.join("eui-desktop")
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1723,6 +1799,7 @@ mod tests {
         assert!(script.contains(r#"set "EXE_NAME=eui-desktop.exe""#));
         assert!(script.contains("taskkill /f /im"));
         assert!(script.contains(r#"start "" /D "%APP_DIR%" "%APP_DIR%\%EXE_NAME%""#));
+        assert!(script.contains(r#"xcopy /E /I /Y /Q "%UPDATE_DIR%\core" "%APP_DIR%\core\" >nul"#));
         let headless = windows_upgrade_script(Path::new(r"C:\eui"), "eui.exe", "serve");
         assert!(headless.contains(r#"set "RESTART_ARGS=serve""#));
         assert_eq!(windows_restart_args("eui.exe"), "serve");
@@ -1738,6 +1815,12 @@ mod tests {
         assert!(script.contains("pgrep -x \"$EXE_NAME\""));
         assert!(script.contains("pkill -9 -x \"$EXE_NAME\""));
         assert!(script.contains("nohup \"./$EXE_NAME\" $RESTART_ARGS"));
+        assert!(script.contains("$UPDATE_DIR/core"));
+        assert!(script.contains("cp -f \"$f\" \"$APP_DIR/core/\""));
+        let desktop = unix_upgrade_script(Path::new("/opt/EasyTier-EUI"), "eui-desktop", "");
+        assert!(desktop.contains("EXE_NAME='eui-desktop'"));
+        assert!(desktop.contains("RESTART_ARGS=''"));
+        assert!(desktop.contains("chmod +x \"$APP_DIR/core/easytier-core\""));
         assert_eq!(shell_single_quote("a'b"), "'a'\\''b'");
     }
 

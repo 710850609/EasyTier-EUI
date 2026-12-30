@@ -58,6 +58,12 @@ def main():
           "eui Makefile must not enable FFI/core-host on OpenWrt")
     check("Package/eui/conffiles" in eui_mk and "/etc/config/easytier-eui" in eui_mk,
           "eui package must own /etc/config/easytier-eui conffiles")
+    check("EUI_BUNDLE_CORE?=1" in eui_mk and "EUI_BUNDLE_CORE=0" in eui_mk,
+          "eui Makefile must default to bundled core and keep EUI_BUNDLE_CORE=0 external support")
+    check("+easytier-core" in eui_mk,
+          "eui Makefile must keep external easytier-core dependency path for EUI_BUNDLE_CORE=0")
+    check("EUI_ET_CORE_DIR" in eui_mk and "easytier-core" in eui_mk and "easytier-cli" in eui_mk,
+          "eui Makefile must install bundled easytier-core/cli when EUI_BUNDLE_CORE=1")
 
     init_path = EUI / "files" / "easytier-eui.init"
     config_path = EUI / "files" / "easytier-eui.config"
@@ -180,6 +186,12 @@ def main():
         check("EUI_FRONTEND_DIR" not in pkg_py,
               "package-openwrt.py must not set EUI_FRONTEND_DIR")
         check("--include-meta" in pkg_py, "package-openwrt.py must support --include-meta")
+        check("--skip-et-core" in pkg_py and "args.skip_et_core" in pkg_py,
+              "package-openwrt.py must keep --skip-et-core external mode")
+        check("if not args.skip_et_core:" in pkg_py,
+              "package-openwrt.py must bundle ET core by default")
+        check("libc, easytier-core" in pkg_py,
+              "package-openwrt.py external mode must depend on easytier-core")
         check("luci-compat" not in pkg_py, "package-openwrt.py must not emit luci-compat")
         check("usr/lib/lua" not in pkg_py, "package-openwrt.py must not emit Lua LuCI files")
 

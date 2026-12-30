@@ -2,8 +2,10 @@
 //!
 //! 职责（对齐 `docs/plans/rust/05-gui-desktop.md` §3）：
 //! - 托盘菜单：显示窗口 / 停止组网并退出 / 开机自启动 / 退出 UI；
-//! - 打开窗口时启动本地 HTTP（`eui serve`，127.0.0.1 随机端口），读取 stdout 端口并加载该地址；
+//! - 启动时直接链接 `eui` 库，在进程内启动 `127.0.0.1` 随机端口 HTTP 服务（可用 `EUI_DESKTOP_HTTP_PORT` /
+//!   `EUI_DESKTOP_HTTP_HOST` 固定端口或开放局域网访问），窗口加载该地址；不再派生 `eui serve` 子进程、不解析 stdout；
 //! - 关闭窗口隐藏到托盘（不等于退出核心），显式退出时回收 `eui serve` 子进程；
+//! - 隐藏 30 秒后导航 `about:blank` 释放页面内存，5 分钟后销毁 WebView，托盘显示时按需重建；
 //! - 注入 `window.pywebview.api.window_open(url)` 兼容桥（前端 `download.js` 依赖）。
 
 use std::io::{Read, Write};
@@ -11,7 +13,7 @@ use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use eui::serve::{RunningServer, ServeOptions};
@@ -21,6 +23,9 @@ use tauri::{Manager, RunEvent, WindowEvent, Wry};
 
 #[cfg(windows)]
 const AUTOSTART_NAME: &str = "EasyTier-EUI";
+const WINDOW_LABEL: &str = "main";
+const IDLE_NAVIGATE_AFTER: Duration = Duration::from_secs(30);
+const IDLE_DESTROY_AFTER: Duration = Duration::from_secs(5 * 60);
 const WINDOW_OPEN_SHIM: &str = r#"
 (function () {
   try {
@@ -87,6 +92,249 @@ impl ServerState {
 
 struct AutostartItem {
     item: CheckMenuItem<Wry>,
+}
+
+#[derive(Default)]
+struct IdleState {
+    hidden_since: Option<Instant>,
+    generation: u64,
+    idle_page: bool,
+}
+
+/// 窗口隐藏后的分级释放状态机：
+/// 30 秒未重新显示 → 导航到 about:blank；5 分钟仍未显示 → 销毁 WebView。
+struct WindowState {
+    launch_url: String,
+    idle: Arc<(Mutex<IdleState>, Condvar)>,
+}
+
+impl WindowState {
+    fn new(launch_url: String, app: &tauri::AppHandle) -> Self {
+        let idle = Arc::new((Mutex::new(IdleState::default()), Condvar::new()));
+        let idle_thread = Arc::clone(&idle);
+        let app_thread = app.clone();
+        if let Err(err) = std::thread::Builder::new()
+            .name("eui-idle-reaper".to_string())
+            .spawn(move || idle_reaper_loop(app_thread, idle_thread))
+        {
+            eprintln!("[eui-desktop] 启动空闲回收线程失败: {err}");
+        }
+        Self { launch_url, idle }
+    }
+
+    fn mark_hidden(&self) {
+        let (lock, cv) = &*self.idle;
+        if let Ok(mut state) = lock.lock() {
+            state.generation = state.generation.wrapping_add(1);
+            state.hidden_since = Some(Instant::now());
+            cv.notify_all();
+        }
+    }
+
+    /// 取消隐藏计时，并返回当前是否处于空闲页（供显示时决定是否导航恢复）。
+    fn mark_shown(&self) -> bool {
+        let (lock, cv) = &*self.idle;
+        match lock.lock() {
+            Ok(mut state) => {
+                state.generation = state.generation.wrapping_add(1);
+                state.hidden_since = None;
+                let idle_page = state.idle_page;
+                cv.notify_all();
+                idle_page
+            }
+            Err(_) => false,
+        }
+    }
+
+    fn cancel(&self) {
+        let (lock, cv) = &*self.idle;
+        if let Ok(mut state) = lock.lock() {
+            state.generation = state.generation.wrapping_add(1);
+            state.hidden_since = None;
+            cv.notify_all();
+        }
+    }
+
+    fn set_idle_page(&self, generation: u64, idle_page: bool) {
+        let (lock, _) = &*self.idle;
+        if let Ok(mut state) = lock.lock() {
+            if state.generation == generation {
+                state.idle_page = idle_page;
+            }
+        }
+    }
+
+    fn clear_idle_page(&self) {
+        let (lock, _) = &*self.idle;
+        if let Ok(mut state) = lock.lock() {
+            state.idle_page = false;
+        }
+    }
+
+    fn finish_hidden(&self, generation: u64) {
+        let (lock, cv) = &*self.idle;
+        if let Ok(mut state) = lock.lock() {
+            if state.generation == generation {
+                state.generation = state.generation.wrapping_add(1);
+                state.hidden_since = None;
+                state.idle_page = false;
+                cv.notify_all();
+            }
+        }
+    }
+}
+
+fn is_exiting(app: &tauri::AppHandle) -> bool {
+    app.try_state::<ServerState>()
+        .map(|state| state.exiting.load(Ordering::SeqCst))
+        .unwrap_or(false)
+}
+
+fn is_hidden_generation(app: &tauri::AppHandle, generation: u64) -> bool {
+    if is_exiting(app) {
+        return false;
+    }
+    let Some(state) = app.try_state::<WindowState>() else {
+        return false;
+    };
+    let (lock, _) = &*state.idle;
+    let hidden = match lock.lock() {
+        Ok(guard) => guard.generation == generation && guard.hidden_since.is_some(),
+        Err(_) => false,
+    };
+    hidden
+}
+
+fn wait_hidden_deadline(
+    lock: &Mutex<IdleState>,
+    cv: &Condvar,
+    app: &tauri::AppHandle,
+    generation: u64,
+    deadline: Instant,
+) -> bool {
+    let mut state = match lock.lock() {
+        Ok(guard) => guard,
+        Err(_) => return false,
+    };
+    loop {
+        if is_exiting(app) || state.generation != generation || state.hidden_since.is_none() {
+            return false;
+        }
+        let now = Instant::now();
+        if now >= deadline {
+            return true;
+        }
+        let wait = deadline.saturating_duration_since(now);
+        let (guard, result) = match cv.wait_timeout(state, wait) {
+            Ok(value) => value,
+            Err(_) => return false,
+        };
+        state = guard;
+        if result.timed_out() {
+            return !is_exiting(app)
+                && state.generation == generation
+                && state.hidden_since.is_some();
+        }
+    }
+}
+
+fn blank_url() -> tauri::Url {
+    "about:blank".parse().expect("about:blank is a valid URL")
+}
+
+fn is_idle_page_url(url: &tauri::Url) -> bool {
+    url.scheme() == "about"
+}
+
+fn idle_reaper_loop(app: tauri::AppHandle, idle: Arc<(Mutex<IdleState>, Condvar)>) {
+    let (lock, cv) = &*idle;
+    loop {
+        let (hidden_since, generation) = {
+            let mut state = match lock.lock() {
+                Ok(guard) => guard,
+                Err(_) => return,
+            };
+            loop {
+                if is_exiting(&app) {
+                    return;
+                }
+                if let Some(since) = state.hidden_since {
+                    break (since, state.generation);
+                }
+                state = match cv.wait(state) {
+                    Ok(guard) => guard,
+                    Err(_) => return,
+                };
+            }
+        };
+
+        if !wait_hidden_deadline(
+            lock,
+            cv,
+            &app,
+            generation,
+            hidden_since + IDLE_NAVIGATE_AFTER,
+        ) {
+            continue;
+        }
+        let app_for_navigate = app.clone();
+        let navigate_scheduled = app.run_on_main_thread(move || {
+            if !is_hidden_generation(&app_for_navigate, generation) {
+                return;
+            }
+            let Some(window) = app_for_navigate.get_webview_window(WINDOW_LABEL) else {
+                return;
+            };
+            if window.is_visible().unwrap_or(false) {
+                return;
+            }
+            if let Some(state) = app_for_navigate.try_state::<WindowState>() {
+                state.set_idle_page(generation, true);
+            }
+            if let Err(err) = window.navigate(blank_url()) {
+                eprintln!("[eui-desktop] 导航空闲页失败: {err}");
+                if let Some(state) = app_for_navigate.try_state::<WindowState>() {
+                    state.set_idle_page(generation, false);
+                }
+            }
+        });
+        if let Err(err) = navigate_scheduled {
+            eprintln!("[eui-desktop] 调度空闲页导航失败: {err}");
+        }
+
+        if !wait_hidden_deadline(
+            lock,
+            cv,
+            &app,
+            generation,
+            hidden_since + IDLE_DESTROY_AFTER,
+        ) {
+            continue;
+        }
+        let app_for_destroy = app.clone();
+        let destroy_scheduled = app.run_on_main_thread(move || {
+            if !is_hidden_generation(&app_for_destroy, generation) {
+                return;
+            }
+            let destroy_result = match app_for_destroy.get_webview_window(WINDOW_LABEL) {
+                Some(window) if !window.is_visible().unwrap_or(false) => window.destroy(),
+                Some(_) => Ok(()),
+                None => Ok(()),
+            };
+            if let Err(err) = destroy_result {
+                eprintln!("[eui-desktop] 销毁隐藏 WebView 失败: {err}");
+            }
+            if let Some(state) = app_for_destroy.try_state::<WindowState>() {
+                state.finish_hidden(generation);
+            }
+        });
+        if let Err(err) = destroy_scheduled {
+            eprintln!("[eui-desktop] 调度空闲 WebView 销毁失败: {err}");
+            if let Some(state) = app.try_state::<WindowState>() {
+                state.finish_hidden(generation);
+            }
+        }
+    }
 }
 
 fn launch_url_for_addr(addr: &str) -> String {
@@ -194,7 +442,9 @@ fn ensure_core_host(layout: &eui::Layout, base: &Path) -> Option<Child> {
             return Some(child);
         }
         if let Ok(Some(status)) = child.try_wait() {
-            eprintln!("[eui-desktop] --core-host exited early ({status}); fallback to Process backend");
+            eprintln!(
+                "[eui-desktop] --core-host exited early ({status}); fallback to Process backend"
+            );
             return None;
         }
         if Instant::now() >= deadline {
@@ -207,23 +457,76 @@ fn ensure_core_host(layout: &eui::Layout, base: &Path) -> Option<Child> {
     }
 }
 
-/// 进程内启动 `eui` HTTP 服务（127.0.0.1 随机端口，纯 HTTP，不抢 headless 单实例锁）。
-fn start_local_server(layout: eui::Layout) -> Result<(RunningServer, String, String), String> {
+struct LocalServerStart {
+    server: RunningServer,
+    launch_url: String,
+    addr: String,
+    access_urls: Vec<String>,
+}
+
+fn desktop_http_host() -> String {
+    std::env::var("EUI_DESKTOP_HTTP_HOST")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "127.0.0.1".to_string())
+}
+
+fn desktop_http_port() -> Result<u16, String> {
+    let Some(value) = std::env::var("EUI_DESKTOP_HTTP_PORT").ok() else {
+        return Ok(0);
+    };
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Ok(0);
+    }
+    trimmed
+        .parse::<u16>()
+        .map_err(|_| format!("无效的 EUI_DESKTOP_HTTP_PORT={trimmed}"))
+}
+
+/// 进程内启动 `eui` HTTP 服务（默认 127.0.0.1 随机端口；也可通过环境变量固定端口/监听地址）。
+fn start_local_server(layout: eui::Layout) -> Result<LocalServerStart, String> {
+    let host = desktop_http_host();
+    let port = desktop_http_port()?;
+    let base_uri = eui::serve::DEFAULT_BASE_URI.to_string();
     let server = eui::serve::start_http_server(
         layout,
         ServeOptions {
-            host: "127.0.0.1".to_string(),
-            port: 0,
-            base_uri: eui::serve::DEFAULT_BASE_URI.to_string(),
+            host,
+            port,
+            base_uri: base_uri.clone(),
             https: false,
             acquire_lock: false,
             recover_tasks: true,
             init_logging: true,
         },
     )?;
-    let addr = server.addr.to_string();
-    let url = launch_url_for_addr(&addr);
-    Ok((server, url, addr))
+    let bind_addr = server.addr;
+    let local_addr = if bind_addr.ip().is_unspecified() {
+        if bind_addr.is_ipv6() {
+            std::net::SocketAddr::new(
+                std::net::IpAddr::V6(std::net::Ipv6Addr::LOCALHOST),
+                bind_addr.port(),
+            )
+        } else {
+            std::net::SocketAddr::new(
+                std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
+                bind_addr.port(),
+            )
+        }
+    } else {
+        bind_addr
+    };
+    let addr = local_addr.to_string();
+    let launch_url = launch_url_for_addr(&addr);
+    let access_urls = eui::access::access_urls(bind_addr, &base_uri, false);
+    Ok(LocalServerStart {
+        server,
+        launch_url,
+        addr,
+        access_urls,
+    })
 }
 
 fn run_core_host_mode() -> ! {
@@ -286,11 +589,73 @@ fn window_open(url: String) {
     }
 }
 
+fn create_main_window(
+    app: &tauri::AppHandle,
+    launch_url: &str,
+) -> Result<tauri::WebviewWindow, String> {
+    let parsed: tauri::Url = launch_url
+        .parse()
+        .map_err(|e| format!("invalid serve url {launch_url}: {e}"))?;
+    let window =
+        tauri::WebviewWindowBuilder::new(app, WINDOW_LABEL, tauri::WebviewUrl::External(parsed))
+            .title("EasyTier-EUI")
+            .inner_size(1200.0, 800.0)
+            .initialization_script(WINDOW_OPEN_SHIM)
+            .build()
+            .map_err(|e| format!("create main window failed: {e}"))?;
+
+    let exiting = app
+        .try_state::<ServerState>()
+        .map(|state| Arc::clone(&state.exiting))
+        .unwrap_or_else(|| Arc::new(AtomicBool::new(false)));
+    let app_for_close = app.clone();
+    let win_for_close = window.clone();
+    window.on_window_event(move |event| {
+        if let WindowEvent::CloseRequested { api, .. } = event {
+            if !exiting.load(Ordering::SeqCst) {
+                api.prevent_close();
+                let _ = win_for_close.hide();
+                if let Some(state) = app_for_close.try_state::<WindowState>() {
+                    state.mark_hidden();
+                }
+            }
+        }
+    });
+    Ok(window)
+}
+
 fn show_main_window(app: &tauri::AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
+    let Some(window_state) = app.try_state::<WindowState>() else {
+        return;
+    };
+    let idle_page = window_state.mark_shown();
+    let launch_url = window_state.launch_url.clone();
+
+    if let Some(w) = app.get_webview_window(WINDOW_LABEL) {
+        let needs_restore = idle_page || w.url().map(|url| is_idle_page_url(&url)).unwrap_or(false);
+        if needs_restore {
+            match launch_url.parse::<tauri::Url>() {
+                Ok(url) => match w.navigate(url) {
+                    Ok(()) => window_state.clear_idle_page(),
+                    Err(err) => eprintln!("[eui-desktop] 恢复页面失败: {err}"),
+                },
+                Err(err) => eprintln!("[eui-desktop] 启动 URL 无效: {err}"),
+            }
+        }
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
+        return;
+    }
+
+    match create_main_window(app, &launch_url) {
+        Ok(w) => {
+            window_state.clear_idle_page();
+            let _ = w.show();
+            let _ = w.unminimize();
+            let _ = w.set_focus();
+        }
+        Err(err) => eprintln!("[eui-desktop] 重新创建主窗口失败: {err}"),
     }
 }
 
@@ -304,16 +669,16 @@ fn current_exe_path() -> String {
 
 #[cfg(windows)]
 fn is_autostart_enabled() -> bool {
-    Command::new("reg")
-        .args([
-            "query",
-            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
-            "/v",
-            AUTOSTART_NAME,
-        ])
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+    use std::os::windows::process::CommandExt;
+    let mut cmd = Command::new("reg");
+    cmd.args([
+        "query",
+        r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+        "/v",
+        AUTOSTART_NAME,
+    ]);
+    cmd.creation_flags(0x0800_0000);
+    cmd.output().map(|o| o.status.success()).unwrap_or(false)
 }
 
 #[cfg(windows)]
@@ -453,19 +818,29 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
                     state.exiting.store(true, Ordering::SeqCst);
                     state.stop_runtime();
                 }
+                if let Some(state) = app.try_state::<WindowState>() {
+                    state.cancel();
+                }
                 app.exit(0);
             }
             "autostart" => {
                 if let Some(state) = app.try_state::<AutostartItem>() {
-                    let next = !state.item.is_checked().unwrap_or(false);
-                    let _ = state.item.set_checked(next);
-                    let _ = set_autostart(next);
+                    // Tauri/muda's CheckMenuItem 已在点击时自动翻转选中状态，
+                    // 这里直接以当前状态作为目标状态，避免再次取反导致“点了没反应”。
+                    let enabled = state.item.is_checked().unwrap_or(false);
+                    if let Err(err) = set_autostart(enabled) {
+                        eprintln!("[eui-desktop] 设置开机自启动失败: {err}");
+                        let _ = state.item.set_checked(!enabled);
+                    }
                 }
             }
             "quit" => {
                 if let Some(state) = app.try_state::<ServerState>() {
                     state.exiting.store(true, Ordering::SeqCst);
                     state.stop_runtime();
+                }
+                if let Some(state) = app.try_state::<WindowState>() {
+                    state.cancel();
                 }
                 app.exit(0);
             }
@@ -507,10 +882,23 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![window_open])
         .setup(|app| {
             let base = resolve_desktop_base_dir();
-            let layout = eui::layout::layout_for_base(base.clone());
+            let mut layout = eui::layout::layout_for_base(base.clone());
+            // macOS .app 将内置 core 放在 Contents/Resources/core；用户未在
+            // Application Support 中安装/切换 core 时回退读取包内版本。
+            if let Ok(resource_dir) = app.path().resource_dir() {
+                let bundled_core = resource_dir.join("core");
+                if bundled_core.is_dir() {
+                    layout = layout.with_bundled_core_dir(bundled_core);
+                }
+            }
             let core_host = ensure_core_host(&layout, &base);
-            let (server, url, addr) = match start_local_server(layout) {
-                Ok((server, url, addr)) => (Some(server), url, Some(addr)),
+            let (server, url, addr, access_urls) = match start_local_server(layout) {
+                Ok(start) => (
+                    Some(start.server),
+                    start.launch_url,
+                    Some(start.addr),
+                    start.access_urls,
+                ),
                 Err(e) => {
                     eprintln!(
                         "[eui-desktop] in-process server failed: {e}; fallback to http://127.0.0.1:5666/"
@@ -519,34 +907,18 @@ pub fn run() {
                         None,
                         launch_url_for_addr("127.0.0.1:5666"),
                         Some("127.0.0.1:5666".to_string()),
+                        Vec::new(),
                     )
                 }
             };
             app.manage(ServerState::new(server, core_host, addr));
-
-            let parsed: tauri::Url = url
-                .parse()
-                .map_err(|e| format!("invalid serve url {url}: {e}"))?;
-            let window =
-                tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::External(parsed))
-                    .title("EasyTier-EUI")
-                    .inner_size(1200.0, 800.0)
-                    .initialization_script(WINDOW_OPEN_SHIM)
-                    .build()?;
-
-            let exiting = app
-                .try_state::<ServerState>()
-                .map(|s| Arc::clone(&s.exiting))
-                .unwrap_or_else(|| Arc::new(AtomicBool::new(false)));
-            let win_for_close = window.clone();
-            window.on_window_event(move |event| {
-                if let WindowEvent::CloseRequested { api, .. } = event {
-                    if !exiting.load(Ordering::SeqCst) {
-                        api.prevent_close();
-                        let _ = win_for_close.hide();
-                    }
-                }
-            });
+            let app_handle = app.handle().clone();
+            app.manage(WindowState::new(url.clone(), &app_handle));
+            let _window = create_main_window(&app_handle, &url)?;
+            if !access_urls.is_empty() {
+                eprintln!("[eui-desktop] 本地 HTTP 服务已启动");
+                eprintln!("{}", eui::access::format_access_info(&access_urls));
+            }
 
             setup_tray(app)?;
             Ok(())
@@ -554,18 +926,43 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
-    app.run(|app_handle, event| {
-        if let RunEvent::Exit = event {
+    app.run(|app_handle, event| match event {
+        RunEvent::ExitRequested { api, .. } => {
+            let exiting = app_handle
+                .try_state::<ServerState>()
+                .map(|state| state.exiting.load(Ordering::SeqCst))
+                .unwrap_or(false);
+            if !exiting {
+                // 隐藏后 5 分钟会销毁 WebView；托盘应用需继续驻留，
+                // 不能因为最后一个窗口被销毁而自动退出。
+                api.prevent_exit();
+            }
+        }
+        RunEvent::Exit => {
+            if let Some(state) = app_handle.try_state::<WindowState>() {
+                state.cancel();
+            }
             if let Some(state) = app_handle.try_state::<ServerState>() {
                 state.stop_runtime();
             }
         }
+        _ => {}
     });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detects_idle_page_url() {
+        assert!(is_idle_page_url(&blank_url()));
+        assert!(!is_idle_page_url(
+            &"http://127.0.0.1:45678/cgi/ThirdParty/EasyTier-EUI/index.cgi"
+                .parse()
+                .unwrap()
+        ));
+    }
 
     #[test]
     fn builds_launch_url() {
@@ -628,7 +1025,9 @@ mod tests {
                 None,
                 None,
                 DesktopOs::Macos,
-                Some(PathBuf::from("/Applications/EasyTier-EUI.app/Contents/MacOS")),
+                Some(PathBuf::from(
+                    "/Applications/EasyTier-EUI.app/Contents/MacOS"
+                )),
                 Some(home.clone()),
             ),
             home.join("Library")

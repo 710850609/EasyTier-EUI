@@ -3,10 +3,10 @@
 """飞牛 fnOS .fpk 统一打包脚本（本地 / GitHub Actions 共用）。
 
 一份核心脚本负责：
-- 可选构建 `eui`（默认 `--no-default-features --features cgi`）
-- 同步/构建前端 `frontend/dist`
+- 可选构建 `eui`（默认 `--no-default-features --features cgi,embed-frontend`）
+- 同步/构建前端 `frontend/dist` 与用户版 `frontend/dist-user` 并分别内嵌到各自 `eui` 二进制
 - 按统一 ET 版本准备并内置 `easytier-core` / `easytier-cli`
-- 生成标准版 `EasyTier-EUI` 与用户版 `EasyTier-EUI.User`（`--appname both`）
+- 生成标准版 `EasyTier-EUI` 与用户版 `EasyTier-EUI.User`（`--appname both`），包内不再外置 `frontend/`
 - `auto` 模式下有签名证书 + fnpack 时签名，否则输出无签名容器
 - 写入 `<out-dir>/BUILD_INFO.txt`
 
@@ -14,7 +14,8 @@
   python3 tools/package/package-fnos.py --appname both --arch x86_64
   python3 tools/package/package-fnos.py --appname both --arch aarch64 \
       --version 3.0.020701-123456 --et-version 2.7.1 --target aarch64-unknown-linux-musl
-  python3 tools/package/package-fnos.py --eui-bin /path/to/eui --et-core-dir /path/to/et \
+  python3 tools/package/package-fnos.py --eui-bin path/to/eui-standard \
+      --user-eui-bin path/to/eui-user --et-core-dir /path/to/et \
       --sign-mode unsigned --out-dir artifacts/fnos
 """
 
@@ -36,11 +37,13 @@ from package_common import (  # noqa: E402
     add_tar_dir,
     add_tar_file,
     add_tree_to_tar,
+    apply_frontend_embed_env,
     cargo_build,
     copy_tree,
     ensure_frontend,
     ensure_frontend_user,
     fail,
+    feature_enabled,
     load_version_defaults,
     out,
     prepare_et_core,
@@ -80,7 +83,6 @@ def stage_app_with_platform(
     platform,
     template_root,
     eui_bin,
-    frontend,
     et_core_dir,
     version,
     et_version,
@@ -91,7 +93,6 @@ def stage_app_with_platform(
     app_dir = stage / "app"
     (app_dir / "bin").mkdir(parents=True, exist_ok=True)
     (app_dir / "ui" / "images").mkdir(parents=True, exist_ok=True)
-    (app_dir / "frontend").mkdir(parents=True, exist_ok=True)
 
     for name in ("ICON.PNG", "ICON_256.PNG"):
         shutil.copy2(str(Path(template_root) / name), str(stage / name))
@@ -112,7 +113,6 @@ def stage_app_with_platform(
         os.chmod(str(app_dir / "bin" / "eui"), 0o755)
     except OSError:
         pass
-    copy_tree(frontend, app_dir / "frontend")
 
     core_files = ["bin/eui"]
     if et_core_dir is not None:
@@ -273,7 +273,10 @@ def create_signed_fpk(
 def main():
     load_version_defaults()
     parser = argparse.ArgumentParser(description="EasyTier-EUI fnOS fpk 统一打包")
-    parser.add_argument("--eui-bin", default="", help="已有 eui 二进制（跳过 cargo 构建）")
+    parser.add_argument("--eui-bin", default="",
+                        help="标准版已有 eui 二进制（需启用 embed-frontend；跳过 cargo 构建）")
+    parser.add_argument("--user-eui-bin", default="",
+                        help="用户版已有 eui 二进制（需内嵌 dist-user；跳过 cargo 构建）")
     parser.add_argument("--version", dest="build_version", default=None,
                         help="已解析完整版本号覆盖（留空由 EUI_APP_VERSION/EUI_ET_VERSION/EUI_PRERELEASE 自动生成）")
     parser.add_argument("--et-version", default=None, help="EasyTier 内核版本")
@@ -281,7 +284,8 @@ def main():
                         choices=APPNAMES_ALL + ["both"], help="标准版/用户版/both")
     parser.add_argument("--arch", default="x86_64", help="x86_64/aarch64/riscv64")
     parser.add_argument("--target", default="", help="Rust target（默认按 arch 推导）")
-    parser.add_argument("--features", default="cgi", help="eui cargo features（默认 cgi）")
+    parser.add_argument("--features", default="cgi,embed-frontend",
+                        help="eui cargo features（默认 cgi,embed-frontend）")
     parser.add_argument("--skip-build", action="store_true", help="跳过 cargo 构建")
     parser.add_argument("--offline", action="store_true", help="cargo --offline")
     parser.add_argument("--frontend-dist", default=str(ROOT / "frontend" / "dist"))
@@ -317,43 +321,44 @@ def main():
         build_version, et_version, arch, ",".join(appnames)
     ))
 
-    if args.skip_frontend:
-        fail(PREFIX, "fnOS 包必须包含前端资源，不能使用 --skip-frontend")
-    frontend = ensure_frontend(
-        PREFIX, args.frontend_dist, args.build_frontend, False, env
-    )
-    user_frontend = None
-    if "EasyTier-EUI.User" in appnames:
-        user_frontend = ensure_frontend_user(
-            PREFIX, args.user_frontend_dist, args.build_frontend, env
-        )
+    if not feature_enabled(args.features, "embed-frontend"):
+        fail(PREFIX, "fnOS 包要求前端内嵌，--features 必须包含 embed-frontend")
 
-    eui_bin = None
-    if args.eui_bin:
-        eui_bin = Path(args.eui_bin)
-        if not eui_bin.is_absolute() and not eui_bin.is_file():
-            candidate = ROOT / eui_bin
+    def resolve_bin_arg(label, raw):
+        if not raw:
+            return None
+        path = Path(raw)
+        if not path.is_absolute() and not path.is_file():
+            candidate = ROOT / path
             if candidate.is_file():
-                eui_bin = candidate
-        if not eui_bin.is_file():
-            fail(PREFIX, "--eui-bin 不存在: %s" % args.eui_bin)
-    if not args.skip_build and eui_bin is None:
-        if not target:
-            fail(PREFIX, "无法推导 Rust target，请传入 --target")
-        eui_bin = cargo_build(
-            PREFIX,
-            "eui",
-            args.features,
-            target=target,
-            profile="release",
-            offline=args.offline,
-            env=env,
-            bin_name="eui",
-        )
-    if eui_bin is None:
-        fail(PREFIX, "缺少 --eui-bin 或请去掉 --skip-build")
-    if not eui_bin.is_file():
-        fail(PREFIX, "eui 二进制不存在: %s" % eui_bin)
+                path = candidate
+        if not path.is_file():
+            fail(PREFIX, "%s 不存在: %s" % (label, raw))
+        return path
+
+    need_standard = "EasyTier-EUI" in appnames
+    need_user = "EasyTier-EUI.User" in appnames
+    eui_bins = {}
+    standard_explicit = resolve_bin_arg("--eui-bin", args.eui_bin)
+    user_explicit = resolve_bin_arg("--user-eui-bin", args.user_eui_bin)
+    if standard_explicit:
+        eui_bins["EasyTier-EUI"] = standard_explicit
+    if user_explicit:
+        eui_bins["EasyTier-EUI.User"] = user_explicit
+    build_standard = need_standard and "EasyTier-EUI" not in eui_bins
+    build_user = need_user and "EasyTier-EUI.User" not in eui_bins
+    building_any = build_standard or build_user
+    if args.skip_frontend and building_any:
+        fail(PREFIX, "fnOS 前端内嵌构建需要前端产物，不能使用 --skip-frontend")
+    if args.skip_build and building_any:
+        missing = []
+        if build_standard:
+            missing.append("--eui-bin")
+        if build_user:
+            missing.append("--user-eui-bin")
+        fail(PREFIX, "缺少 %s 或请去掉 --skip-build" % "/".join(missing))
+    if building_any and not target:
+        fail(PREFIX, "无法推导 Rust target，请传入 --target")
 
     out_dir = Path(args.out_dir)
     if not out_dir.is_absolute():
@@ -362,6 +367,58 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="eui-fnos-pkg-") as tmp:
         work = Path(tmp)
+        if build_standard:
+            frontend = ensure_frontend(
+                PREFIX, args.frontend_dist, args.build_frontend, False, env
+            )
+            build_env = apply_frontend_embed_env(
+                PREFIX, env.copy(), frontend, args.features, True
+            )
+            built = cargo_build(
+                PREFIX,
+                "eui",
+                args.features,
+                target=target,
+                profile="release",
+                offline=args.offline,
+                env=build_env,
+                bin_name="eui",
+            )
+            saved = work / "eui-standard"
+            shutil.copy2(str(built), str(saved))
+            try:
+                os.chmod(str(saved), 0o755)
+            except OSError:
+                pass
+            eui_bins["EasyTier-EUI"] = saved
+        if build_user:
+            user_frontend = ensure_frontend_user(
+                PREFIX, args.user_frontend_dist, args.build_frontend, env
+            )
+            build_env = apply_frontend_embed_env(
+                PREFIX, env.copy(), user_frontend, args.features, True
+            )
+            built = cargo_build(
+                PREFIX,
+                "eui",
+                args.features,
+                target=target,
+                profile="release",
+                offline=args.offline,
+                env=build_env,
+                bin_name="eui",
+            )
+            saved = work / "eui-user"
+            shutil.copy2(str(built), str(saved))
+            try:
+                os.chmod(str(saved), 0o755)
+            except OSError:
+                pass
+            eui_bins["EasyTier-EUI.User"] = saved
+        for appname in appnames:
+            if appname not in eui_bins:
+                fail(PREFIX, "缺少 %s 对应的 eui 二进制" % appname)
+
         et_core_dir = prepare_et_core(
             PREFIX,
             et_version,
@@ -424,8 +481,7 @@ def main():
                 appname,
                 platform,
                 template,
-                eui_bin,
-                user_frontend if appname == "EasyTier-EUI.User" else frontend,
+                eui_bins[appname],
                 et_core_dir,
                 build_version,
                 et_version,
@@ -457,6 +513,8 @@ def main():
             "arch": arch,
             "target": target,
             "apps": ",".join(appnames),
+            "features": args.features,
+            "frontend_embed": "true",
             "user_frontend_base": "/cgi/ThirdParty/EasyTier-EUI.User/index.cgi"
             if "EasyTier-EUI.User" in appnames
             else "",

@@ -50,7 +50,7 @@ luci-app-easytier-eui/           # 包构建根（PKG_NAME=luci-app-easytier-eui
 - 包拆分：`EasyTier-EUI_<ver>_<arch>.ipk`（每架构 musl）+ `EasyTier-EUI-luci-app-easytier-eui_<ver>-<rev>_all.ipk`（壳 + 前端 + UCI，全架构）。
 - 安装 UX：用户只需 **`opkg install luci-app-easytier-eui`**，`eui` 与 `easytier-core` 通过 `DEPENDS` **自动安装**（`+eui +easytier-core`）；单独装 `eui` 可手动 `eui serve` 运行但无 LuCI 菜单/UCI/自启；强制单独装壳（`--nodeps`）则菜单可用但后端缺失、状态显示"未运行"。
 - 版本矩阵：主线支持 **24.10 ipk** 与 **25.12 apk**，最低兼容承诺 22.03；LuCI 统一使用新版客户端 JS view（不再依赖 Lua/`luci-compat`）。完整方案见 `17-openwrt-istore-packaging.md`。
-- 前端资源：除 fnOS 外全部内嵌到 `eui` 可执行文件，OpenWrt 包不包含外置 `data/frontend`；详见 `16-embed-frontend-single-binary.md`。
+- 前端资源：所有发行形态均内嵌到 `eui` 可执行文件（fnOS 标准版/用户版分别内嵌 `dist`/`dist-user`），包内不包含外置 `frontend`；详见 `16-embed-frontend-single-binary.md`。
 
 ### 2.2 已确认决策
 
@@ -68,13 +68,13 @@ luci-app-easytier-eui/           # 包构建根（PKG_NAME=luci-app-easytier-eui
   - 依赖尽量纯 Rust、少 C/汇编；HTTP/TLS 客户端依赖逐一验证，不兼容则替换/裁剪，不以放弃 MIPS 为解决方式。
 - 发布门禁：每个发布构建 `mips_24kc`/`mipsel_24kc` 包；CI 专用 MIPS 镜像编译/打包 + QEMU 冒烟（启动、配置读写、HTTP API、静态资源、启动/停止核心桩）；发布前至少一个真实 MIPS 设备验证核心/TUN/组网与 HTTP 管理，失败阻塞发布。
 
-## 3. Linux libc 基线（x86_64 / aarch64 / armv7 / riscv64）
+## 3. Linux 打包基线与运行要求（x86_64 / aarch64 / armv7 / riscv64）
 
-- glibc（`-unknown-linux-gnu`）：**x86_64、aarch64**，兼容下限 **glibc >= 2.28**（与 Python 版一致）；在 2.28 基线环境构建并检查动态符号版本；2.28/2.31/2.35 及更新系统冒烟。
-- musl（`-unknown-linux-musl`，静态）：**x86_64、aarch64、armv7(armhf)、riscv64(riscv64gc)**，推荐 **musl 1.2.6+**；tar.gz 分发，`eui serve` + 浏览器，无 WebKitGTK/GTK 依赖。
-- Linux 不发布桌面壳/托盘，统一浏览器访问。
+- 无头版：单一 musl（`-unknown-linux-musl`，静态）通用包，**x86_64、aarch64、armv7(armhf)、riscv64(riscv64gc)**，推荐 **musl 1.2.6+**；`EasyTier-EUI-linux-headless-<arch>-<ver>.tar.gz`，`eui serve` + 浏览器，无 WebKitGTK/GTK 依赖，不依赖构建机 glibc。
+- 桌面版：第一版仅 **x86_64**，`EasyTier-EUI-linux-x86_64-<ver>.tar.gz`（`eui-desktop` + `core/`），固定 `ubuntu:22.04`（glibc 2.35）镜像构建并强制校验最高 `GLIBC_* <= 2.35`，不发布 deb/rpm/AppImage；运行系统需已有 GTK3 / WebKitGTK 4.1（>=2.40）/ libsoup3（Ubuntu 22.04+、Debian 12+ 等）。Debian 10（glibc 2.28，无 WebKitGTK 4.1）仅使用无头 musl 包 + 浏览器。
+- 资产键：Linux 桌面 `linux-<arch>`，无头 `linux-headless-<arch>`（兼容旧 `linux-musl-<arch>`）；详见 `tools/package/README.md`。
 
 ## 4. 验收
 
 - 飞牛：CGI（默认）+ 可选网关同请求集响应一致；`index.cgi` 必选 + `app.sock` 可选冒烟；开机恢复。
-- OpenWrt：mips/mipsel QEMU + 真机；glibc 2.28 符号检查；musl 静态产物无 glibc/GTK 动态依赖。
+- OpenWrt：mips/mipsel QEMU + 真机；Linux 无头 musl 静态产物无 glibc/GTK 动态依赖；Linux 桌面在固定 Ubuntu 22.04 镜像校验符号 <= 2.35 并回环解压校验 tar.gz。

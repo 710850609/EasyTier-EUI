@@ -54,7 +54,7 @@ grep -q '"code":0' "$WORK/api.json"
 grep -q '"build_version"' "$WORK/api.json"
 
 # Smoke check frontend only when the binary embeds/serves the app; API-only
-# mode is used by the glibc 2.28 compile gate (`serve` without frontend).
+# mode is available for builds that intentionally omit the frontend (`serve`).
 if [ "${EUI_SMOKE_API_ONLY:-0}" = "1" ]; then
   echo "SMOKE_OK linux eui serve port=${PORT} api=$(cat "$WORK/api.json") (api-only)"
   exit 0

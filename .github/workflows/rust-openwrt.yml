@@ -95,6 +95,40 @@ jobs:
           if [ -n "${INPUT_ET_VERSION:-}" ]; then ARGS+=(--et-version "$INPUT_ET_VERSION"); fi
           python3 tools/package/version_info.py "${ARGS[@]}"
 
+      - name: Prepare bundled EasyTier core
+        id: et-core
+        env:
+          ET_VERSION: ${{ steps.version-info.outputs.et_version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          CORE_WORK="$RUNNER_TEMP/eui-et-core-${ARCH}"
+          mkdir -p "$CORE_WORK"
+          python3 - "$ET_VERSION" "$ARCH" "$CORE_WORK" <<'PY'
+          import os
+          import sys
+          sys.path.insert(0, os.path.join(os.getcwd(), "tools", "package"))
+          from package_common import et_arch_for_arch, prepare_et_core
+          version, arch, work = sys.argv[1:4]
+          core_dir = prepare_et_core(
+              "rust-openwrt",
+              version,
+              et_arch_for_arch(arch),
+              "",
+              "",
+              work,
+              allow_download=True,
+              skip=False,
+              et_platform="linux",
+          )
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write("dir=%s\n" % core_dir)
+          PY
+          CORE_DIR="$(sed -n 's/^dir=//p' "$GITHUB_OUTPUT" | tail -n1)"
+          test -n "$CORE_DIR"
+          test -x "$CORE_DIR/easytier-core"
+          test -x "$CORE_DIR/easytier-cli"
+
       - name: Install musl cross toolchain
         env:
           TARGET: ${{ matrix.rust_target }}
@@ -159,6 +193,8 @@ jobs:
           # dependencies in tmp/.packagedeps, so EUI_PREBUILT_EUI has to be
           # visible here too or eui will retain a rust/host build dependency.
           EUI_PREBUILT_EUI: ${{ github.workspace }}/rust/target/${{ matrix.rust_target }}/release/eui
+          EUI_BUNDLE_CORE: "1"
+          EUI_ET_CORE_DIR: ${{ steps.et-core.outputs.dir }}
         run: |
           set -euo pipefail
           ./scripts/feeds update packages luci
@@ -174,6 +210,8 @@ jobs:
           WORKSPACE: ${{ github.workspace }}
           ET_VERSION: ${{ steps.version-info.outputs.et_version }}
           BUILD_VERSION: ${{ steps.version-info.outputs.version }}
+          EUI_BUNDLE_CORE: "1"
+          EUI_ET_CORE_DIR: ${{ steps.et-core.outputs.dir }}
         run: |
           set -euo pipefail
           PKG_VERSION="${BUILD_VERSION%-*}"
@@ -199,6 +237,8 @@ jobs:
           export EUI_LOCAL_SOURCE_DIR="$WORKSPACE"
           export EUI_FRONTEND_DIST="$WORKSPACE/frontend/dist"
           export EUI_ET_VERSION="$ET_VERSION"
+          export EUI_BUNDLE_CORE="${EUI_BUNDLE_CORE:-1}"
+          export EUI_ET_CORE_DIR="${EUI_ET_CORE_DIR:-}"
           # Compiling a package in OpenWrt normally recurses into all runtime
           # dependency package sources. The SDK only carries toolchain/base
           # headers, not the base feed sources, so recursing into luci-base
@@ -242,6 +282,7 @@ jobs:
             echo "arch=${ARCH}"
             echo "features=serve,embed-frontend"
             echo "frontend_embed=true"
+            echo "eui_core=bundled"
           } > "$OUT/BUILD_INFO.txt"
           ls -la "$OUT"
 

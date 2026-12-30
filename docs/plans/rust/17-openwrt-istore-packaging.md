@@ -16,7 +16,8 @@
 - 主线必测/必发：**24.10（ipk）** 与 **25.12（apk）**。
 - 架构：至少 `x86_64`、`aarch64`；沿用既有扩展架构表（armv7/riscv64/loongarch64/mips/mipsel），MIPS 继续作为一等编译目标。
 - 同一份 `openwrt/` 源码通过对应版本 SDK 分别产出 `.ipk` / `.apk`，不维护两套源码。
-- 不内置 FFI：OpenWrt 固定 Process 后端，`eui` 调用外部 `easytier-core` / `easytier-cli`。
+- 不内置 FFI：OpenWrt 固定 Process 后端，`eui` 调用 `easytier-core` / `easytier-cli`。
+- 默认打包内置 `easytier-core` / `easytier-cli` 到 `/opt/easytier-eui/core/`（版本跟随 `EUI_ET_VERSION`）；仍保留 `--skip-et-core` / `EUI_BUNDLE_CORE=0` 生成依赖外部 `easytier-core` 包的精简变体。
 
 ## 2. 包拆分与归属
 
@@ -58,14 +59,14 @@ apps/easytier-eui/
 
 | 包 | 内容 | 依赖 | 说明 |
 |---|---|---|---|
-| `eui` | `/opt/easytier-eui/eui`（内嵌前端）、`/etc/init.d/easytier-eui`、`/etc/config/easytier-eui` | `+libc`（apk 自动）、推荐/可选 `easytier-core` | 唯一拥有 init/config；`conffiles` 只在此包声明 |
+| `eui` | `/opt/easytier-eui/eui`（内嵌前端）、`/opt/easytier-eui/core/{easytier-core,easytier-cli}`（默认内置）、`/etc/init.d/easytier-eui`、`/etc/config/easytier-eui` | `+libc`；`EUI_BUNDLE_CORE=0` 时 `+easytier-core` | 唯一拥有 init/config；`conffiles` 只在此包声明；内置文件存在时优先于系统 `/usr/bin` |
 | `luci-app-easytier-eui` | `menu.d`、`acl.d`、JS view | `luci-base`、`eui` | `LUCI_PKGARCH:=all`；不再依赖 `luci-compat`，无 Lua 文件 |
-| `easytier-core` | `/usr/bin/easytier-core`、`/usr/bin/easytier-cli` | 标准 OpenWrt 工具链 | 来源为本 feed 构建或上游已有同名包；`eui` init 启动前在 `/opt/easytier-eui/core/` 建立符号链接到系统二进制 |
+| `easytier-core` | `/usr/bin/easytier-core`、`/usr/bin/easytier-cli` | 标准 OpenWrt 工具链 | 外部模式可选包；来源为本 feed 构建或上游已有同名包；`eui` init 在 `/opt/easytier-eui/core/` 不存在真实文件时建立软链接到系统二进制 |
 | `app-meta-easytier-eui` | `META_*` 元数据、软件中心图标、`config.sh` | `+eui +luci-app-easytier-eui` | 不安装应用清单、不注册链接、不复制运行包资产 |
 
 - 修复早期脚本在 `eui` 与 `luci-app-easytier-eui` 两个包中重复声明 `/etc/config/easytier-eui` 的问题：**仅 `eui` 拥有 init/config**。
 - LuCI 包仅提供菜单、状态页与跳转，不嵌入 Vue 前端；用户点击后新标签打开 `http://<路由器IP>:<端口>/`。
-- 安装 UX：`opkg install luci-app-easytier-eui` 或 `apk add luci-app-easytier-eui` 自动带入 `eui`；`eui` 启动时若 `/usr/bin/easytier-core` 存在且 `/opt/easytier-eui/core/` 为空则创建链接。
+- 安装 UX：`opkg install luci-app-easytier-eui` 或 `apk add luci-app-easytier-eui` 自动带入 `eui`；默认内置核心包安装后即可使用。外部精简包（`--skip-et-core` / `EUI_BUNDLE_CORE=0`）依赖 `easytier-core`，`eui` 启动时若 `/opt/easytier-eui/core/` 无真实文件则链接 `/usr/bin/easytier-core` 与 `/usr/bin/easytier-cli`。
 
 ### 2.3 安装后文件布局
 
@@ -107,14 +108,12 @@ apps/easytier-eui/
 
 ### 4.2 `easytier-core` 来源
 
-优先级：
-
-1. OpenWrt / ImmortalWrt / iStoreOS 目标 feed 若已提供兼容版本的 `easytier-core` 包，直接依赖/复用；
-2. 若目标 feed 没有或版本不满足统一 `EUI_ET_VERSION`，由本仓库 `openwrt/easytier-core/Makefile` 从 EasyTier 上游源码按统一 ref 构建，产出 `/usr/bin/easytier-core` 与 `/usr/bin/easytier-cli`；
-3. 本地/CI 预编译产物构建（`package-openwrt.py --include-et-core/--et-core-dir`）仍可用于无 SDK 场景，直接放入 `/opt/easytier-eui/core/`，但正式 feed 包使用外部依赖或本 feed 源码包。
+- 默认：本地/CI 打包按统一 `EUI_ET_VERSION` 下载并内置 `easytier-core` / `easytier-cli` 到 `/opt/easytier-eui/core/`（`package-openwrt.py --et-core-dir/--et-zip` 可复用本地缓存；SDK 构建通过 `EUI_ET_CORE_DIR` 传入）。
+- 外部模式（精简包）：`package-openwrt.py --skip-et-core` 或 SDK 构建 `EUI_BUNDLE_CORE=0`，包声明依赖 `easytier-core`，不复制 core/cli；init 保留 `/usr/bin` 软链接回退。若目标 feed 没有兼容版本，可用本仓库 `openwrt/easytier-core/Makefile` 从 EasyTier 上游源码构建 `easytier-core` / `easytier-cli`。
 
 - 不内置 FFI 动态库；不把 `easytier-core` 编进 `eui` 二进制。
-- 架构覆盖以 EasyTier 官方/源码可编译目标为准；MIPS 仍可产出 `eui` 包，core 由对应 feed/source 包提供。
+- 默认内置场景优先覆盖 iStore/自有包开箱即用；OpenWrt 官方 feed 若要求源码拆分依赖，使用外部模式或独立 feed 源码包。
+- 架构覆盖以 EasyTier 官方/源码可编译目标为准；MIPS 由 `easytier-linux-mips` / `mipsel` 发布包或源码包提供。
 
 ### 4.3 UCI 与 init 脚本
 
@@ -126,7 +125,7 @@ apps/easytier-eui/
       option port '15666'
       option log_level 'warn'
   ```
-- `init.d/easytier-eui` 使用 procd，`EUI_HOME=/opt/easytier-eui`，不设置 `EUI_FRONTEND_DIR`（使用内嵌前端）；`EUI_HOST`/`EUI_PORT`/`EUI_LOG_LEVEL` 来自 UCI；启动前准备数据/日志/配置目录并链接外部 core/cli。
+- `init.d/easytier-eui` 使用 procd，`EUI_HOME=/opt/easytier-eui`，不设置 `EUI_FRONTEND_DIR`（使用内嵌前端）；`EUI_HOST`/`EUI_PORT`/`EUI_LOG_LEVEL` 来自 UCI；启动前准备数据/日志/配置目录，内置 core 直接使用，外部模式或文件缺失时链接 `/usr/bin` 的 core/cli。
 - **注意**：`procd_set_param env` 每次调用都会重建 env 表，必须一次传入全部变量（`procd_set_param env EUI_HOME=... EUI_HOST="$host" EUI_PORT="$port" EUI_LOG_LEVEL="$log_level"`）；分成多行调用只会保留最后一个，导致 `EUI_HOST`/`EUI_PORT`/`EUI_HOME` 丢失并回退 `127.0.0.1:5666`。`check-openwrt-sources.py` 与 `smoke-openwrt-ipk.sh` 已加入单次调用校验。
 - `eui` 包由 opkg/apk 管理；应用内自更新会提示“OpenWrt 请通过 opkg/apk 更新”，不会下载通用 Linux musl 包覆盖包管理文件。
 - 不依赖 CWD；`procd_set_param respawn`，日志输出到系统日志；stop 时 procd 回收 `eui serve`。
@@ -144,11 +143,11 @@ apps/easytier-eui/
 
 CI 已落地：
 
-- `.github/workflows/rust-openwrt.yml`：按 `24.10.8`（ipk）/ `25.12.7`（apk）× `x86_64`/`aarch64_generic` 矩阵下载 OpenWrt SDK，更新 packages/luci feeds，构建 `eui`、`luci-app-easytier-eui`、`app-meta-easytier-eui` 并上传包产物；
-- `.github/workflows/rust-ci.yml`：`openwrt-static` 执行 `tools/ci/check-openwrt-sources.py` 静态校验；`openwrt-package-smoke` 用真实内嵌前端 `eui` 构建 musl 二进制，调用 `package-openwrt.py --include-meta` 生成三类 ipk 并执行 `smoke-openwrt-ipk.sh`（结构/init/嵌入前端 API/LuCI JS view/meta）；
+- `.github/workflows/rust-openwrt.yml`：按 `24.10.8`（ipk）/ `25.12.7`（apk）× `x86_64`/`aarch64_generic` 矩阵下载 OpenWrt SDK，更新 packages/luci feeds，预下载对应 `EUI_ET_VERSION` 的 core 并通过 `EUI_ET_CORE_DIR`/`EUI_BUNDLE_CORE=1` 默认内置，构建 `eui`、`luci-app-easytier-eui`、`app-meta-easytier-eui` 并上传包产物；
+- `.github/workflows/rust-ci.yml`：`openwrt-static` 执行 `tools/ci/check-openwrt-sources.py` 静态校验；`openwrt-package-smoke` 用真实内嵌前端 `eui` 二进制，调用 `package-openwrt.py --include-meta`（默认内置 core）生成三类 ipk 并执行 `smoke-openwrt-ipk.sh`（结构/init/嵌入前端 API/LuCI JS view/meta/内置 core 断言）；
 - `.github/workflows/rust-mips.yml`：MIPS build-std 构建启用 `serve,embed-frontend`，前端先构建再内嵌，打包继续调用 `package-openwrt.sh`。
 
-> 本地 `package-openwrt.py` 继续支持无 SDK 的 `.ipk` 快速打包（x86_64/aarch64 等），用于本机验证与归档；apk 正式构建以 SDK 为主。本地脚本直接复用 `openwrt/` 包源码（init/config/LuCI JS view/meta 文件），不复制 `data/frontend`，默认 `--features serve,embed-frontend`，`--include-meta` 可额外生成 `app-meta-easytier-eui_<version>-1_all.ipk`。
+> 本地 `package-openwrt.py` 继续支持无 SDK 的 `.ipk` 快速打包（x86_64/aarch64 等），用于本机验证与归档；apk 正式构建以 SDK 为主。本地脚本直接复用 `openwrt/` 包源码（init/config/LuCI JS view/meta 文件），不复制 `data/frontend`，默认 `--features serve,embed-frontend` 并内置当前 `EUI_ET_VERSION` 的 core/cli；`--skip-et-core` 生成外部依赖精简包，`--include-meta` 可额外生成 `app-meta-easytier-eui_<version>-1_all.ipk`。
 
 ### 5.2 `package-openwrt.py` 本地 ipk 结构
 
@@ -157,7 +156,7 @@ CI 已落地：
   - `/opt/easytier-eui/{core,data,logs,config}/` 目录
   - `/etc/init.d/easytier-eui`（0755）
   - `/etc/config/easytier-eui`（0644，`conffiles`）
-  - 可选内置 `easytier-core`/`easytier-cli`
+  - `/opt/easytier-eui/core/`：默认内置 `easytier-core` / `easytier-cli`；`--skip-et-core` 时不包含 core 文件并依赖外部 `easytier-core`
 - `luci-app-easytier-eui_<version>-1_all.ipk`：
   - `menu.d` JSON、`acl.d` JSON、JS view
   - 不含 `/etc/config/easytier-eui`、不含 init、不含 Lua、不依赖 `luci-compat`
@@ -184,7 +183,7 @@ CI 已落地：
 - `menu.d`/`acl.d` JSON 解析校验；JS 只使用 `view.extend`/`ui`/`fs`/`poll`。
 - `openwrt/*/Makefile` 静态检查：无重复 `/etc/config/easytier-eui` 归属、`LUCI_DEPENDS` 含 `+luci-base +eui` 且不含 `luci-compat`、`LUCI_PKGARCH:=all`。
 - 本地 `package-openwrt.py` 产物结构校验：
-  - `eui` ipk 不含 `opt/easytier-eui/data/frontend`、含 init/config（init 不设置 `EUI_FRONTEND_DIR`，启动前链接 `/usr/bin/easytier-core`/`easytier-cli`）；
+  - `eui` ipk 不含 `opt/easytier-eui/data/frontend`、含 init/config（init 不设置 `EUI_FRONTEND_DIR`），默认校验内置 core 可执行，`--skip-et-core` 时校验外部依赖声明与 init `/usr/bin` 软链接回退；
   - LuCI ipk 含 JS/menu/acl，不含 Lua 与 config/init，不依赖 `luci-compat`；
   - `--include-meta` 生成的 meta ipk 仅含 meta JSON/图标/config.sh，不含应用清单/注册链接；
   - `smoke-openwrt-ipk.sh <eui-ipk> [luci-ipk] [meta-ipk]` 更新后通过（脚本语法、嵌入前端 `eui serve` API、结构检查）。

@@ -19,6 +19,9 @@ struct LayoutDirs {
 pub struct Layout {
     base: PathBuf,
     dirs: Option<LayoutDirs>,
+    /// 只读内置 core 目录回退（例如 macOS `.app/Contents/Resources/core`）。
+    /// 用户安装/切换 core 仍写入 `core_dir()`，仅当其中不存在目标文件时才回退到这里。
+    bundled_core: Option<PathBuf>,
 }
 
 impl Layout {
@@ -26,6 +29,7 @@ impl Layout {
         Self {
             base: base.into(),
             dirs: None,
+            bundled_core: None,
         }
     }
 
@@ -47,7 +51,29 @@ impl Layout {
                 log: log.into(),
                 frontend: frontend.into(),
             }),
+            bundled_core: None,
         }
+    }
+
+    /// 设置只读内置 core 回退目录（例如桌面应用包内资源目录）。
+    pub fn with_bundled_core_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.bundled_core = Some(dir.into());
+        self
+    }
+
+    /// 读取 core 文件路径：优先用户可写 `<base>/core`，不存在时回退到内置 resources。
+    pub fn resolve_core_file(&self, name: &str) -> PathBuf {
+        let primary = self.core_dir().join(name);
+        if primary.is_file() {
+            return primary;
+        }
+        if let Some(dir) = &self.bundled_core {
+            let bundled = dir.join(name);
+            if bundled.is_file() {
+                return bundled;
+            }
+        }
+        primary
     }
 
     /// Android 布局（对齐 `eui-platform::paths::PlatformPaths` Android 分支）：
@@ -254,5 +280,38 @@ mod tests {
         assert_eq!(l.log_dir(), external.join("logs"));
         // https 证书在 data_dir 下（仍位于应用私有数据目录）。
         assert_eq!(l.https_cert_file(), files.join("data/https/server.crt"));
+    }
+
+    #[test]
+    fn resolve_core_file_prefers_writable_core_then_bundled_fallback() {
+        let root = std::env::temp_dir().join(format!(
+            "eui-layout-core-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let base = root.join("base");
+        let bundled = root.join("bundle-core");
+        std::fs::create_dir_all(base.join("core")).unwrap();
+        std::fs::create_dir_all(&bundled).unwrap();
+        std::fs::write(bundled.join("easytier-core"), b"bundled").unwrap();
+        let layout = Layout::new(&base).with_bundled_core_dir(&bundled);
+        assert_eq!(
+            layout.resolve_core_file("easytier-core"),
+            bundled.join("easytier-core")
+        );
+        std::fs::write(base.join("core").join("easytier-core"), b"user").unwrap();
+        assert_eq!(
+            layout.resolve_core_file("easytier-core"),
+            base.join("core").join("easytier-core")
+        );
+        std::fs::write(bundled.join("easytier-cli"), b"cli").unwrap();
+        assert_eq!(
+            layout.resolve_core_file("easytier-cli"),
+            bundled.join("easytier-cli")
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

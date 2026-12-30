@@ -2,8 +2,8 @@
 //!
 //! 前端来源规则（见 `docs/plans/rust/16-embed-frontend-single-binary.md`）：
 //! 1. 显式 `EUI_FRONTEND_DIR` → 磁盘；
-//! 2. fnOS → 外置 `layout.frontend_dir()`；
-//! 3. 编译启用 `embed-frontend` 且内嵌表非空 → 内嵌；
+//! 2. 编译启用 `embed-frontend` 且内嵌表非空 → 内嵌（fnOS 新包同样内嵌）；
+//! 3. fnOS → 外置 `layout.frontend_dir()`（旧包兼容）；
 //! 4. 其他 → 磁盘 `layout.frontend_dir()`。
 
 use std::path::PathBuf;
@@ -40,7 +40,7 @@ fn embedded_frontend_available() -> bool {
     false
 }
 
-/// 纯选择逻辑（便于单测）：显式目录 > fnOS 外置 > 内嵌 > 磁盘回退。
+/// 纯选择逻辑（便于单测）：显式目录 > 内嵌（含 fnOS 新包）> fnOS 外置兼容 > 磁盘回退。
 pub fn select_frontend_source(
     layout: &Layout,
     explicit_dir: Option<PathBuf>,
@@ -50,11 +50,11 @@ pub fn select_frontend_source(
     if let Some(dir) = explicit_dir {
         return FrontendSource::Disk(dir);
     }
-    if is_fnos {
-        return FrontendSource::Disk(layout.frontend_dir());
-    }
     if has_embedded {
         return FrontendSource::Embedded;
+    }
+    if is_fnos {
+        return FrontendSource::Disk(layout.frontend_dir());
     }
     FrontendSource::Disk(layout.frontend_dir())
 }
@@ -79,8 +79,8 @@ pub fn build_dispatcher(layout: &Layout, base_uri: &str) -> Result<Dispatcher, C
     } else {
         ""
     };
-    let cli = layout.core_dir().join(format!("easytier-cli{ext}"));
-    let core = layout.core_dir().join(format!("easytier-core{ext}"));
+    let cli = layout.resolve_core_file(&format!("easytier-cli{ext}"));
+    let core = layout.resolve_core_file(&format!("easytier-core{ext}"));
     let facade = crate::compose::compose_auto(layout, &cli, &core)?;
     let router = eui_service::ActionRouter::new(layout.clone(), facade);
     Ok(Dispatcher::with_frontend(
@@ -277,6 +277,7 @@ pub fn run_serve_cli() -> ExitCode {
         && file_cfg
             .https
             .unwrap_or_else(|| settings.https_enabled.unwrap_or(false));
+    let access_base_uri = base_uri.clone();
     match start_http_server(
         layout,
         ServeOptions {
@@ -291,6 +292,9 @@ pub fn run_serve_cli() -> ExitCode {
     ) {
         Ok(server) => {
             println!("eui serve listening on {}", server.addr);
+            let urls =
+                eui_platform::access::access_urls(server.addr, &access_base_uri, https_enabled);
+            println!("{}", eui_platform::access::format_access_info(&urls));
             while !eui_platform::signal::shutdown_requested() {
                 std::thread::sleep(Duration::from_millis(50));
             }
@@ -359,9 +363,13 @@ mod tests {
             select_frontend_source(&layout, Some(explicit.clone()), true, true),
             FrontendSource::Disk(explicit)
         );
-        // fnOS 即使内嵌可用也读外置。
+        // 新 fnOS 包内嵌前端；只有旧包/未启用 embed-frontend 时才读外置。
         assert_eq!(
             select_frontend_source(&layout, None, true, true),
+            FrontendSource::Embedded
+        );
+        assert_eq!(
+            select_frontend_source(&layout, None, true, false),
             FrontendSource::Disk(layout.frontend_dir())
         );
         // 默认优先内嵌。

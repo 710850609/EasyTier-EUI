@@ -7,24 +7,43 @@
 - 托盘、单实例、自启动；
 - 启动时直接链接 `eui` 库，在进程内启动 `127.0.0.1` 随机端口 HTTP 服务（内嵌前端），窗口加载该地址；不再派生 `eui serve` 子进程、不解析 stdout；
 - 关闭窗口仅隐藏到托盘；「停止组网并退出」先 `POST /api/services/stop_all` 再停止 HTTP 并退出；
-- base 目录显式解析不依赖 CWD：`EUI_HOME`/`EUI_BASE_DIR` > macOS Application Support > 可执行文件所在目录；`core/` 仍在外部 `<base>/core`；
+- base 目录显式解析不依赖 CWD：`EUI_HOME`/`EUI_BASE_DIR` > macOS Application Support > 可执行文件所在目录；
+  `<base>/core` 仍为用户可写/可切换的 core 目录；macOS 桌面端在 `<base>/core` 缺失时回退读取 `.app/Contents/Resources/core` 内随包内置的 core；
 - `setting.json` 的 `et_mode=ffi` 时以当前可执行文件启动隐藏子命令 `--core-host` 做进程隔离，等待端点就绪后启动 HTTP；不可用由 `compose_auto` 回退 Process；
 - `window_open(url)` 桥（替换 pywebview `window.pywebview.api.window_open`，前端 `download.js` 依赖）。
+
+## 访问地址与终端二维码
+
+- 启动时默认监听 `127.0.0.1` 随机端口；日志会输出实际访问地址，并在终端打印二维码（使用第 1 个地址生成）。
+- 可选环境变量：
+  - `EUI_DESKTOP_HTTP_PORT=5666`：固定端口（默认 `0` 表示随机端口）；
+  - `EUI_DESKTOP_HTTP_HOST=0.0.0.0`：开放局域网访问，移动设备可扫描二维码访问；注意设置访问密码并放行防火墙。
+- 无头 `eui serve` 同样会在日志输出访问地址和二维码，使用 `eui.toml [server]` 或 `EUI_HOST` / `EUI_PORT` 配置监听地址和端口。
+  无图形界面/SSH 终端中扫描二维码时，手机需要与运行设备处于同一局域网，且监听地址不能是 `127.0.0.1`。
 
 ## 单可执行文件打包
 
 正式桌面产物由 `tools/package/package-desktop.py` 生成：
 
-- Windows x64：`EasyTier-EUI-windows-x86_64-<ver>.zip`，内含 `EasyTier-EUI/eui-desktop.exe` + `README.txt` +
-  `BUILD_INFO.txt`，不附带 `eui.exe` 与 `data/frontend`（不再发布 NSIS/MSI）；`BUILD_INFO` 标注
-  `product_variant=desktop`。
-- macOS arm64/x64：`EasyTier-EUI-macos-<arm64|x64>-<ver>.zip`，顶层 `EasyTier-EUI.app`，使用
-  `ditto -c -k --keepParent --sequesterRsrc` 打包并回环解压校验可执行位与 `codesign --verify --deep --strict`
-  （不再发布 DMG）。无 Apple 签名凭据时自动 ad-hoc 签名（`signing=unsigned-preview`）。
+- Windows x64：`EasyTier-EUI-windows-x86_64-<ver>.zip`，内含 `EasyTier-EUI/eui-desktop.exe` +
+  `EasyTier-EUI/core/`（按 `EUI_ET_VERSION` 下载的 `easytier-core.exe` / `easytier-cli.exe` 及 Packet/wintun/WinDivert 运行依赖）+
+  `README.txt` + `BUILD_INFO.txt`，不附带 `eui.exe` 与 `data/frontend`（不再发布 NSIS/MSI）；`BUILD_INFO` 标注
+  `product_variant=desktop`、`eui_core=bundled`。
+- macOS arm64/x64：`EasyTier-EUI-macos-<arm64|x64>-<ver>.zip`，顶层 `EasyTier-EUI.app`，内置 core 通过 Tauri
+  `bundle.resources` 放入 `Contents/Resources/core/`；使用 `ditto -c -k --keepParent --sequesterRsrc` 打包并回环解压校验
+  可执行位、内置 core 与 `codesign --verify --deep --strict`（不再发布 DMG）。无 Apple 签名凭据时自动 ad-hoc 签名
+  （`signing=unsigned-preview`）。
+- Linux x86_64（第一版仅 x86_64）：`EasyTier-EUI-linux-x86_64-<ver>.tar.gz`，顶层 `EasyTier-EUI/`，内含
+  `eui-desktop` + `core/` + `README.txt` + `BUILD_INFO.txt`；固定在 `ubuntu:22.04`（glibc 2.35）镜像构建，
+  二进制最高只引用 `GLIBC_2.35`（打包脚本强制校验，构建环境 glibc 不是 2.35 时拒绝构建），不再发布 deb/rpm/AppImage。
+  目标系统需已有 GTK3、WebKitGTK 4.1（>= 2.40）、libsoup3（如 Ubuntu 22.04+、Debian 12+）；Debian 10（glibc 2.28）
+  请使用 Linux 无头 musl 静态包 + 浏览器。详见 `tools/package/README.md`。
+- 打包默认按 `et_version` 下载对应平台 core；`--et-core-dir` / `--et-zip` 可复用本地缓存，`--skip-et-core` 可显式关闭内置。
+  Windows/Linux 自更新替换主程序时会同步内置 `core/`；macOS 整包替换 `.app` 自动更新包内 core。
 
 `eui-desktop` 编译时启用 `eui` 的 `serve,core-host,embed-frontend,desktop` feature（`desktop` 编译期内嵌
-`product_variant=desktop`，自更新据此选择桌面资产）。Windows/macOS 仅提供桌面产物，不再保留本地 headless
-开发包脚本。
+`product_variant=desktop`，自更新据此选择桌面资产 `linux-<arch>` / `windows-<arch>` / `macos-<arch>`）。
+Windows/macOS/Linux 均只通过桌面脚本产出桌面产物；Linux 无头版由 `package-linux.py` 单独产出。
 
 ## 结构
 
@@ -48,7 +67,8 @@ cargo tauri build                          # 产出安装器（bundler 目标在
 
 - Windows：需 WebView2 Runtime（Win10/11 自带或引导安装）。
 - macOS：需 Xcode Command Line Tools；签名/公证见 `09-testing-ci.md` §5.3 secret 清单。
-- Linux：本方案不提供桌面壳（默认「托盘+浏览器」或「仅浏览器」，见 `05-gui-desktop.md` §0）。
+- Linux：需 GTK3、WebKitGTK 4.1（>= 2.40）、libsoup3；本地桌面构建请在固定 Ubuntu 22.04（glibc 2.35）镜像中执行：
+  `bash tools/ci/run-linux-desktop-2204.sh --target x86_64-unknown-linux-gnu ...`（见 `tools/package/README.md`）。
 
 ## 已完成
 
@@ -59,5 +79,5 @@ cargo tauri build                          # 产出安装器（bundler 目标在
 - [x] 图标：`icon.ico`（16–256 9 尺寸）、`icon.icns`（16–1024 含 Retina/icp4-6/ic07-14）、PNG 与 macOS 单色模板托盘图标；生成脚本 `assets/generate_icons.py`。
 - [x] base 目录解析不依赖 CWD 的单元测试（Windows/Linux 可执行文件目录、macOS Application Support、环境变量优先）。
 - [x] `--core-host` 同文件隐藏子命令与 FFI 子进程隔离/回退 Process；单测 `cargo test --lib` 通过。
-- [x] 打包：`package-desktop.py` 产出 Windows 桌面绿化 zip 与 macOS `.app.zip`（`ditto` 打包/回验、自更新整包替换）。
+- [x] 打包：`package-desktop.py` 产出 Windows 桌面绿化 zip、macOS `.app.zip`（`ditto` 打包/回验、自更新整包替换）与 Linux x86_64 绿色 `tar.gz`（glibc 2.35 基线校验 + 回环校验）。
 - [ ] 签名/公证正式凭据（`APPLE_*` / `TAURI_WINDOWS_CERTIFICATE_THUMBPRINT`）与 Windows 10/11、macOS 实机托盘/WebView 交互回归（含 macOS 自更新整包替换）。

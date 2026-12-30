@@ -224,8 +224,8 @@ function prepareLayout(mode) {
   const mkAssets = (version) => Object.fromEntries([
     releaseAsset('android-aarch64', `EasyTier-EUI-android-aarch64-${version}.apk`),
     releaseAsset('android-x86_64', `EasyTier-EUI-android-x86_64-${version}.apk`),
-    releaseAsset('linux-x86_64', `EasyTier-EUI-linux-glibc-x86_64-${version}.tar.gz`),
-    releaseAsset('linux-musl-x86_64', `EasyTier-EUI-linux-musl-x86_64-${version}.tar.gz`),
+    releaseAsset('linux-x86_64', `EasyTier-EUI-linux-x86_64-${version}.tar.gz`),
+    releaseAsset('linux-headless-x86_64', `EasyTier-EUI-linux-headless-x86_64-${version}.tar.gz`),
     releaseAsset('windows-x86_64', `EasyTier-EUI-windows-x86_64-${version}.zip`),
     releaseAsset('macos-aarch64', `EasyTier-EUI-macos-arm64-${version}.zip`),
     releaseAsset('macos-x86_64', `EasyTier-EUI-macos-x64-${version}.zip`),
@@ -286,8 +286,8 @@ function prepareLayout(mode) {
   for (const f of [
     'EasyTier-EUI-android-aarch64-v9.9.9.apk',
     'EasyTier-EUI-android-x86_64-v9.9.9.apk',
-    'EasyTier-EUI-linux-glibc-x86_64-v9.9.9.tar.gz',
-    'EasyTier-EUI-linux-musl-x86_64-v9.9.9.tar.gz',
+    'EasyTier-EUI-linux-x86_64-v9.9.9.tar.gz',
+    'EasyTier-EUI-linux-headless-x86_64-v9.9.9.tar.gz',
     'EasyTier-EUI-windows-x86_64-v9.9.9.zip',
     'EasyTier-EUI-macos-arm64-v9.9.9.zip',
     'EasyTier-EUI-macos-x64-v9.9.9.zip',
@@ -943,10 +943,11 @@ async function runMode(mode) {
       if (r.status !== 200 || r.buf.length === 0) throw new Error(`result status=${r.status} bytes=${r.buf.length}`)
       return `bytes=${r.buf.length} file=${prog.file_name || '-'}`
     })
-    await check('D5', 'Linux tar.gz 下载任务', async () => {
+    await check('D5', 'Linux 桌面 tar.gz 下载任务（兼容旧 platform=linux）', async () => {
       const info = expectOk(await api('GET', 'et_eui', 'get_release_info', { query: { refresh: 'false' } }), 'D5-prep')
       const asset = info.latest_release?.assets?.['linux-x86_64']
-      const assetName = asset?.download_url?.split('/').pop() || 'EasyTier-EUI-linux-glibc-x86_64-v9.9.9.tar.gz'
+      const assetName = asset?.download_url?.split('/').pop() || 'EasyTier-EUI-linux-x86_64-v9.9.9.tar.gz'
+      if (!assetName.includes('-linux-x86_64-')) throw new Error(`unexpected linux desktop asset: ${assetName}`)
       fs.mkdirSync(layout.downloadDir, { recursive: true })
       fs.writeFileSync(path.join(layout.downloadDir, assetName), layout.placeholderFor(assetName))
       const { download_id: id } = expectOk(await api('POST', 'et_eui', 'download_easytier_eui', { body: { platform: 'linux', arch: 'x86_64', profile: '' } }), 'D5-start')
@@ -958,6 +959,24 @@ async function runMode(mode) {
       }
       if (prog?.status !== 1) throw new Error(`linux download failed: ${JSON.stringify(prog)}`)
       if (!String(prog.file_name || assetName).endsWith('.tar.gz')) throw new Error(`unexpected linux file: ${prog.file_name}`)
+      return `file=${prog.file_name || '-'}`
+    })
+    await check('D6', 'Linux 无头 tar.gz 下载任务（旧 platform=linux-musl 兼容）', async () => {
+      const info = expectOk(await api('GET', 'et_eui', 'get_release_info', { query: { refresh: 'false' } }), 'D6-prep')
+      const asset = info.latest_release?.assets?.['linux-headless-x86_64']
+      const assetName = asset?.download_url?.split('/').pop() || 'EasyTier-EUI-linux-headless-x86_64-v9.9.9.tar.gz'
+      if (!assetName.includes('-linux-headless-x86_64-')) throw new Error(`unexpected linux headless asset: ${assetName}`)
+      fs.mkdirSync(layout.downloadDir, { recursive: true })
+      fs.writeFileSync(path.join(layout.downloadDir, assetName), layout.placeholderFor(assetName))
+      const { download_id: id } = expectOk(await api('POST', 'et_eui', 'download_easytier_eui', { body: { platform: 'linux-musl', arch: 'x86_64', profile: '' } }), 'D6-start')
+      let prog = null
+      for (let i = 0; i < 50; i++) {
+        await sleep(100)
+        prog = expectOk(await api('GET', 'et_eui', 'get_download_progress', { query: { download_id: id } }), 'D6-progress')
+        if (prog.status === 1 || prog.status === 2) break
+      }
+      if (prog?.status !== 1) throw new Error(`linux headless download failed: ${JSON.stringify(prog)}`)
+      if (!String(prog.file_name || assetName).includes('-linux-headless-')) throw new Error(`unexpected linux headless file: ${prog.file_name}`)
       return `file=${prog.file_name || '-'}`
     })
     await check('S24', '下载结果错误路径 download_result', async () => {

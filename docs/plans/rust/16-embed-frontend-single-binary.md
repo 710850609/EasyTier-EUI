@@ -14,17 +14,18 @@
 |---|---|---|---|
 | Windows 桌面 `eui-desktop.exe` | 内嵌 | 否 | 单可执行文件，不再附带 `eui.exe`；唯一 Windows 产物 |
 | macOS 桌面 `.app` | 内嵌 | 否 | 唯一 macOS 产物（`.app.zip`）；不提供 headless 包 |
-| Linux glibc/musl `eui` | 内嵌 | 否 | 无 WebKit/GTK 依赖；无界面，浏览器访问 |
+| Linux 无头 musl `eui` | 内嵌 | 否 | 单一 musl 静态通用包，无 WebKit/GTK 依赖；无界面，浏览器访问 |
+| Linux 桌面 `eui-desktop` | 内嵌 | 否 | 第一版仅 x86_64 绿色 tar.gz；固定 Ubuntu 22.04（glibc 2.35）基线，需 GTK3 / WebKitGTK 4.1 / libsoup3 |
 | OpenWrt / iStoreOS `eui` | 内嵌 | 否 | ipk/apk 只装二进制与 init/config，不复制前端目录 |
 | Android APK | APK assets（现状） | 由 Kotlin 解包到应用私有目录 | 本轮不改动 Android 资源交付方式 |
-| fnOS `.fpk` | 外置 `app/frontend` | 是 | 保持飞牛应用目录结构，`eui` 不启用内嵌 feature |
+| fnOS `.fpk` | 内嵌（标准版 `dist` / 用户版 `dist-user` 分别编译） | 否 | 不再打包 `app/frontend`；旧版未启用内嵌 feature 的包仍可回退外置 `app/frontend` |
 
 ### 1.2 桌面端单可执行文件
 
 - `eui-desktop` 直接链接共享 `eui` 库，进程内启动 `127.0.0.1` 随机端口的 HTTP 服务。
 - 不再 `spawn eui serve`、不再解析 stdout 的 `eui serve listening on ...`。
 - WebView 加载进程内服务地址；退出/「停止组网并退出」时直接停止 HTTP 服务并回收资源。
-- 保留独立 `eui` headless 二进制给 Linux 服务器/路由器、OpenWrt、fnOS；Android 使用独立 `libeui_android.so`；Windows/macOS 仅提供桌面壳，不提供 headless 包。
+- 保留独立 `eui` headless 二进制给 Linux 服务器/路由器、OpenWrt、fnOS；Android 使用独立 `libeui_android.so`；Windows/macOS 仅提供桌面壳，不提供 headless 包；Linux 同时提供桌面绿色 tar.gz（x86_64）与四架构单一 musl 静态无头包。
 - 不把 Tauri 编进 `eui` 主二进制，避免服务端/交叉编译背负 Tauri/WebKit 依赖。
 - 桌面端 FFI 模式保留进程隔离：桌面可执行文件支持隐藏子命令 `--core-host`，由桌面壳按设置启动同文件子进程；未启动/端点不可用时仍回退 Process 后端。
 
@@ -92,11 +93,11 @@ pub fn resolve_frontend_source(layout: &Layout) -> FrontendSource
 规则（按优先级）：
 
 1. 显式设置且非空的 `EUI_FRONTEND_DIR` → `Disk(该目录)`（浏览器/排障/临时替换资源）。
-2. `eui_platform::env::is_fn_system()` → `Disk(layout.frontend_dir())`（fnOS 固定外置 `app/frontend`）。
-3. 编译启用 `embed-frontend` 且内嵌表非空 → `Embedded`。
+2. 编译启用 `embed-frontend` 且内嵌表非空 → `Embedded`（fnOS 新包同样内嵌）。
+3. `eui_platform::env::is_fn_system()` → `Disk(layout.frontend_dir())`（旧版 fnOS 外置包兼容）。
 4. 其他（未启用内嵌 feature 的开发/旧包）→ `Disk(layout.frontend_dir())`。
 
-这样旧版本残留的 `data/frontend` 不会覆盖新版内嵌资源；只有用户显式指定 `EUI_FRONTEND_DIR` 或 fnOS 才读磁盘。
+这样旧版本残留的 `data/frontend` 不会覆盖新版内嵌资源；只有用户显式指定 `EUI_FRONTEND_DIR` 或旧版 fnOS 包才读磁盘。
 
 ### 2.4 共享 `eui` serve 库
 
@@ -136,7 +137,8 @@ eui = { path = "../eui", default-features = false, features = ["serve", "core-ho
    - `EUI_HOME` / `EUI_BASE_DIR` 显式设置时优先；
    - macOS：`$HOME/Library/Application Support/EasyTier-EUI`；
    - Windows/Linux 便携模式：当前可执行文件所在目录；
-   - `core/` 仍位于 `<base>/core`（外部明确目录，不内嵌）。
+   - `core/` 默认位于 `<base>/core`；桌面打包按 `EUI_ET_VERSION` 随包内置 `easytier-core` / `easytier-cli`
+     （Windows/Linux 位于包内 `core/`，macOS 位于 `.app/Contents/Resources/core/`，当 `<base>/core` 无 core 时回退读取）。
 2. **进程内 HTTP**：
    - 使用 `eui::serve::start_http_server`，固定 `127.0.0.1:0`（随机端口）、纯 HTTP（WebView 本地环回）、不获取 headless 单实例锁；
    - 拿到实际 `SocketAddr` 后构造 `http://<addr>/` 作为 WebView 初始 URL；
@@ -154,16 +156,17 @@ eui = { path = "../eui", default-features = false, features = ["serve", "core-ho
 ### 2.6 打包脚本与 CI
 
 - 各脚本 features 默认值：
-  - `package-desktop.py`（Windows/macOS 唯一产物）：`serve,core-host,embed-frontend,desktop`
+  - `package-desktop.py`（Windows/macOS/Linux 桌面唯一产物）：`serve,core-host,embed-frontend,desktop`
   - `package-linux.py`：`serve,embed-frontend`
   - `package-openwrt.py`：`serve,embed-frontend`
   - `package-fnos.py`：保持 `cgi`（不内嵌前端，继续外置）
 - 打包脚本在 cargo 构建前调用 `ensure_frontend` 并注入 `EUI_FRONTEND_DIST` 与 `EUI_REQUIRE_FRONTEND_EMBED=1`。
 - 产物布局去掉外置 `data/frontend`：
-  - Windows 桌面绿化 zip（`EasyTier-EUI-windows-x86_64-<ver>.zip`，唯一 Windows 发布产物）：`EasyTier-EUI/eui-desktop.exe` + `README.txt` + `BUILD_INFO.txt`（不再带 `eui.exe` 与 `data/frontend`）；
-  - macOS 桌面 zip（`EasyTier-EUI-macos-<arm64|x64>-<ver>.zip`，唯一 macOS 发布产物）：顶层 `EasyTier-EUI.app`（`ditto` 打包，保留可执行位/符号链接/签名）；
-  - Linux tar.gz（4 架构 × glibc/musl 共 8 包）：`EasyTier-EUI-linux-<glibc|musl>-<x86_64|aarch64|armv7|riscv64>-<ver>.tar.gz`，内含 `eui` + `eui.toml.example` + `README.txt` + `BUILD_INFO.txt`；
-  - OpenWrt ipk：`/opt/easytier-eui/eui` + init/config/core 目录，无前端目录。
+  - Windows 桌面绿化 zip（`EasyTier-EUI-windows-x86_64-<ver>.zip`，唯一 Windows 发布产物）：`EasyTier-EUI/eui-desktop.exe` + `EasyTier-EUI/core/`（`easytier-core.exe` / `easytier-cli.exe` 及运行依赖）+ `README.txt` + `BUILD_INFO.txt`（不再带 `eui.exe` 与 `data/frontend`）；
+  - macOS 桌面 zip（`EasyTier-EUI-macos-<arm64|x64>-<ver>.zip`，唯一 macOS 发布产物）：顶层 `EasyTier-EUI.app`，内置 `Contents/Resources/core/`（`ditto` 打包，保留可执行位/符号链接/签名）；
+  - Linux 无头 tar.gz（4 架构单一 musl 静态包）：`EasyTier-EUI-linux-headless-<x86_64|aarch64|armv7|riscv64>-<ver>.tar.gz`，内含 `eui` + `core/`（`easytier-core` / `easytier-cli`）+ `eui.toml.example` + `README.txt` + `BUILD_INFO.txt`；
+  - Linux 桌面 tar.gz（第一版仅 x86_64）：`EasyTier-EUI-linux-x86_64-<ver>.tar.gz`，顶层 `EasyTier-EUI/`，内含 `eui-desktop` + `core/` + `README.txt` + `BUILD_INFO.txt`（固定 Ubuntu 22.04 / glibc 2.35 基线，需 GTK3 / WebKitGTK 4.1 / libsoup3）；
+  - OpenWrt ipk：`/opt/easytier-eui/eui` + init/config/core 目录，无前端目录；默认按 `EUI_ET_VERSION` 内置 `core/easytier-core` / `core/easytier-cli`，`--skip-et-core` / `EUI_BUNDLE_CORE=0` 保留外部 `easytier-core` 依赖模式。
 - `rust-build.yml` 各作业先下载 `frontend-dist` 再执行打包脚本；`rust-ci.yml` quick-gate 构建前端后跑 `cargo test --workspace --all-features`，使内嵌单测覆盖真实 `frontend/dist`。
 - `rust-mips.yml` 在 `cargo build` 前构建前端，并传 `EUI_FRONTEND_DIST`、`EUI_REQUIRE_FRONTEND_EMBED=1` 与 `--features serve,embed-frontend`。
 
@@ -173,7 +176,7 @@ eui = { path = "../eui", default-features = false, features = ["serve", "core-ho
 2. `eui-http`：新增 `BytesBody` / `FrontendSource` / `embed-frontend` / `build.rs` / 静态与 transport 支持及单测。
 3. `eui`：新增 `serve.rs`、`core_host.rs`，`main.rs` 改为薄入口；补齐 `resolve_base_dir` 与前端来源选择测试。
 4. `eui-desktop`：接入 `eui` path 依赖，改为进程内服务、显式 base 目录、`--core-host` 隔离与生命周期清理；更新 README。
-5. 打包脚本：更新 `package_common.py`、`package-desktop.py`、`package-linux.py`、`package-openwrt.py` 与 README/模板；Windows/macOS 已移除本地 headless 开发包脚本，仅保留 `package-desktop.py`；保持 `package-fnos.py` 外置前端。
+5. 打包脚本：更新 `package_common.py`、`package-desktop.py`、`package-linux.py`、`package-openwrt.py` 与 README/模板；Windows/macOS 已移除本地 headless 开发包脚本，仅保留 `package-desktop.py`；Linux 桌面由 `package-desktop.py` 产出，无头由 `package-linux.py` 产出；fnOS 已改为内嵌前端。
 6. Workflows：更新 `rust-ci.yml`、`rust-build.yml`、`rust-mips.yml`；确保前端覆盖全部 embedding 构建。
 7. 本地验证、重打产物与文档回填。
 

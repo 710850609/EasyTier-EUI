@@ -71,6 +71,9 @@ if grep -q 'procd_set_param env EUI_FRONTEND_DIR' "$ROOT/etc/init.d/easytier-eui
   fail "init must not set EUI_FRONTEND_DIR (frontend is embedded)"
 fi
 for bin in easytier-core easytier-cli; do
+  if [ "${EUI_EXPECT_BUNDLED_CORE:-0}" = "1" ]; then
+    test -x "$ROOT/opt/easytier-eui/core/$bin" || fail "bundled $bin missing"
+  fi
   if [ -e "$ROOT/opt/easytier-eui/core/$bin" ]; then
     test -x "$ROOT/opt/easytier-eui/core/$bin" || fail "bundled $bin not executable"
   fi
