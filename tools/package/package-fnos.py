@@ -163,6 +163,9 @@ def stage_app_with_platform(
 DIR="$(cd "$(dirname "$0")" && pwd)"
 APPDEST="$(cd "$DIR/.." && pwd)"
 export EUI_BASE_URI="${EUI_BASE_URI:-%s}"
+if [ -f "$APPDEST/bin/eui" ] && [ ! -x "$APPDEST/bin/eui" ]; then
+  chmod +x "$APPDEST/bin/eui" 2>/dev/null || true
+fi
 exec "$APPDEST/bin/eui" cgi
 """
         % base_uri,

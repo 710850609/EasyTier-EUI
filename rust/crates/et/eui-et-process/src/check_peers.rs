@@ -124,6 +124,11 @@ pub fn check_peers_with_options(
     max_wait: Duration,
     opts: CheckPeersOptions,
 ) -> Result<PeerCheckResult, CoreError> {
+    let core_path = std::path::Path::new(core);
+    let cli_path = std::path::Path::new(cli);
+    let _ = eui_process::exec::ensure_executable(core_path);
+    let _ = eui_process::exec::ensure_executable(cli_path);
+
     let rpc_port = port::get_available_port(16888, 65535)?;
     let portal = format!("127.0.0.1:{rpc_port}");
     let name = random_string(16);

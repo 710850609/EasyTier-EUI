@@ -24,9 +24,15 @@ impl ProcessAdapter {
         core_path: impl Into<PathBuf>,
         layout: Layout,
     ) -> Self {
+        let cli_path = cli_path.into();
+        let core_path = core_path.into();
+        // 解压/安装/自更新后 core/cli 可能丢失执行位（旧 Python 在
+        // CoreAdapter.__init__ 中统一 chmod +x，这里保持同样语义）。
+        let _ = eui_process::exec::ensure_executable(&cli_path);
+        let _ = eui_process::exec::ensure_executable(&core_path);
         Self {
-            cli_path: cli_path.into(),
-            core_path: core_path.into(),
+            cli_path,
+            core_path,
             layout,
         }
     }
@@ -44,15 +50,15 @@ impl ProcessAdapter {
     }
 
     fn cli(&self) -> String {
-        self.active_path(&self.cli_path)
-            .to_string_lossy()
-            .into_owned()
+        let path = self.active_path(&self.cli_path);
+        let _ = eui_process::exec::ensure_executable(&path);
+        path.to_string_lossy().into_owned()
     }
 
     fn core(&self) -> String {
-        self.active_path(&self.core_path)
-            .to_string_lossy()
-            .into_owned()
+        let path = self.active_path(&self.core_path);
+        let _ = eui_process::exec::ensure_executable(&path);
+        path.to_string_lossy().into_owned()
     }
 
     fn portal(&self, instance: &InstanceId) -> Result<String, CoreError> {
@@ -336,5 +342,40 @@ impl SystemServiceControl for ProcessAdapter {
     fn stop_service(&self) -> Result<(), CoreError> {
         let _ = self.run(&cmd::service_stop_cmd(&self.cli()))?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn new_restores_execute_bits_on_core_and_cli() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!(
+            "eui-process-adapter-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let core = dir.join("easytier-core");
+        let cli = dir.join("easytier-cli");
+        std::fs::write(&core, b"core").unwrap();
+        std::fs::write(&cli, b"cli").unwrap();
+        for path in [&core, &cli] {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        }
+
+        let _adapter = ProcessAdapter::new(&cli, &core, Layout::new(&dir));
+        for path in [&core, &cli] {
+            let mode = std::fs::metadata(path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o111, 0o111, "missing execute bits: {path:?}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

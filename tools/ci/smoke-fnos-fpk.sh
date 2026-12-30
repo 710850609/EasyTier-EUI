@@ -48,6 +48,9 @@ VERSION="$(sed -n 's/^[[:space:]]*version[[:space:]]*=[[:space:]]*//p' "$WORK/fp
 test -n "$APPNAME"
 BASE_URI="/cgi/ThirdParty/${APPNAME}/index.cgi"
 
+# 模拟安装/解包后丢失执行位：index.cgi 应先补回 eui 可执行位再启动。
+chmod 0644 "$WORK/appdest/bin/eui" "$WORK/appdest/bin/easytier-core" "$WORK/appdest/bin/easytier-cli"
+
 env -i PATH="/usr/bin:/bin" \
   HOME="$WORK" \
   REQUEST_METHOD=GET \
@@ -66,6 +69,7 @@ env -i PATH="/usr/bin:/bin" \
     exit 1
   }
 grep -q '^Status: 200' "$WORK/static.out"
+test -x "$WORK/appdest/bin/eui"
 if ! grep -q "${BASE_URI}/assets/" "$WORK/static.out"; then
   echo "embedded frontend 未使用应用 base_uri=${BASE_URI}（可能打包了错误的前端构建）" >&2
   cat "$WORK/static.out" >&2
@@ -123,5 +127,11 @@ BOOT_ID="$(tr -d '[:space:]' < /proc/sys/kernel/random/boot_id)"
 printf '%s' "$BOOT_ID" > "$WORK/pkgvar/fn_check.txt"
 run_fn_service status
 ! grep -qi 'python\|Traceback' "$WORK/fn-status.out" "$WORK/fn-status.err"
+
+# 模拟安装/更新后 core/cli 丢失执行位：fn-service 初始化 ProcessAdapter 时应补齐。
+chmod 0644 "$WORK/appdest/bin/easytier-core" "$WORK/appdest/bin/easytier-cli"
+run_fn_service stop
+test -x "$WORK/appdest/bin/easytier-core"
+test -x "$WORK/appdest/bin/easytier-cli"
 
 echo "SMOKE_OK fpk app=${APPNAME} version=${VERSION} size=$(wc -c <"$FPK")"

@@ -524,6 +524,11 @@ def verify_macos_bundled_core(prefix, app_dir, expected_core_files):
     missing = [name for name in expected_core_files if not (core_dir / name).is_file()]
     if missing:
         fail(prefix, "macOS .app 缺少内置 EasyTier core 文件: %s" % ", ".join(missing))
+    for name in expected_core_files:
+        if name in ("easytier-core", "easytier-cli"):
+            core_file = core_dir / name
+            if not (core_file.stat().st_mode & stat.S_IXUSR):
+                fail(prefix, "macOS .app 内置 core 文件缺少可执行位: %s" % name)
 
 
 def write_macos_zip(out_dir, arch, build_version, app_dir, env, allow_adhoc_sign,

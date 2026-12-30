@@ -7,6 +7,17 @@ LOG_FILE="${TRIM_PKGVAR}/logs/cmd.log"
 BIN_DIR="${TRIM_APPDEST}/bin"
 EUI_BIN="${BIN_DIR}/eui"
 
+# 解压/安装后二进制可能丢失执行位；启动前尽量补齐（失败不阻断，由实际执行报错）。
+ensure_executables() {
+    local f
+    for f in "${EUI_BIN}" "${BIN_DIR}/easytier-core" "${BIN_DIR}/easytier-cli"; do
+        if [ -f "${f}" ] && [ ! -x "${f}" ]; then
+            chmod +x "${f}" 2>/dev/null || true
+        fi
+    done
+}
+ensure_executables
+
 log_msg() {
     mkdir -p "$(dirname "${LOG_FILE}")" 2>/dev/null || true
     echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "${LOG_FILE}"

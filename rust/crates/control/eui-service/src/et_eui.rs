@@ -941,6 +941,16 @@ fn apply_rust_fn_os_update(app_dir: &Path, app_root: &Path) -> Result<(), String
             copy_tree(&src, &app_root.join(sub))?;
         }
     }
+    // 更新包来自 zip 解压，普通文件可能只有 0644；恢复可执行位，避免
+    // 下次启动 `eui` 或内核时出现 Permission denied。
+    for rel in [
+        "bin/eui",
+        "bin/easytier-core",
+        "bin/easytier-cli",
+        "ui/index.cgi",
+    ] {
+        let _ = eui_process::exec::ensure_executable(&app_root.join(rel));
+    }
     Ok(())
 }
 
@@ -1852,6 +1862,17 @@ mod tests {
         assert!(app_root.join("frontend/index.html").is_file());
         assert!(app_root.join("ui/index.cgi").is_file());
         assert!(!app_root.join("backend").exists());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            for rel in ["bin/eui", "bin/easytier-core", "ui/index.cgi"] {
+                let mode = std::fs::metadata(app_root.join(rel))
+                    .unwrap()
+                    .permissions()
+                    .mode();
+                assert_eq!(mode & 0o111, 0o111, "missing execute bits: {rel}");
+            }
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
