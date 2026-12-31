@@ -221,6 +221,130 @@ jobs:
             artifacts/${{ matrix.name }}/artifact-sizes.json
           if-no-files-found: error
 
+  build-docker:
+    name: Docker image (${{ matrix.arch }})
+    needs: [version-info, build-eui]
+    runs-on: ubuntu-22.04
+    if: ${{ needs.version-info.outputs.publish_release == 'true' && needs.build-eui.result == 'success' }}
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            artifact_name: EasyTier-EUI-linux-headless-x86_64
+          - arch: arm64
+            platform: linux/arm64
+            artifact_name: EasyTier-EUI-linux-headless-aarch64
+          - arch: riscv64
+            platform: linux/riscv64
+            artifact_name: EasyTier-EUI-linux-headless-riscv64
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up QEMU (non-amd64 only)
+        if: ${{ matrix.arch != 'amd64' }}
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: ${{ matrix.arch }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download Linux headless artifact (${{ matrix.arch }})
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: dist/${{ matrix.arch }}
+
+      - name: Prepare Docker context
+        run: |
+          set -euo pipefail
+          mkdir -p "dist/${{ matrix.arch }}/extract" "docker-context/${{ matrix.arch }}"
+          tarball=$(find "dist/${{ matrix.arch }}" -maxdepth 1 -name 'EasyTier-EUI-linux-headless-*.tar.gz' -print -quit)
+          test -n "$tarball"
+          tar -xzf "$tarball" -C "dist/${{ matrix.arch }}/extract"
+          bundle_dir=$(find "dist/${{ matrix.arch }}/extract" -mindepth 1 -maxdepth 1 -type d -print -quit)
+          test -n "$bundle_dir"
+          test -x "$bundle_dir/eui"
+          test -d "$bundle_dir/core"
+          cp -a "$bundle_dir/eui" "docker-context/${{ matrix.arch }}/eui"
+          cp -a "$bundle_dir/core" "docker-context/${{ matrix.arch }}/core"
+          chmod +x "docker-context/${{ matrix.arch }}/eui" \
+            "docker-context/${{ matrix.arch }}/core/easytier-core" \
+            "docker-context/${{ matrix.arch }}/core/easytier-cli"
+          cp .github/docker/rust-runtime.Dockerfile "docker-context/${{ matrix.arch }}/Dockerfile"
+          ls -la "docker-context/${{ matrix.arch }}"
+
+      - name: Build and push Docker image (${{ matrix.arch }})
+        uses: docker/build-push-action@v7
+        with:
+          context: docker-context/${{ matrix.arch }}
+          file: docker-context/${{ matrix.arch }}/Dockerfile
+          platforms: ${{ matrix.platform }}
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/easytier-eui:${{ matrix.arch }}-${{ needs.version-info.outputs.version }}
+            ghcr.io/${{ github.repository_owner }}/easytier-eui:${{ matrix.arch }}-latest
+          cache-from: type=gha,scope=rust-docker-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=rust-docker-${{ matrix.arch }}
+
+  merge-docker-manifest:
+    name: Merge Docker multi-arch manifest
+    needs: [version-info, build-docker]
+    runs-on: ubuntu-22.04
+    if: ${{ needs.version-info.outputs.publish_release == 'true' && needs.build-docker.result == 'success' }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create and push multi-arch manifest
+        env:
+          VERSION: ${{ needs.version-info.outputs.version }}
+          PRERELEASE: ${{ needs.version-info.outputs.prerelease }}
+          DRAFT_RELEASE: ${{ needs.version-info.outputs.draft_release }}
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          REPO="ghcr.io/${REPOSITORY_OWNER}/easytier-eui"
+          if [ "${DRAFT_RELEASE}" = "true" ]; then
+            CHANNEL="dev"
+          elif [ "${PRERELEASE}" = "true" ]; then
+            CHANNEL="edge"
+          else
+            CHANNEL="latest"
+          fi
+          echo "push docker version: ${VERSION}"
+          echo "push docker channel: ${CHANNEL}"
+          docker buildx imagetools create -t "${REPO}:${VERSION}" \
+            "${REPO}:amd64-${VERSION}" \
+            "${REPO}:arm64-${VERSION}" \
+            "${REPO}:riscv64-${VERSION}"
+          docker buildx imagetools create -t "${REPO}:${CHANNEL}" \
+            "${REPO}:amd64-latest" \
+            "${REPO}:arm64-latest" \
+            "${REPO}:riscv64-latest"
+
   build-desktop:
     name: ${{ matrix.name }}
     needs: [version-info, build-frontend]
