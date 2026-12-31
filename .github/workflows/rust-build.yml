@@ -28,7 +28,7 @@ on:
           - "none"
           - "draft"
           - "publish"
-        default: "none"
+        default: "draft"
   push:
     tags:
       - 'v*'
