@@ -300,9 +300,9 @@ bash tools/ci/run-linux-desktop-2204.sh --target riscv64gc-unknown-linux-gnu --o
   放入包内 `core/`（`--et-core-dir` / `--et-zip` 复用本地缓存，`--skip-et-core` 或 `EUI_BUNDLE_CORE=0` 关闭内置）。
   桌面与无头自更新均由生成的 `upgrade.sh` 同时替换主程序（`eui-desktop` / `eui`）并同步 `_update/core/`；
   桌面版 `eui-desktop` 无参数重启，无头版 `eui` 以 `serve` 参数重启。
-- 无头 `eui serve` 启动后会在日志输出访问地址与终端二维码；默认监听 `127.0.0.1:5666`，需要手机等局域网设备扫码访问时配置
-  `EUI_HOST=0.0.0.0`（或 `eui.toml [server].host`）并注意访问密码与防火墙。桌面版对应使用
-  `EUI_DESKTOP_HTTP_PORT` / `EUI_DESKTOP_HTTP_HOST` 控制端口与监听地址。
+- 无头 `eui serve` 启动后会在日志输出访问地址与终端二维码；默认监听 `127.0.0.1:5666`（端口被占用直接失败退出，需随机端口时显式设置 `EUI_PORT=0`），需要手机等局域网设备扫码访问时配置
+  `EUI_HOST=0.0.0.0`（或 `eui.toml [server].host`）并注意访问密码与防火墙。桌面版默认监听 `127.0.0.1:5666`，
+  固定端口被占用自动回退随机端口，并可用 `EUI_DESKTOP_HTTP_PORT` / `EUI_DESKTOP_HTTP_HOST` 覆盖。
 - `package-linux.py` 默认调用 `tools/ci/check_linux_binary.py <eui>`（musl 模式）：必须静态链接且无动态
   `NEEDED`、禁止 GTK/WebKit/glibc 等依赖；非 Linux 环境缺少 `file`/`readelf` 时需显式
   `--skip-binary-check`（不建议）。

@@ -395,8 +395,9 @@ fn spawn_post_start_tasks(layout: Layout, facade: Arc<EtFacade>) {
     }
 }
 
-/// 启动本地 HTTP 控制面（对齐 `main_noui.start_server`）：Android 固定 `0.0.0.0:15666`，
-/// 读 setting.json 决定 HTTP/HTTPS；成功后后台线程执行 `services.start_all` + STUN 自启。
+/// 启动本地 HTTP 控制面（对齐 `main_noui.start_server`）：优先固定 `0.0.0.0:15666`，
+/// 被占用时回退随机端口；读 setting.json 决定 HTTP/HTTPS；成功后后台线程执行
+/// `services.start_all` + STUN 自启。
 fn do_start_http_server(frontend_dir: &str, base_uri: &str, host: &str) -> Result<u16, CoreError> {
     let facade = facade_arc()?;
     let layout = layout_for_android(
@@ -410,6 +411,7 @@ fn do_start_http_server(frontend_dir: &str, base_uri: &str, host: &str) -> Resul
         base_uri: base_uri.to_string(),
         host: host.to_string(),
         port: ANDROID_HTTP_PORT,
+        fallback_to_random_port: true,
     };
     let server_layout = layout.clone();
     let frontend = frontend_dir.to_string();
@@ -647,7 +649,7 @@ pub extern "system" fn Java_com_easytier_eui_NativeBridge_configurePaths(
 }
 
 /// `startHttpServer(frontendDir: String, baseUri: String, host: String): Int`
-/// （固定端口 `15666`，返回监听端口，0=失败）
+/// （优先固定端口 `15666`，被占用时回退随机端口并返回实际端口，0=失败）
 #[no_mangle]
 pub extern "system" fn Java_com_easytier_eui_NativeBridge_startHttpServer(
     mut env: JNIEnv,

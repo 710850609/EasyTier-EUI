@@ -5,7 +5,7 @@
 ## 职责（`docs/plans/rust/05-gui-desktop.md` §3）
 
 - 托盘、单实例、自启动；
-- 启动时直接链接 `eui` 库，在进程内启动 `127.0.0.1` 随机端口 HTTP 服务（内嵌前端），窗口加载该地址；不再派生 `eui serve` 子进程、不解析 stdout；
+- 启动时直接链接 `eui` 库，在进程内启动 `127.0.0.1:5666` HTTP 服务（内嵌前端；可用 `EUI_DESKTOP_HTTP_PORT` 覆写，固定端口被占用时自动回退随机端口），窗口加载该地址；不再派生 `eui serve` 子进程、不解析 stdout；
 - 关闭窗口仅隐藏到托盘；「停止组网并退出」先 `POST /api/services/stop_all` 再停止 HTTP 并退出；
 - base 目录显式解析不依赖 CWD：`EUI_HOME`/`EUI_BASE_DIR` > macOS Application Support > 可执行文件所在目录；
   `<base>/core` 仍为用户可写/可切换的 core 目录；macOS 桌面端在 `<base>/core` 缺失时回退读取 `.app/Contents/Resources/core` 内随包内置的 core；
@@ -14,9 +14,10 @@
 
 ## 访问地址与终端二维码
 
-- 启动时默认监听 `127.0.0.1` 随机端口；日志会输出实际访问地址，并在终端打印二维码（使用第 1 个地址生成）。
+- 启动时默认监听 `127.0.0.1:5666`；日志会输出实际访问地址，并在终端打印二维码（使用第 1 个地址生成）。
+- 默认端口被占用时自动回退到系统分配的随机端口，保证桌面界面可正常启动。
 - 可选环境变量：
-  - `EUI_DESKTOP_HTTP_PORT=5666`：固定端口（默认 `0` 表示随机端口）；
+  - `EUI_DESKTOP_HTTP_PORT=5666`：覆盖固定端口（设为 `0` 表示始终随机端口；非法值会记警告并回退默认 `5666`）；
   - `EUI_DESKTOP_HTTP_HOST=0.0.0.0`：开放局域网访问，移动设备可扫描二维码访问；注意设置访问密码并放行防火墙。
 - 无头 `eui serve` 同样会在日志输出访问地址和二维码，使用 `eui.toml [server]` 或 `EUI_HOST` / `EUI_PORT` 配置监听地址和端口。
   无图形界面/SSH 终端中扫描二维码时，手机需要与运行设备处于同一局域网，且监听地址不能是 `127.0.0.1`。
@@ -76,7 +77,7 @@ cargo tauri build                          # 产出安装器（bundler 目标在
 
 ## 已完成
 
-- [x] 进程内 `eui` HTTP 服务（`eui::serve::start_http_server`，127.0.0.1 随机端口、内嵌前端）；WebView 加载进程内地址；`RunEvent::Exit` 停止服务并回收资源。
+- [x] 进程内 `eui` HTTP 服务（`eui::serve::start_http_server`，默认 127.0.0.1:5666、固定端口冲突回退随机端口、内嵌前端）；WebView 加载进程内地址；`RunEvent::Exit` 停止服务并回收资源。
 - [x] 关闭窗口隐藏到托盘；托盘菜单（显示窗口 / 停止组网并退出 / 开机自启动 / 退出 UI）+ 左键显示窗口。
 - [x] 开机自启动（Windows `HKCU\...\Run` 注册表 / macOS LaunchAgent / Linux `.desktop`）。
 - [x] `window.pywebview.api.window_open(url)` 桥通过 WebView 初始化脚本注入（校验 http/https 后打开系统浏览器）。

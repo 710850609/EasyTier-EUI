@@ -162,6 +162,34 @@ impl HttpServer {
         ))
     }
 
+    /// 启动受管服务；`fallback_to_random_port` 为真且固定端口被占用时改绑随机端口。
+    pub fn start_managed_with_fallback(
+        self,
+        host: &str,
+        port: u16,
+        fallback_to_random_port: bool,
+    ) -> io::Result<(SocketAddr, ServerShutdown)> {
+        match self.clone().start_managed(host, port) {
+            Ok(pair) => Ok(pair),
+            Err(err)
+                if fallback_to_random_port
+                    && port != 0
+                    && err.kind() == io::ErrorKind::AddrInUse =>
+            {
+                tracing::warn!("HTTP 端口 {port} 已被占用，回退随机端口: {err}");
+                self.start_managed(host, 0).map_err(|fallback_err| {
+                    io::Error::new(
+                        fallback_err.kind(),
+                        format!(
+                            "bind port {port} failed: {err}; random port fallback failed: {fallback_err}"
+                        ),
+                    )
+                })
+            }
+            Err(err) => Err(err),
+        }
+    }
+
     /// 启动服务（后台线程），返回实际监听地址。port 0 表示随机端口。
     pub fn start(self, host: &str, port: u16) -> io::Result<SocketAddr> {
         let (addr, handle) = self.start_managed(host, port)?;
@@ -351,6 +379,36 @@ mod tests {
             "stop 后端口应可重新绑定: {:?}",
             rebound.err()
         );
+        cleanup(&dir, "eui-http-");
+    }
+
+    #[test]
+    fn start_managed_fallback_uses_random_port_only_when_enabled() {
+        let dir = temp_dir("fallback");
+        std::fs::write(dir.join("index.html"), "<html>fallback</html>").unwrap();
+        let blocker = TcpListener::bind("127.0.0.1:0").unwrap();
+        let occupied = blocker.local_addr().unwrap().port();
+        let dispatcher = Dispatcher::new(dir.clone(), "/", Arc::new(NullHandler));
+        let server = HttpServer::new(dispatcher);
+
+        let err = match server
+            .clone()
+            .start_managed_with_fallback("127.0.0.1", occupied, false)
+        {
+            Ok(_) => panic!("固定端口被占用时不应成功"),
+            Err(err) => err,
+        };
+        assert_eq!(err.kind(), io::ErrorKind::AddrInUse);
+
+        let (addr, handle) = server
+            .start_managed_with_fallback("127.0.0.1", occupied, true)
+            .unwrap();
+        assert_ne!(addr.port(), occupied);
+        let resp = http_get(addr, "/index.html");
+        assert!(resp.contains("<html>fallback</html>"), "{resp}");
+
+        drop(blocker);
+        handle.stop();
         cleanup(&dir, "eui-http-");
     }
 

@@ -22,6 +22,8 @@ pub struct HttpRuntimeConfig {
     pub base_uri: String,
     pub host: String,
     pub port: u16,
+    /// 首次启动时固定端口被占用则回退随机端口；`restart` 仍保持当前端口。
+    pub fallback_to_random_port: bool,
 }
 
 pub struct ManagedHttp {
@@ -38,7 +40,11 @@ impl ManagedHttp {
     {
         let (server, https_enabled) = build()?;
         let current = server.clone();
-        let (addr, shutdown) = server.start_managed(&config.host, config.port)?;
+        let (addr, shutdown) = server.start_managed_with_fallback(
+            &config.host,
+            config.port,
+            config.fallback_to_random_port,
+        )?;
         let mut config = config;
         config.port = addr.port();
         Ok(Self {
@@ -226,6 +232,50 @@ mod tests {
     }
 
     #[test]
+    fn start_falls_back_to_random_port_when_fixed_port_in_use() {
+        let dir = temp_dir("fallback");
+        std::fs::write(dir.join("index.html"), "<html>fallback</html>").unwrap();
+        let blocker = TcpListener::bind("127.0.0.1:0").unwrap();
+        let occupied = blocker.local_addr().unwrap().port();
+        let frontend = dir.to_string_lossy().into_owned();
+        let build = {
+            let frontend = frontend.clone();
+            move || -> io::Result<(HttpServer, bool)> {
+                Ok((
+                    HttpServer::new(Dispatcher::new(
+                        frontend.clone(),
+                        "/",
+                        Arc::new(NullHandler),
+                    )),
+                    false,
+                ))
+            }
+        };
+        let config = HttpRuntimeConfig {
+            frontend_dir: frontend,
+            base_uri: "/".to_string(),
+            host: "127.0.0.1".to_string(),
+            port: occupied,
+            fallback_to_random_port: true,
+        };
+        let mut runtime = ManagedHttp::start(config, build.clone()).unwrap();
+        let port = runtime.port();
+        assert_ne!(port, occupied);
+        let addr: SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
+        let resp = http_get(addr, "/index.html");
+        assert!(resp.starts_with("HTTP/1.1 200 OK"), "{resp}");
+        assert!(resp.contains("<html>fallback</html>"));
+
+        // 回退后的实际端口在 restart 时保持不变。
+        runtime.restart(build).unwrap();
+        assert_eq!(runtime.port(), port);
+
+        drop(blocker);
+        runtime.stop();
+        cleanup(&dir);
+    }
+
+    #[test]
     fn restart_keeps_port_and_switches_https() {
         let dir = temp_dir("restart");
         std::fs::write(dir.join("index.html"), "<html>android</html>").unwrap();
@@ -256,6 +306,7 @@ mod tests {
             base_uri: "/".to_string(),
             host: "127.0.0.1".to_string(),
             port: 0,
+            fallback_to_random_port: false,
         };
         let mut runtime = ManagedHttp::start(config, build.clone()).unwrap();
         let port = runtime.port();
@@ -310,6 +361,7 @@ mod tests {
             base_uri: "/".to_string(),
             host: "127.0.0.1".to_string(),
             port: 0,
+            fallback_to_random_port: false,
         };
         let mut runtime = ManagedHttp::start(config, move || {
             Ok((HttpServer::new(dispatcher.clone()), false))
@@ -343,6 +395,7 @@ mod tests {
             base_uri: "/".to_string(),
             host: "127.0.0.1".to_string(),
             port: 0,
+            fallback_to_random_port: false,
         };
         let mut runtime = ManagedHttp::start(config, move || {
             Ok((

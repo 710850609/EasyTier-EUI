@@ -126,6 +126,8 @@ pub struct ServeOptions {
     pub acquire_lock: bool,
     pub recover_tasks: bool,
     pub init_logging: bool,
+    /// 固定端口被占用时回退到系统分配的随机端口（桌面/Android 启用，无头 CLI 保持 fail-fast）。
+    pub fallback_to_random_port: bool,
 }
 
 impl Default for ServeOptions {
@@ -138,6 +140,7 @@ impl Default for ServeOptions {
             acquire_lock: true,
             recover_tasks: true,
             init_logging: true,
+            fallback_to_random_port: false,
         }
     }
 }
@@ -409,7 +412,11 @@ pub fn start_http_server(layout: Layout, options: ServeOptions) -> Result<Runnin
     let (server, https_enabled) = build_http_server(&runtime.layout, &runtime.options, dispatcher)?;
     let (addr, shutdown) = server
         .clone()
-        .start_managed(&runtime.options.host, runtime.options.port)
+        .start_managed_with_fallback(
+            &runtime.options.host,
+            runtime.options.port,
+            runtime.options.fallback_to_random_port,
+        )
         .map_err(|e| format!("serve error: {e}"))?;
     tracing::info!(
         "EUI 服务已启动: {}://{}{}",
@@ -543,6 +550,7 @@ pub fn run_serve_cli() -> ExitCode {
             acquire_lock: false,
             recover_tasks: false,
             init_logging: false,
+            fallback_to_random_port: false,
         },
     ) {
         Ok(server) => {
@@ -675,6 +683,7 @@ mod tests {
                 acquire_lock: false,
                 recover_tasks: false,
                 init_logging: false,
+                fallback_to_random_port: false,
             },
         )
         .unwrap();
@@ -710,6 +719,79 @@ mod tests {
 
     #[cfg(feature = "serve")]
     #[test]
+    fn start_http_server_falls_back_to_random_port_when_requested_port_in_use() {
+        let dir = std::env::temp_dir().join(format!(
+            "eui-serve-fallback-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(dir.join("data")).unwrap();
+        let layout = Layout::new(dir.clone());
+        let blocker = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let occupied = blocker.local_addr().unwrap().port();
+
+        let err = match start_http_server(
+            layout.clone(),
+            ServeOptions {
+                host: "127.0.0.1".to_string(),
+                port: occupied,
+                base_uri: "/".to_string(),
+                https: false,
+                acquire_lock: false,
+                recover_tasks: false,
+                init_logging: false,
+                fallback_to_random_port: false,
+            },
+        ) {
+            Ok(_) => panic!("固定端口被占用且禁用回退时不应成功"),
+            Err(err) => err,
+        };
+        assert!(err.contains("serve error:"), "{err}");
+
+        let server = start_http_server(
+            layout,
+            ServeOptions {
+                host: "127.0.0.1".to_string(),
+                port: occupied,
+                base_uri: "/".to_string(),
+                https: false,
+                acquire_lock: false,
+                recover_tasks: false,
+                init_logging: false,
+                fallback_to_random_port: true,
+            },
+        )
+        .unwrap();
+        assert_ne!(server.addr.port(), occupied);
+        let mut stream = std::net::TcpStream::connect(server.addr).unwrap();
+        use std::io::{Read, Write};
+        write!(
+            stream,
+            "GET /api/settings/sys_info?keys=build_version HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+        )
+        .unwrap();
+        let mut resp = String::new();
+        stream.read_to_string(&mut resp).unwrap();
+        assert!(resp.starts_with("HTTP/1.1 200 OK"), "{resp}");
+
+        server.stop();
+        drop(blocker);
+        let safe = dir.parent() == Some(std::env::temp_dir().as_path())
+            && dir
+                .file_name()
+                .and_then(|s| s.to_str())
+                .map(|s| s.starts_with("eui-serve-fallback-"))
+                .unwrap_or(false);
+        if safe {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[cfg(feature = "serve")]
+    #[test]
     fn restart_rebinds_same_port_and_applies_https_setting() {
         let dir = std::env::temp_dir().join(format!(
             "eui-serve-restart-{}-{}",
@@ -732,6 +814,7 @@ mod tests {
                 acquire_lock: false,
                 recover_tasks: false,
                 init_logging: false,
+                fallback_to_random_port: false,
             },
         )
         .unwrap();

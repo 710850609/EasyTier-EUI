@@ -2,8 +2,8 @@
 //!
 //! 职责（对齐 `docs/plans/rust/05-gui-desktop.md` §3）：
 //! - 托盘菜单：显示窗口 / 停止组网并退出 / 开机自启动 / 退出 UI；
-//! - 启动时直接链接 `eui` 库，在进程内启动 `127.0.0.1` 随机端口 HTTP 服务（可用 `EUI_DESKTOP_HTTP_PORT` /
-//!   `EUI_DESKTOP_HTTP_HOST` 固定端口或开放局域网访问），窗口加载该地址；不再派生 `eui serve` 子进程、不解析 stdout；
+//! - 启动时直接链接 `eui` 库，在进程内启动 `127.0.0.1:5666` HTTP 服务（可用 `EUI_DESKTOP_HTTP_PORT` /
+//!   `EUI_DESKTOP_HTTP_HOST` 覆盖；固定端口被占用时回退随机端口），窗口加载该地址；不再派生 `eui serve` 子进程、不解析 stdout；
 //! - 关闭窗口隐藏到托盘（不等于退出核心），显式退出时回收 `eui serve` 子进程；
 //! - 隐藏 30 秒后导航 `about:blank` 释放页面内存，5 分钟后销毁 WebView，托盘显示时按需重建；
 //! - 注入 `window.pywebview.api.window_open(url)` 兼容桥（前端 `download.js` 依赖）。
@@ -476,26 +476,37 @@ fn desktop_http_host() -> String {
         .unwrap_or_else(|| "127.0.0.1".to_string())
 }
 
-fn desktop_http_port() -> Result<u16, String> {
-    let Some(value) = std::env::var("EUI_DESKTOP_HTTP_PORT").ok() else {
-        return Ok(0);
+const DESKTOP_DEFAULT_HTTP_PORT: u16 = 5666;
+
+fn parse_desktop_http_port(value: Option<&str>) -> Result<u16, String> {
+    let Some(trimmed) = value.map(str::trim).filter(|v| !v.is_empty()) else {
+        return Ok(DESKTOP_DEFAULT_HTTP_PORT);
     };
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return Ok(0);
-    }
     trimmed
         .parse::<u16>()
         .map_err(|_| format!("无效的 EUI_DESKTOP_HTTP_PORT={trimmed}"))
 }
 
-/// 进程内启动 `eui` HTTP 服务（默认 127.0.0.1 随机端口；也可通过环境变量固定端口/监听地址）。
+fn desktop_http_port() -> u16 {
+    match std::env::var("EUI_DESKTOP_HTTP_PORT") {
+        Ok(value) => match parse_desktop_http_port(Some(&value)) {
+            Ok(port) => port,
+            Err(err) => {
+                tracing::warn!("[eui-desktop] {err}；使用默认端口 {DESKTOP_DEFAULT_HTTP_PORT}");
+                DESKTOP_DEFAULT_HTTP_PORT
+            }
+        },
+        Err(_) => DESKTOP_DEFAULT_HTTP_PORT,
+    }
+}
+
+/// 进程内启动 `eui` HTTP 服务（默认 127.0.0.1:5666；固定端口冲突时回退随机端口）。
 fn start_local_server(layout: eui::Layout) -> Result<LocalServerStart, String> {
     // 桌面 WebView 进程内服务固定纯 HTTP：`sys_info` 上报 HTTPS 不可用，
     // `settings.restart_web` 仍可同端口重建 HTTP 监听（应用日志等配置）。
     eui::serve::set_https_runtime_supported(false);
     let host = desktop_http_host();
-    let port = desktop_http_port()?;
+    let port = desktop_http_port();
     let base_uri = eui::serve::DEFAULT_BASE_URI.to_string();
     let server = eui::serve::start_http_server(
         layout,
@@ -507,6 +518,7 @@ fn start_local_server(layout: eui::Layout) -> Result<LocalServerStart, String> {
             acquire_lock: false,
             recover_tasks: true,
             init_logging: true,
+            fallback_to_random_port: true,
         },
     )?;
     let bind_addr = server.addr;
@@ -910,15 +922,10 @@ pub fn run() {
                     start.access_urls,
                 ),
                 Err(e) => {
-                    tracing::error!(
-                        "[eui-desktop] in-process server failed: {e}; fallback to http://127.0.0.1:5666/"
+                    tracing::error!("[eui-desktop] in-process server failed: {e}");
+                    return Err(
+                        std::io::Error::other(format!("in-process server failed: {e}")).into(),
                     );
-                    (
-                        None,
-                        launch_url_for_addr("127.0.0.1:5666"),
-                        Some("127.0.0.1:5666".to_string()),
-                        Vec::new(),
-                    )
                 }
             };
             app.manage(ServerState::new(server, core_host, addr));
@@ -972,6 +979,16 @@ mod tests {
                 .parse()
                 .unwrap()
         ));
+    }
+
+    #[test]
+    fn parses_desktop_http_port_with_default_and_invalid_fallback() {
+        assert_eq!(parse_desktop_http_port(None), Ok(5666));
+        assert_eq!(parse_desktop_http_port(Some("")), Ok(5666));
+        assert_eq!(parse_desktop_http_port(Some(" 0 ")), Ok(0));
+        assert_eq!(parse_desktop_http_port(Some("7777")), Ok(7777));
+        assert!(parse_desktop_http_port(Some("bad")).is_err());
+        assert!(parse_desktop_http_port(Some("70000")).is_err());
     }
 
     #[test]
