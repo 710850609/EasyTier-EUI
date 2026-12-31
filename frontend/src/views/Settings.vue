@@ -1272,7 +1272,7 @@ const getEtReleaseInfo = async (refresh, showTip = true) => {
       toast.success(t('settings.toast.versionRefreshed') + '\n' + formatDate(new Date(resp.data.update_time)))
     }
     if (refresh) {
-      await checkUpdates(false)
+      await checkUpdates({ retry: false, scope: 'kernel', versions: resp.data.versions || [] })
     }
   } catch (e) {
     console.error('获取版本列表失败:', e)
@@ -1609,7 +1609,7 @@ const getEuiReleaseInfo = async (refresh, showTip = true) => {
       toast.success(t('settings.versionRefreshed', { update_time: formatDate(data.update_time) }))
     }
     if (refresh) {
-      await checkUpdates(false)
+      await checkUpdates({ retry: false, scope: 'app' })
     }
   } catch (e) {
     console.error('获取易组网版本信息失败:', e)

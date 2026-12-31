@@ -157,7 +157,7 @@ const loadRepoStats = async (force = false) => {
         }, delay)
       }
       // 复用本次 sys_info 结果检查更新提醒（不重复请求）
-      checkUpdates(false, data)
+      checkUpdates({ retry: false, scope: 'all', sysInfo: data })
     }
   } catch (e) {
     console.error('获取仓库统计信息失败:', e)

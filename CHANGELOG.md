@@ -16,6 +16,8 @@
 - 变更：移除设置页关闭易组网按钮及对应关闭接口
 - 修复：子网 CIDR 恢复选择预设或自定义输入
 - 修复：安卓开启无 TUN 模式后仍启动系统 VPN，导致其他 VPN 连接断开
+- 优化：Windows 桌面版缺少 WebView2 或 WebView 创建失败时，自动保留系统托盘并改用默认浏览器打开界面
+- 优化：设置页刷新易组网与内核版本时按应用/内核范围局部更新提醒，减少重复请求并保持更新红点同步
 - 优化：版本更新检查与版本缓存刷新策略
 - 优化：桌面端固定端口被占用时自动回退随机端口
 - 优化：桌面端启动时减少主题闪烁
@@ -35,6 +37,8 @@
 - Changed: Removed the shutdown EasyTier-EUI button and its corresponding shutdown API from the settings page
 - Fixed: Subnet CIDR restored support for selecting presets or custom input
 - Fixed: Android still started the system VPN when no-TUN mode was enabled, disconnecting other VPN connections
+- Improved: Windows desktop now keeps the system tray and falls back to the default browser when WebView2 or WebView creation is unavailable
+- Improved: Settings refresh now updates app/kernel update reminders by scope, reducing duplicate requests while keeping update badges in sync
 - Improved: Version update checks and version cache refresh strategy
 - Improved: Desktop automatically falls back to a random port when the fixed port is in use
 - Improved: Reduced theme flash during desktop startup

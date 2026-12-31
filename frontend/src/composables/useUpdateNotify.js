@@ -52,12 +52,52 @@ const hasUpdateBadge = computed(() => notifications.value.length > 0)
 let checking = false
 // 提醒开关变更计数：用于丢弃变更前发出的旧 sys_info，避免界面被旧值闪回
 let settingsRevision = 0
-// 检查期间又有新的检查请求：等当前这次结束后补跑一次，避免开关切换被丢弃
-let pendingRecheck = false
-// 上次检查完成时间，用于「回到前台」时判断是否需要补一次
+// 检查期间又有新的检查请求：记录待补跑的刷新范围，避免不同范围互相覆盖丢失
+const pendingScopes = new Set()
+// 上次完整检查完成时间，用于「回到前台」时判断是否需要补一次
 let lastCheckAt = 0
 // 轮询定时器句柄
 let pollTimer = null
+
+const UPDATE_SCOPES = ['all', 'app', 'kernel']
+
+function normalizeScope(scope) {
+  return UPDATE_SCOPES.includes(scope) ? scope : 'all'
+}
+
+function normalizeCheckOptions(options) {
+  if (typeof options === 'boolean') {
+    return { retry: options, sysInfo: null, scope: 'all', versions: null }
+  }
+  const opts = options || {}
+  return {
+    retry: opts.retry !== false,
+    sysInfo: opts.sysInfo || null,
+    scope: normalizeScope(opts.scope),
+    versions: Array.isArray(opts.versions) ? opts.versions : null,
+  }
+}
+
+function queuePendingScope(scope) {
+  if (scope === 'all') {
+    pendingScopes.clear()
+    pendingScopes.add('all')
+    return
+  }
+  if (!pendingScopes.has('all')) {
+    pendingScopes.add(scope)
+  }
+}
+
+function takePendingScope() {
+  if (pendingScopes.size === 0) return null
+  const scopes = [...pendingScopes]
+  pendingScopes.clear()
+  if (scopes.includes('all') || (scopes.includes('app') && scopes.includes('kernel'))) {
+    return 'all'
+  }
+  return scopes[0]
+}
 
 // 定时拉取间隔：30 分钟。后端对 GitHub 结果有 60s 本地缓存，
 // 轮询只会命中缓存或触发后台刷新，开销很小
@@ -139,40 +179,51 @@ export const setAppNotifyLevel = async (level) => {
   }
 
   if (saved) {
-    if (next !== 'off') checkUpdates()
+    if (next !== 'off') checkUpdates({ retry: true, scope: 'app' })
   } else {
-    checkUpdates(false)
+    checkUpdates({ retry: false, scope: 'app' })
   }
 }
 
-// 开关变化后同步提醒：关闭时移除对应提醒，开启时重新检查
+// 开关变化后同步提醒：关闭时移除对应提醒，开启时只重新检查对应范围
 function refreshNotify(type, enabled) {
   if (!enabled) {
     notifications.value = notifications.value.filter(n => n.type !== type)
     return
   }
-  checkUpdates()
+  checkUpdates({ retry: true, scope: type === 'kernel' ? 'kernel' : 'app' })
 }
 
-// 检查更新，按开关状态生成通知列表
+// 检查更新，按刷新范围生成通知列表
+// scope=all：同时检查内核与应用更新；app：只检查易组网更新；kernel：只检查内核更新
 // 后端 release_info 缓存过期时会返回旧数据并后台刷新，首次无缓存时返回空数据，
 // 因此当拿到的是空数据时延迟再检查一次，等待后台刷新写入缓存
-// sysInfo 可传入已获取的 sys_info 数据（复用请求，避免重复拉取）
-export async function checkUpdates(retry = true, sysInfo = null) {
-  // 正在检查时：标记待补跑，当前这次结束后再跑一遍（开关切换等场景不能丢）
+// sysInfo/versions 可传入已获取的数据（复用请求，避免重复拉取）
+export async function checkUpdates(options = {}) {
+  const { retry, sysInfo, scope, versions: providedVersions } = normalizeCheckOptions(options)
+  // 正在检查时：记录待执行的刷新范围，当前这次结束后再补跑
   if (checking) {
-    pendingRecheck = true
+    queuePendingScope(scope)
     return
   }
   checking = true
   const revisionAtStart = settingsRevision
   try {
-    const [sysRes, kernelRes] = await Promise.allSettled([
-      sysInfo ? Promise.resolve({ data: sysInfo }) : api.settings.getSysInfo({
-        keys: 'build_version,et_version,release_info,update_notify_kernel,update_notify_app_level',
-      }),
-      api.etCore.getVersionList(),
-    ])
+    const sysKeys = scope === 'app'
+      ? 'build_version,release_info,update_notify_app_level'
+      : (scope === 'kernel'
+        ? 'et_version,update_notify_kernel'
+        : 'build_version,et_version,release_info,update_notify_kernel,update_notify_app_level')
+    const sysPromise = sysInfo
+      ? Promise.resolve({ data: sysInfo })
+      : api.settings.getSysInfo({ keys: sysKeys })
+    const kernelPromise = scope === 'app'
+      ? Promise.resolve(null)
+      : (providedVersions
+        ? Promise.resolve({ data: { versions: providedVersions } })
+        : api.etCore.getVersionList())
+
+    const [sysRes, kernelRes] = await Promise.allSettled([sysPromise, kernelPromise])
 
     const sys = sysRes.status === 'fulfilled' ? (sysRes.value?.data || {}) : {}
     // 请求期间用户改过提醒开关：丢弃旧 sys_info 里的开关值，避免选中态被旧值闪回
@@ -184,45 +235,61 @@ export async function checkUpdates(retry = true, sysInfo = null) {
     const releaseInfo = sys.release_info || {}
 
     let kernelLatest = ''
-    if (kernelRes.status === 'fulfilled') {
+    if (scope !== 'app' && kernelRes.status === 'fulfilled') {
       const versions = kernelRes.value?.data?.versions || []
       kernelLatest = versions[0]?.version || ''
       if (kernelLatest === 'Nightly') kernelLatest = versions[1]?.version || ''
     }
 
-    const result = []
-    if (kernelNotifyEnabled.value && etVersion && kernelLatest && isNewerVersion(kernelLatest, etVersion)) {
-      result.push({ type: 'kernel', version: normalizeVersion(kernelLatest) })
+    const scopeNotifications = []
+    if (scope !== 'app' && kernelNotifyEnabled.value && etVersion && kernelLatest && isNewerVersion(kernelLatest, etVersion)) {
+      scopeNotifications.push({ type: 'kernel', version: normalizeVersion(kernelLatest) })
     }
 
-    const notifyLevel = appNotifyLevel.value
-    const latestRelease = releaseInfo.latest_release?.version
-    if (notifyLevel !== 'off' && buildVersion && latestRelease && isNewerVersion(latestRelease, buildVersion)) {
-      result.push({ type: 'stable', version: normalizeVersion(latestRelease) })
+    if (scope !== 'kernel') {
+      const notifyLevel = appNotifyLevel.value
+      const latestRelease = releaseInfo.latest_release?.version
+      if (notifyLevel !== 'off' && buildVersion && latestRelease && isNewerVersion(latestRelease, buildVersion)) {
+        scopeNotifications.push({ type: 'stable', version: normalizeVersion(latestRelease) })
+      }
+
+      const latestPrerelease = releaseInfo.latest_prerelease?.version
+      if (notifyLevel === 'prerelease' && buildVersion && latestPrerelease && isNewerVersion(latestPrerelease, buildVersion)) {
+        scopeNotifications.push({ type: 'prerelease', version: normalizeVersion(latestPrerelease) })
+      }
     }
 
-    const latestPrerelease = releaseInfo.latest_prerelease?.version
-    if (notifyLevel === 'prerelease' && buildVersion && latestPrerelease && isNewerVersion(latestPrerelease, buildVersion)) {
-      result.push({ type: 'prerelease', version: normalizeVersion(latestPrerelease) })
+    // 局部刷新只替换对应类型的通知，保留其他范围已经计算出的红点状态
+    const preserved = notifications.value.filter((item) => {
+      if (scope === 'all') return false
+      if (scope === 'app') return item.type === 'kernel'
+      return item.type !== 'kernel'
+    })
+    notifications.value = [...preserved, ...scopeNotifications]
+    if (scope === 'all') {
+      lastCheckAt = Date.now()
     }
-
-    notifications.value = result
-    lastCheckAt = Date.now()
 
     // 首次启动后端无缓存时接口会先返回空数据并后台刷新，短延迟后重试一次
-    // 传入 sysInfo 时，release_info 的缺失由调用方（Layout 的 loadRepoStats）负责重试
-    const releaseMissing = !latestRelease && !latestPrerelease
+    const releaseMissing = !releaseInfo.latest_release?.version && !releaseInfo.latest_prerelease?.version
     const kernelMissing = !kernelLatest
-    const needRetry = kernelMissing || (releaseMissing && !sysInfo)
-    if (retry && needRetry && result.length === 0) {
-      setTimeout(() => { checkUpdates(false) }, 15000)
+    let needRetry = false
+    if (scope === 'all') {
+      needRetry = kernelMissing || (releaseMissing && !sysInfo)
+    } else if (scope === 'app') {
+      needRetry = releaseMissing && !sysInfo
+    } else {
+      needRetry = kernelMissing
+    }
+    if (retry && needRetry && scopeNotifications.length === 0) {
+      setTimeout(() => { checkUpdates({ retry: false, scope }) }, 15000)
     }
   } finally {
     checking = false
-    // 检查期间有新的请求：补跑一次（不再传 sysInfo，走实时接口）
-    if (pendingRecheck) {
-      pendingRecheck = false
-      checkUpdates(false)
+    // 检查期间有新的范围请求：按合并后的范围补跑一次（不再传 sysInfo，走实时接口）
+    const pendingScope = takePendingScope()
+    if (pendingScope) {
+      checkUpdates({ retry: false, scope: pendingScope })
     }
   }
 }
@@ -238,7 +305,7 @@ export function dismissNotifications() {
 
 // 强制刷新一次（跳过「最近已检查」判断），供轮询与回到前台时使用
 function pollOnce() {
-  checkUpdates(false)
+  checkUpdates({ retry: false, scope: 'all' })
 }
 
 // 页面从后台切回前台时补一次检查（长时间挂机场景：定时器可能被浏览器节流）
