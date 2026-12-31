@@ -26,6 +26,59 @@ const AUTOSTART_NAME: &str = "EasyTier-EUI";
 const WINDOW_LABEL: &str = "main";
 const IDLE_NAVIGATE_AFTER: Duration = Duration::from_secs(30);
 const IDLE_DESTROY_AFTER: Duration = Duration::from_secs(5 * 60);
+// 页面首帧主题/背景预初始化（与 frontend/src/config/theme.js 的 eui-theme 存储格式保持一致），
+// 在文档解析前生效，避免桌面端冷启动或恢复页面时先闪白/浅色背景。
+const THEME_BOOTSTRAP_SCRIPT: &str = r#"
+(function () {
+  var LIGHT_BG = '#f4f5f8';
+  var LIGHT_BG_RGB = '244, 245, 248';
+  var DARK_BG = '#0e1017';
+  var DARK_BG_RGB = '14, 16, 23';
+
+  function prefersDark() {
+    try {
+      var raw = window.localStorage.getItem('eui-theme');
+      if (raw) {
+        var saved = JSON.parse(raw);
+        if (saved && saved.mode === 'dark') return true;
+        if (saved && saved.mode === 'light') return false;
+      }
+    } catch (_) {}
+    try {
+      return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    } catch (_) {}
+    return false;
+  }
+
+  var dark = prefersDark();
+  function apply() {
+    var root = document.documentElement;
+    if (!root) return false;
+    root.classList.toggle('dark', dark);
+    try { root.style.colorScheme = dark ? 'dark' : 'light'; } catch (_) {}
+    root.style.backgroundColor = dark ? DARK_BG : LIGHT_BG;
+    root.style.setProperty('--color-body', dark ? DARK_BG : LIGHT_BG);
+    root.style.setProperty('--color-body-rgb', dark ? DARK_BG_RGB : LIGHT_BG_RGB);
+    return true;
+  }
+
+  apply();
+  if (!apply()) {
+    try {
+      var observer = new MutationObserver(function () {
+        if (apply()) observer.disconnect();
+      });
+      observer.observe(document, { childList: true, subtree: true });
+      setTimeout(function () {
+        apply();
+        observer.disconnect();
+      }, 1000);
+    } catch (_) {}
+  }
+  document.addEventListener('DOMContentLoaded', apply, { once: true });
+})();
+"#;
+
 const WINDOW_OPEN_SHIM: &str = r#"
 (function () {
   try {
@@ -517,7 +570,8 @@ fn start_local_server(layout: eui::Layout) -> Result<LocalServerStart, String> {
             https: false,
             acquire_lock: false,
             recover_tasks: true,
-            init_logging: true,
+            // setup 中已调用 init_logging_for_layout，避免重复初始化日志。
+            init_logging: false,
             fallback_to_random_port: true,
         },
     )?;
@@ -609,6 +663,64 @@ fn window_open(url: String) {
     }
 }
 
+#[cfg(windows)]
+fn system_prefers_dark_theme() -> bool {
+    use std::os::windows::process::CommandExt;
+    let mut cmd = Command::new("reg");
+    cmd.args([
+        "query",
+        r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+        "/v",
+        "AppsUseLightTheme",
+    ]);
+    cmd.creation_flags(0x0800_0000);
+    match cmd.output() {
+        Ok(out) if out.status.success() => {
+            let text = String::from_utf8_lossy(&out.stdout);
+            for line in text.lines() {
+                if line.contains("AppsUseLightTheme") {
+                    if let Some(value) = line.split_whitespace().last() {
+                        return value.eq_ignore_ascii_case("0x0");
+                    }
+                }
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn system_prefers_dark_theme() -> bool {
+    match Command::new("defaults")
+        .args(["read", "-g", "AppleInterfaceStyle"])
+        .output()
+    {
+        Ok(out) if out.status.success() => {
+            String::from_utf8_lossy(&out.stdout)
+                .trim()
+                .eq_ignore_ascii_case("dark")
+        }
+        _ => false,
+    }
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn system_prefers_dark_theme() -> bool {
+    std::env::var("GTK_THEME")
+        .map(|value| value.to_ascii_lowercase().contains("dark"))
+        .unwrap_or(false)
+}
+
+/// 原生窗口和 WebView 的默认底色，与前端 --color-body 保持一致，避免首帧闪白。
+fn page_background_color() -> tauri::window::Color {
+    if system_prefers_dark_theme() {
+        tauri::window::Color(14, 16, 23, 255)
+    } else {
+        tauri::window::Color(244, 245, 248, 255)
+    }
+}
+
 fn create_main_window(
     app: &tauri::AppHandle,
     launch_url: &str,
@@ -620,6 +732,8 @@ fn create_main_window(
         tauri::WebviewWindowBuilder::new(app, WINDOW_LABEL, tauri::WebviewUrl::External(parsed))
             .title("EasyTier-EUI")
             .inner_size(1200.0, 800.0)
+            .background_color(page_background_color())
+            .initialization_script(THEME_BOOTSTRAP_SCRIPT)
             .initialization_script(WINDOW_OPEN_SHIM)
             .build()
             .map_err(|e| format!("create main window failed: {e}"))?;
