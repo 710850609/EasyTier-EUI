@@ -7,13 +7,14 @@ body:
     attributes:
       value: |
         感谢您花时间提交 Bug 报告！请尽可能详细填写以下信息。
+        当前 4.x 版本为 Rust 实现，请优先填写 4.x 版本号；旧 3.x 版本问题也请注明版本号与运行环境。
 
   - type: input
     id: version
     attributes:
       label: EasyTier-EUI 版本
-      description: 您使用的 EasyTier-EUI 版本号（可在「设置 → 关于」中查看）
-      placeholder: "例如：1.2"
+      description: 您使用的 EasyTier-EUI 版本号（可在「设置 → 版本」中查看）
+      placeholder: "例如：4.1.020702-12345"
     validations:
       required: true
 
@@ -22,7 +23,7 @@ body:
     attributes:
       label: EasyTier 内核版本
       description: 您使用的 EasyTier 内核版本号
-      placeholder: "例如：v1.2.4"
+      placeholder: "例如：2.7.2"
     validations:
       required: false
 
@@ -30,36 +31,39 @@ body:
     id: system-version
     attributes:
       label: 操作系统版本
-      description: 您使用的操作系统版本信息（Linux 请附上 glibc 版本，通过 ldd --version 查看）
-      placeholder: "例如：Ubuntu 22.10.2, glibc 2.35"
+      description: 您使用的操作系统版本信息（Linux 桌面版请附上 glibc 版本，通过 ldd --version 查看；Windows 请注明系统版本及是否安装 WebView2；OpenWrt 请注明系统版本）
+      placeholder: "例如：Ubuntu 22.04, glibc 2.35 / Windows 10 22H2 / OpenWrt 24.10"
     validations:
       required: false
 
   - type: dropdown
     id: platform
     attributes:
-      label: 操作系统
-      description: 您遇到的问题发生在哪个平台上？
+      label: 平台 / 运行方式
+      description: 您遇到的问题发生在哪个平台或运行方式上？
       options:
-        - FnOS (x86_64)
-        - FnOS (aarch64)
+        - Windows 桌面版 (x86_64)
+        - macOS 桌面版 (x86_64)
+        - macOS 桌面版 (arm64)
+        - Linux 桌面版 (x86_64)
+        - Linux 桌面版 (aarch64)
+        - Linux 桌面版 (riscv64)
+        - Linux 无头版 / Linux musl (x86_64)
+        - Linux 无头版 / Linux musl (aarch64)
+        - Linux 无头版 / Linux musl (armv7)
+        - Linux 无头版 / Linux musl (riscv64)
+        - FnOS 标准版 (x86_64)
+        - FnOS 标准版 (aarch64)
         - FnOS 用户版 (x86_64)
         - FnOS 用户版 (aarch64)
-        - Windows (x86_64)
-        - Android (aarch64)
-#        - Android (armv7)
+        - OpenWrt / iStoreOS (x86_64)
+        - OpenWrt / iStoreOS (aarch64_generic)
+        - OpenWrt / iStoreOS (mips_24kc)
+        - OpenWrt / iStoreOS (mipsel_24kc)
+        - Android (arm64-v8a)
         - Android (x86_64)
-#        - Android (x86)
-        - Linux (x86_64)
-        - Linux (aarch64)
-        - Linux (riscv64)
-        - Linux musl (x86_64)
-        - Linux musl (aarch64)
-        - Linux musl (riscv64)
-        - MacOS (Intel)
-        - MacOS (aarch64)
-        - Docker (x86_64)
-        - Docker (aarch64)
+        - Docker (amd64)
+        - Docker (arm64)
         - Docker (riscv64)
         - 其他
     validations:
