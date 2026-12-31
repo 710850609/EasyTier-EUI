@@ -62,9 +62,9 @@ fi
 
 curl -fsS --max-time 2 "${BASE}" -o "$WORK/index.html"
 grep -qi '<div id="app"' "$WORK/index.html"
-grep -q "${BASE_URI}/assets/" "$WORK/index.html"
-JS_PATH="$(grep -o "${BASE_URI}/assets/index-[^\"]*\.js" "$WORK/index.html" | head -n1 || true)"
+grep -q './assets/' "$WORK/index.html"
+JS_PATH="$(grep -o './assets/index-[^\"]*\.js' "$WORK/index.html" | head -n1 || true)"
 if [ -n "$JS_PATH" ]; then
-  curl -fsS --max-time 2 "http://127.0.0.1:${PORT}${JS_PATH}" -o /dev/null
+  curl -fsS --max-time 2 "${BASE}/${JS_PATH#./}" -o /dev/null
 fi
 echo "SMOKE_OK linux eui serve port=${PORT} api=$(cat "$WORK/api.json")"

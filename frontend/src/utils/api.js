@@ -16,8 +16,17 @@ const LANG_TO_ACCEPT_LANGUAGE = {
   ja: 'ja-JP',
 }
 
-// 使用 Vite 注入的环境变量
-const API_BASE = typeof __API_BASE__ !== 'undefined' ? __API_BASE__ : '/'
+// 运行期按当前页面（index.html）所在目录推导 API 前缀。
+// 例如 /cgi-bin/easytier-eui/ -> /cgi-bin/easytier-eui/api，
+// /cgi/ThirdParty/EasyTier-EUI/index.cgi/ -> .../index.cgi/api，
+// /app/EasyTier-EUI/ -> /app/EasyTier-EUI/api。
+// 这样同一份前端 dist 可以挂载在任意 base_uri 下，无需按平台重新构建。
+function resolveApiBase() {
+  const dir = new URL('./', document.baseURI).pathname
+  return `${dir.replace(/\/+$/, '')}/api`
+}
+
+const API_BASE = resolveApiBase()
 // console.log(API_BASE)
 
 // 活跃的 AbortController 映射，用于取消请求

@@ -494,9 +494,9 @@ async function runMode(mode) {
     await check('G3', '静态资源入口与 JS', async () => {
       const index = await staticGet('/')
       if (index.status !== 200 || !index.text.includes('<div id="app"')) throw new Error(`index status=${index.status}`)
-      const m = index.text.match(/\/assets\/index-[^"']+\.js/)
+      const m = index.text.match(/(?:\.\/|\/)assets\/index-[^"']+\.js/)
       if (!m) throw new Error('index html missing main JS')
-      const js = await staticGet(m[0].replace(/^\/assets\//, '/assets/'))
+      const js = await staticGet(m[0].replace(/^\.\//, '/'))
       if (js.status !== 200 || js.text.length < 1000) throw new Error(`js status=${js.status} len=${js.text.length}`)
       return `index=${index.status} js=${m[0]}`
     })
@@ -1240,7 +1240,7 @@ async function launchChromePage(targetUrl, opts = {}) {
 }
 
 async function browserSmoke(ctx, mode) {
-  const url = `${ctx.baseHttp}${BASE_URI}`
+  const url = `${ctx.baseHttp}${BASE_URI}/`
   const page = await launchChromePage(url, { mobile: mode === 'ffi', androidBridge: mode === 'ffi' })
   const waitFor = async (expr, timeout = 8000) => {
     const start = Date.now()

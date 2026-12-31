@@ -338,7 +338,7 @@ fn idle_reaper_loop(app: tauri::AppHandle, idle: Arc<(Mutex<IdleState>, Condvar)
 }
 
 fn launch_url_for_addr(addr: &str) -> String {
-    format!("http://{addr}{}", eui::serve::DEFAULT_BASE_URI)
+    format!("http://{addr}{}/", eui::serve::DEFAULT_BASE_URI)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

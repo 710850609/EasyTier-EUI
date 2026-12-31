@@ -248,6 +248,20 @@ impl Dispatcher {
         if method == "OPTIONS" {
             return Ok(Response::json(0, Value::String("ok".to_string())));
         }
+        // 相对前端资源路径要求页面 URL 以 '/' 结尾；无尾斜杠的基础路径
+        // 统一 302 到带尾斜杠的地址，避免 './assets/...' 解析到父目录。
+        let raw_uri = env_get(env, "REQUEST_URI");
+        let path = raw_uri.split('?').next().unwrap_or("/");
+        if self.base_uri != "/" && path == self.base_uri {
+            let query = raw_uri
+                .split_once('?')
+                .map(|(_, q)| format!("?{q}"))
+                .unwrap_or_default();
+            let mut resp = Response::empty(302);
+            resp.headers
+                .insert("Location".to_string(), format!("{}/{}", self.base_uri, query));
+            return Ok(resp);
+        }
         let accept_language = env_get(env, "HTTP_ACCEPT_LANGUAGE");
         let lang = Lang::parse_accept_language(&accept_language);
         let request_uri = env_get(env, "REQUEST_URI");
@@ -603,6 +617,25 @@ mod tests {
         assert_eq!(params["a"], "1");
         assert_eq!(params["b"], "中");
         assert!(params.get("ignored").is_none());
+    }
+
+    #[test]
+    fn redirects_base_without_trailing_slash_for_relative_assets() {
+        let dispatcher = Dispatcher::new(
+            std::env::temp_dir(),
+            "/cgi-bin/easytier-eui",
+            Arc::new(NullHandler),
+        );
+        let env = env(&[
+            ("REQUEST_METHOD", "GET"),
+            ("REQUEST_URI", "/cgi-bin/easytier-eui?x=1"),
+        ]);
+        let resp = dispatcher.handle(&env, &[]);
+        assert_eq!(resp.status, 302);
+        assert_eq!(
+            resp.headers.get("Location").map(String::as_str),
+            Some("/cgi-bin/easytier-eui/?x=1")
+        );
     }
 
     #[test]

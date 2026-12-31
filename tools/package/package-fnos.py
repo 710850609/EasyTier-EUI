@@ -4,7 +4,7 @@
 
 一份核心脚本负责：
 - 可选构建 `eui`（默认 `--no-default-features --features cgi,embed-frontend`）
-- 同步/构建前端 `frontend/dist` 与用户版 `frontend/dist-user` 并分别内嵌到各自 `eui` 二进制
+- 构建并内嵌统一前端 `frontend/dist`（运行期按 index.html 路径推导 API 前缀，无需用户版独立前端）
 - 按统一 ET 版本准备并内置 `easytier-core` / `easytier-cli`
 - 生成标准版 `EasyTier-EUI` 与用户版 `EasyTier-EUI.User`（`--appname both`），包内不再外置 `frontend/`
 - `auto` 模式下有签名证书 + fnpack 时签名，否则输出无签名容器
@@ -15,7 +15,7 @@
   python3 tools/package/package-fnos.py --appname both --arch aarch64 \
       --version 3.0.020701-123456 --et-version 2.7.1 --target aarch64-unknown-linux-musl
   python3 tools/package/package-fnos.py --eui-bin path/to/eui-standard \
-      --user-eui-bin path/to/eui-user --et-core-dir /path/to/et \
+      --user-eui-bin path/to/eui --et-core-dir /path/to/et \
       --sign-mode unsigned --out-dir artifacts/fnos
 """
 
@@ -42,7 +42,6 @@ from package_common import (  # noqa: E402
     cargo_build,
     copy_tree,
     ensure_frontend,
-    ensure_frontend_user,
     fail,
     feature_enabled,
     load_version_defaults,
@@ -336,7 +335,7 @@ def main():
     parser.add_argument("--eui-bin", default="",
                         help="标准版已有 eui 二进制（需启用 embed-frontend；跳过 cargo 构建）")
     parser.add_argument("--user-eui-bin", default="",
-                        help="用户版已有 eui 二进制（需内嵌 dist-user；跳过 cargo 构建）")
+                        help="用户版已有 eui 二进制（可复用标准版内嵌前端；跳过 cargo 构建）")
     parser.add_argument("--version", dest="build_version", default=None,
                         help="已解析完整版本号覆盖（留空由 EUI_APP_VERSION/EUI_ET_VERSION/EUI_PRERELEASE 自动生成）")
     parser.add_argument("--et-version", default=None, help="EasyTier 内核版本")
@@ -349,8 +348,6 @@ def main():
     parser.add_argument("--skip-build", action="store_true", help="跳过 cargo 构建")
     parser.add_argument("--offline", action="store_true", help="cargo --offline")
     parser.add_argument("--frontend-dist", default=str(ROOT / "frontend" / "dist"))
-    parser.add_argument("--user-frontend-dist", default=str(ROOT / "frontend" / "dist-user"),
-                        help="用户版前端 dist（BASE_URI=/cgi/ThirdParty/EasyTier-EUI.User/index.cgi）")
     parser.add_argument("--build-frontend", action="store_true", help="强制重新构建前端")
     parser.add_argument("--skip-frontend", action="store_true", help="跳过前端资源")
     parser.add_argument("--et-core-dir", default="", help="已有 EasyTier core/cli 目录")
@@ -405,8 +402,9 @@ def main():
         eui_bins["EasyTier-EUI"] = standard_explicit
     if user_explicit:
         eui_bins["EasyTier-EUI.User"] = user_explicit
+    # 两端共享同一份相对路径前端；若标准版已构建/提供二进制，用户版直接复用。
     build_standard = need_standard and "EasyTier-EUI" not in eui_bins
-    build_user = need_user and "EasyTier-EUI.User" not in eui_bins
+    build_user = need_user and "EasyTier-EUI.User" not in eui_bins and not build_standard
     building_any = build_standard or build_user
     if args.skip_frontend and building_any:
         fail(PREFIX, "fnOS 前端内嵌构建需要前端产物，不能使用 --skip-frontend")
@@ -452,11 +450,12 @@ def main():
                 pass
             eui_bins["EasyTier-EUI"] = saved
         if build_user:
-            user_frontend = ensure_frontend_user(
-                PREFIX, args.user_frontend_dist, args.build_frontend, env
+            # 与标准版完全一致，复用同一份 frontend/dist 构建一次 eui 二进制。
+            frontend = ensure_frontend(
+                PREFIX, args.frontend_dist, args.build_frontend, False, env
             )
             build_env = apply_frontend_embed_env(
-                PREFIX, env.copy(), user_frontend, args.features, True
+                PREFIX, env.copy(), frontend, args.features, True
             )
             built = cargo_build(
                 PREFIX,
@@ -475,6 +474,8 @@ def main():
             except OSError:
                 pass
             eui_bins["EasyTier-EUI.User"] = saved
+        if build_standard and need_user and "EasyTier-EUI.User" not in eui_bins:
+            eui_bins["EasyTier-EUI.User"] = eui_bins["EasyTier-EUI"]
         for appname in appnames:
             if appname not in eui_bins:
                 fail(PREFIX, "缺少 %s 对应的 eui 二进制" % appname)
@@ -575,9 +576,6 @@ def main():
             "apps": ",".join(appnames),
             "features": args.features,
             "frontend_embed": "true",
-            "user_frontend_base": "/cgi/ThirdParty/EasyTier-EUI.User/index.cgi"
-            if "EasyTier-EUI.User" in appnames
-            else "",
             "signed": "true" if actually_sign else "false",
             "artifacts": ",".join(p.name for p in outputs),
         },

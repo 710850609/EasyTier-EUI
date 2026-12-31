@@ -169,7 +169,7 @@ EUI_ANDROID_VERSION_CODE=2 # Android versionCode（兼容旧别名 EUI_VERSION_C
 | Android | `package-android.py` | `package-android.sh` / `.cmd` | APK（arm64-v8a/x86_64）+ 兼容别名 | `rust-android.yml` |
 | Windows / macOS / Linux 桌面壳（唯一正式产物） | `package-desktop.py` | `package-desktop.sh` / `.cmd` | Windows `EasyTier-EUI-windows-x86_64-<ver>.zip`（`EasyTier-EUI/eui-desktop.exe` + `core/`）；macOS `EasyTier-EUI-macos-<arm64\|x64>-<ver>.zip`（顶层 `EasyTier-EUI.app`，内置 `Contents/Resources/core/`）；Linux `EasyTier-EUI-linux-<x86_64\|aarch64\|riscv64>-<ver>.tar.gz`（顶层 `EasyTier-EUI/`，含 `eui-desktop` + `core/`，固定 Ubuntu 22.04 / glibc 2.35 基线） | `rust-build.yml` |
 | Linux 无头 | `package-linux.py` | `package-linux.sh` / `.cmd` | 单一 musl 静态通用包：`EasyTier-EUI-linux-headless-<x86_64\|aarch64\|armv7\|riscv64>-<ver>.tar.gz`（含 `eui` + 内置 `core/`） | `rust-build.yml` |
-| 飞牛 fnOS | `package-fnos.py` | `package-fnos.sh` / `.cmd` | `EasyTier-EUI-fnos-<arch>-<ver>.fpk` / `EasyTier-EUI.User-fnos-<arch>-<ver>.fpk`（用户版使用独立 `dist-user` 前端） | `rust-fnos.yml` |
+| 飞牛 fnOS | `package-fnos.py` | `package-fnos.sh` / `.cmd` | `EasyTier-EUI-fnos-<arch>-<ver>.fpk` / `EasyTier-EUI.User-fnos-<arch>-<ver>.fpk`（共享同一份相对路径前端） | `rust-fnos.yml` |
 | OpenWrt | `package-openwrt.py` | `package-openwrt.sh` / `.cmd` | `EasyTier-EUI_<ver>_<arch>.ipk`（内嵌前端）+ `EasyTier-EUI-luci-app-easytier-eui_*.ipk`（JS view）+ 可选 `EasyTier-EUI-app-meta-easytier-eui_*.ipk` | `rust-mips.yml` / `rust-openwrt.yml` / `rust-ci.yml` |
 
 > 说明：Windows/macOS 已移除本地 headless 开发包脚本，仅保留 `package-desktop.py` 桌面产物；Linux 桌面同样由 `package-desktop.py` 产出，无头版由 `package-linux.py` 产出；`package.sh` / `package.cmd` 的 `windows` / `macos` 目标会提示改用 `desktop`。
@@ -314,15 +314,15 @@ bash tools/ci/run-linux-desktop-2204.sh --target riscv64gc-unknown-linux-gnu --o
 ### 飞牛 fnOS
 
 ```bash
-# 统一入口：构建内嵌前端的 eui cgi（标准/用户版分别构建）+ 下载/复用 ET core + 版本注入 + 打包
+# 统一入口：构建内嵌前端的 eui cgi（标准/用户版共享同一份前端）+ 下载/复用 ET core + 版本注入 + 打包
 bash tools/package/package-fnos.sh --appname EasyTier-EUI --arch x86_64
 bash tools/package/package-fnos.sh --appname both --arch aarch64 --sign-mode unsigned
-# 标准版与用户版分别内嵌各自 BASE_URI 的前端目录（默认 frontend/dist 与 frontend/dist-user）
+# 标准版与用户版共享同一份相对路径前端目录（默认 frontend/dist）
 bash tools/package/package-fnos.sh --appname both --arch x86_64 \
-  --frontend-dist frontend/dist --user-frontend-dist frontend/dist-user
+  --frontend-dist frontend/dist
 ```
 
-默认使用 `--features cgi,embed-frontend`，`--appname both` 时分别编译标准版/用户版 `eui`，包内不再包含
+默认使用 `--features cgi,embed-frontend`，`--appname both` 时标准版/用户版共享同一份内嵌前端二进制，包内不再包含
 `app/frontend` 外置目录；`--eui-bin` / `--user-eui-bin` 可复用已有内嵌二进制（须对应启用了 `embed-frontend`）。
 
 `--sign-mode auto`：Linux 下存在 `developer.key`/`developer.crt`（或 `FN_DEVELOPER_KEY_BASE64`/
@@ -358,7 +358,7 @@ SDK 构建等效通过 `EUI_BUNDLE_CORE=1`（默认，配合 `EUI_ET_CORE_DIR`�
   `check_linux_binary.py --libc glibc` 校验；无头 musl 包不受构建机 glibc 影响；Windows/macOS 仅构建
   桌面 zip，不提供 headless 包或 Win7 包；另含 tag/手动触发的 `release` 汇总发布作业；并调用
   `rust-mips.yml`、`rust-fnos.yml`、`rust-android.yml`；
-- `.github/workflows/rust-fnos.yml`：显式构建标准版与用户版前端（`dist` / `dist-user`），分别以
+- `.github/workflows/rust-fnos.yml`：构建统一前端（`dist`），标准版与用户版共享；以
   `cgi,embed-frontend` 构建内嵌前端的 `eui` 后调用 `package-fnos.sh --appname both`，解码
   `FN_DEVELOPER_KEY_BASE64` / `FN_DEVELOPER_CRT_BASE64` 并自动签名；
 - `.github/workflows/rust-mips.yml`：保留 `-Z build-std` 的 MIPS 编译步骤（先构建前端并启用

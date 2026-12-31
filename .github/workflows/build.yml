@@ -134,35 +134,9 @@ jobs:
           name: frontend-dist
           path: frontend/dist
 
-  build-frontend-user:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-          cache: 'npm'
-          cache-dependency-path: 'frontend/package-lock.json'  # 指定路径
-
-      - name: Install dependencies
-        working-directory: frontend  # 在 frontend 目录执行
-        run: npm install
-
-      - name: Build frontend User Version
-        working-directory: frontend
-        run: npm run build-user
-
-      - name: Upload frontend artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: frontend-user-dist
-          path: frontend/dist
-
   build-fnos:
     if: ${{ github.event.inputs.build-fnos == 'true' }}
-    needs: [ build-frontend, build-frontend-user, build-info ]
+    needs: [ build-frontend, build-info ]
     strategy:
       matrix:
         include:
@@ -191,15 +165,7 @@ jobs:
           cache: 'npm'
           cache-dependency-path: 'frontend/package-lock.json'  # 指定路径
 
-      - name: Download frontend (User)
-        if: ${{ matrix.app_name == 'EasyTier-EUI.User' }}
-        uses: actions/download-artifact@v8
-        with:
-          name: frontend-user-dist
-          path: frontend/dist
-
       - name: Download frontend
-        if: ${{ matrix.app_name != 'EasyTier-EUI.User' }}
         uses: actions/download-artifact@v8
         with:
           name: frontend-dist
@@ -764,7 +730,6 @@ jobs:
       - build-info
       - build-android
       - build-frontend
-      - build-frontend-user
       - build-fnos
       - build-windows-amd64
       - build-macos-amd64

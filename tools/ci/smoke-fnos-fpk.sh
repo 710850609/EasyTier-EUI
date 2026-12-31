@@ -98,8 +98,8 @@ env -i PATH="/usr/bin:/bin" \
 grep -q '^Status: 200' "$WORK/static.out"
 test -x "$WORK/appdest/bin/eui"
 test -f "$WORK/pkgvar/logs/app.log"
-if ! grep -q "${BASE_URI}/assets/" "$WORK/static.out"; then
-  echo "embedded frontend 未使用应用 base_uri=${BASE_URI}（可能打包了错误的前端构建）" >&2
+if ! grep -q './assets/' "$WORK/static.out"; then
+  echo "embedded frontend 未使用相对资源路径（可能打包了旧版前端构建）" >&2
   cat "$WORK/static.out" >&2
   exit 1
 fi
