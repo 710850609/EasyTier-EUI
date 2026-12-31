@@ -590,6 +590,8 @@ jobs:
           prerelease: ${{ needs.version-info.outputs.prerelease == 'true' }}
           draft: ${{ needs.version-info.outputs.draft_release == 'true' }}
           body: |
+            ![Downloads](https://img.shields.io/github/downloads/710850609/EasyTier-EUI/${{ github.event_name == 'push' && github.ref_name || format('v{0}', needs.version-info.outputs.version) }}/total?logo=github)
+
             EasyTier-EUI ${{ needs.version-info.outputs.version }} (EasyTier ${{ needs.version-info.outputs.et_version }})
 
             ${{ needs.version-info.outputs.release_notes }}
