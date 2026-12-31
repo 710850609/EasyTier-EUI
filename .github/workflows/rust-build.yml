@@ -62,6 +62,19 @@ jobs:
           if [ -n "${INPUT_ET_VERSION:-}" ]; then ARGS+=(--et-version "$INPUT_ET_VERSION"); fi
           if [ -n "${INPUT_PRERELEASE:-}" ]; then ARGS+=(--prerelease "$INPUT_PRERELEASE"); fi
           python3 tools/package/version_info.py "${ARGS[@]}"
+          {
+            echo "## Build info"
+            echo "- app_version: ${{ steps.resolve.outputs.app_version }}"
+            echo "- version: ${{ steps.resolve.outputs.version }}"
+            echo "- et_version: ${{ steps.resolve.outputs.et_version }}"
+            echo "- prerelease: ${{ steps.resolve.outputs.prerelease }}"
+            echo "- android_version_code: ${{ steps.resolve.outputs.android_version_code }}"
+            echo "- commit: ${{ github.sha }}"
+            echo "- ref: ${{ github.ref }}"
+            echo "- event: ${{ github.event_name }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Resolved version info:"
+          cat "$GITHUB_OUTPUT"
 
   build-frontend:
     needs: [version-info]
@@ -366,10 +379,41 @@ jobs:
       - call-fnos
       - call-android
     runs-on: ubuntu-22.04
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.publish_release == 'true')
+    # Keep building/uploading artifacts on every run; only create the Release
+    # (and Push FnDepot) when publishing is explicitly requested.
+    if: ${{ always() && !failure() && !cancelled() }}
     permissions:
       contents: write
     steps:
+      - name: Collect build info
+        id: build-info
+        env:
+          VERSION: ${{ needs.version-info.outputs.version }}
+          ET_VERSION: ${{ needs.version-info.outputs.et_version }}
+          PRERELEASE: ${{ needs.version-info.outputs.prerelease }}
+          ANDROID_VERSION_CODE: ${{ needs.version-info.outputs.android_version_code }}
+          PUBLISH_RELEASE: ${{ github.event_name == 'push' || github.event.inputs.publish_release == 'true' }}
+          DRAFT_RELEASE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.draft_release == 'true' }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## EasyTier-EUI build info"
+            echo "- version: $VERSION"
+            echo "- et_version: $ET_VERSION"
+            echo "- prerelease: $PRERELEASE"
+            echo "- android_version_code: $ANDROID_VERSION_CODE"
+            echo "- publish_release: $PUBLISH_RELEASE"
+            echo "- draft_release: $DRAFT_RELEASE"
+            echo "- commit: ${{ github.sha }}"
+            echo "- ref: ${{ github.ref }}"
+            echo "- event: ${{ github.event_name }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "et_version=$ET_VERSION" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "publish_release=$PUBLISH_RELEASE" >> "$GITHUB_OUTPUT"
+          echo "draft_release=$DRAFT_RELEASE" >> "$GITHUB_OUTPUT"
+
       - name: Download all artifacts
         uses: actions/download-artifact@v8
         with:
@@ -389,14 +433,31 @@ jobs:
           ls -lh release
 
       - name: Publish GitHub Release
+        if: ${{ steps.build-info.outputs.publish_release == 'true' }}
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.event_name == 'push' && github.ref_name || format('v{0}', needs.version-info.outputs.version) }}
           name: ${{ needs.version-info.outputs.version }}
           prerelease: ${{ needs.version-info.outputs.prerelease == 'true' }}
-          draft: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.draft_release == 'true' }}
+          draft: ${{ steps.build-info.outputs.draft_release == 'true' }}
           body: |
             EasyTier-EUI ${{ needs.version-info.outputs.version }} (EasyTier ${{ needs.version-info.outputs.et_version }})
           files: release/*
           fail_on_unmatched_files: true
           generate_release_notes: true
+
+      - name: Push FnDepot
+        if: ${{ steps.build-info.outputs.publish_release == 'true' && steps.build-info.outputs.prerelease == 'false' && steps.build-info.outputs.draft_release == 'false' }}
+        env:
+          GH_TOKEN: ${{ secrets.FNDEPOT_TOKEN }}
+          NEW_VERSION: ${{ needs.version-info.outputs.version }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          gh workflow run update-version.yml \
+            --repo "710850609/FnDepot" \
+            -f app_name="EasyTier-EUI" \
+            -f new_version="$NEW_VERSION" \
+            -f download_url_amd64="https://github.com/710850609/EasyTier-EUI/releases/download/$NEW_VERSION/EasyTier-EUI-fnos-x86_64-$NEW_VERSION.fpk" \
+            -f download_url_aarch64="https://github.com/710850609/EasyTier-EUI/releases/download/$NEW_VERSION/EasyTier-EUI-fnos-aarch64-$NEW_VERSION.fpk" \
+            -f changelog="EasyTier-EUI $NEW_VERSION"
