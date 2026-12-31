@@ -177,7 +177,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: easytier-ffi-cache/libeasytier_ffi.so
-          key: easytier-ffi-${{ steps.easytier-info.outputs.version }}-ndk26-${{ matrix.arch }}
+          key: easytier-kernel-ffi-${{ steps.easytier-info.outputs.version }}-ndk26-${{ matrix.arch }}
 
       - name: Setup protoc  # 安装 protobuf 编译器（Rust 编译依赖）
         if: steps.ffi-cache.outputs.cache-hit != 'true'
