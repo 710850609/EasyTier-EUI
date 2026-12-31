@@ -17,13 +17,6 @@ on:
       reuse_frontend:
         type: string
         default: "false"
-  push:
-    branches: [main, master, feature/apk]
-    paths:
-      - 'android/**'
-      - 'backend/**'
-      - 'frontend/**'
-      - '.github/workflows/build-android.yml'
   workflow_dispatch:
     inputs:
       easytier_ref:
