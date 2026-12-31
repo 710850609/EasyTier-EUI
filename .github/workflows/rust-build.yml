@@ -1,7 +1,8 @@
 name: Rust build (release)
 
 # 统一发布构建入口：版本号与 EasyTier 版本读取仓库根目录 version.env，
-# 也可通过 workflow_dispatch 的 app_version / et_version / prerelease 覆盖。
+# 也可通过 workflow_dispatch 的 app_version / et_version / prerelease 覆盖；
+# release_mode 控制手动触发是否创建 GitHub Release（none/draft/publish）。
 on:
   workflow_dispatch:
     inputs:
@@ -14,17 +15,20 @@ on:
         required: false
         default: ""
       prerelease:
-        description: "是否预发布 true/false（留空读取 version.env 的 EUI_PRERELEASE）"
-        required: false
-        default: ""
-      publish_release:
-        description: "Publish GitHub Release on manual dispatch (tag push always publishes)"
-        type: boolean
-        default: false
-      draft_release:
-        description: "Create release as draft on manual dispatch (ignored on tag push)"
-        type: boolean
-        default: false
+        description: "是否预发布（true=预发布，false=正式；tag push 时读取 version.env）"
+        type: choice
+        options:
+          - "true"
+          - "false"
+        default: "true"
+      release_mode:
+        description: "手动触发时的 GitHub Release 操作：none=仅构建 artifacts，draft=创建草稿 Release，publish=直接发布 Release（tag push 始终发布）"
+        type: choice
+        options:
+          - "none"
+          - "draft"
+          - "publish"
+        default: "none"
   push:
     tags:
       - 'v*'
@@ -58,8 +62,8 @@ jobs:
           INPUT_APP_VERSION: ${{ github.event.inputs.app_version || '' }}
           INPUT_ET_VERSION: ${{ github.event.inputs.et_version || '' }}
           INPUT_PRERELEASE: ${{ github.event.inputs.prerelease || '' }}
-          PUBLISH_RELEASE: ${{ github.event_name == 'push' || github.event.inputs.publish_release == 'true' }}
-          DRAFT_RELEASE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.draft_release == 'true' }}
+          PUBLISH_RELEASE: ${{ github.event_name == 'push' || github.event.inputs.release_mode == 'publish' || github.event.inputs.release_mode == 'draft' }}
+          DRAFT_RELEASE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.release_mode == 'draft' }}
         run: |
           set -euo pipefail
           ARGS=()
