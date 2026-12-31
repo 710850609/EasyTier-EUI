@@ -13,6 +13,7 @@
   - fnOS 生命周期由 Rust fn-service 接管，不再依赖 Python
   - Windows、macOS、Linux 桌面版关闭窗口后，兼顾后台运行与重新打开体验，逐级回收内存
 - 变更：内置 EasyTier 内核升级至 2.7.2
+- 变更：移除设置页关闭易组网按钮及对应关闭接口
 - 修复：子网 CIDR 恢复选择预设或自定义输入
 - 优化：版本更新检查与版本缓存刷新策略
 - 优化：桌面端固定端口被占用时自动回退随机端口
@@ -30,6 +31,7 @@
   - fnOS lifecycle is handled by Rust fn-service and no longer depends on Python
   - After closing the window, Windows, macOS, and Linux desktop apps keep background operation and reopen experience while gradually reclaiming memory
 - Changed: Built-in EasyTier core upgraded to 2.7.2
+- Changed: Removed the shutdown EasyTier-EUI button and its corresponding shutdown API from the settings page
 - Fixed: Subnet CIDR restored support for selecting presets or custom input
 - Improved: Version update checks and version cache refresh strategy
 - Improved: Desktop automatically falls back to a random port when the fixed port is in use
