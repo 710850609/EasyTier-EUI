@@ -303,7 +303,7 @@
     </var-paper>
 
     <!-- 安全访问 -->
-    <var-paper class="settings-section-panel" :elevation="0">
+    <var-paper v-if="platform && platform !== 'openwrt'" class="settings-section-panel" :elevation="0">
       <var-collapse v-model="expandedBlocks" class="settings-collapse-inner">
         <var-collapse-item name="security">
           <template #title>
@@ -313,7 +313,7 @@
             </div>
           </template>
           <div class="collapse-content">
-            <div class="setting-row" v-if="platform !== 'trim' && platform !== 'android' && platform !== 'openwrt' && !isDocker">
+            <div class="setting-row" v-if="platform !== 'trim' && platform !== 'android' && !isDocker">
               <span class="setting-label">{{ $t('settings.specifyIpPort') }}</span>
               <var-button type="primary" size="small" @click="releaseConfig" auto-loading>
                 {{ $t('settings.releaseConfig') }}
@@ -374,7 +374,7 @@
               >
               </var-select>
             </div>
-            <div class="setting-row" v-if="platform !== 'trim' && platform !== 'openwrt'">
+            <div class="setting-row" v-if="platform !== 'trim'">
               <span class="setting-label">{{ $t('auth.restartWebService') }}</span>
               <var-button type="primary" size="small" @click="restartWebService" :loading="restartingWeb">
                 <var-icon name="restart" size="18" />
@@ -599,7 +599,7 @@
       </var-collapse>
     </var-paper>
 
-    <var-button block type="danger" v-if="platform === 'linux' && !isDocker" @click="shutdown">
+    <var-button class="settings-shutdown-button" block type="danger" v-if="platform === 'linux' && !isDocker" @click="shutdown">
       <template #default>
         <var-icon name="power" size="20" /> {{ $t('common.shutdown') }} {{ $t('settings.about.appName') }}
       </template>
@@ -1796,6 +1796,10 @@ onUnmounted(() => {
 
 .settings-section-panel:first-of-type {
   margin-top: 0;
+}
+
+.settings-shutdown-button {
+  margin-top: var(--section-gap);
 }
 
 .settings-collapse-inner {
