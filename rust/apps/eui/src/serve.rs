@@ -262,7 +262,6 @@ impl ServerRuntime {
     }
 }
 
-#[cfg(feature = "serve")]
 fn load_settings(layout: &Layout) -> eui_config::settings::AppSettings {
     eui_config::settings::AppSettings::load(&layout.setting_file()).unwrap_or_default()
 }
