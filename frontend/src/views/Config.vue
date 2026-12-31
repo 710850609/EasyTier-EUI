@@ -903,13 +903,37 @@
                         <div class="port-forward-row subnet-proxy-row" v-for="(item, index) in config.proxy_network" :key="index">
                           <div class="port-forward-cell">
                             <span class="port-forward-label">{{ $t('config.subnetCidr') }}</span>
-                            <var-input
+                            <var-select
                               v-model="item.subnet_cidr"
                               :placeholder="$t('config.subnetCidrPlaceholder')"
                               variant="outlined"
                               size="small"
                               :rules="[(v) => validateCidr(v, index, 'subnet')]"
-                            />
+                              @focus="onSelectFocus('subnetCidr-' + index)"
+                            >
+                              <var-cell :key="selectInputRenderKey['subnetCidr-' + index]">
+                                <template #icon>
+                                  <svg-icon type="mdi" :path="mdiDraw" color="var(--color-primary)" />
+                                </template>
+                                <template #description>
+                                  <var-input
+                                    v-model="customSubnetCidrs[index]"
+                                    :placeholder="$t('config.customSubnetCidrPlaceholder')"
+                                    size="small"
+                                    blur-color="var(--color-primary)"
+                                  />
+                                </template>
+                                <template #extra>
+                                  <var-button type="primary" size="small" @click="addCustomSubnetCidr(index)">{{ $t('config.addSubnetCidr') }}</var-button>
+                                </template>
+                              </var-cell>
+                              <var-option
+                                v-for="(ip, ipIndex) in getSubnetCidrOptions(item)"
+                                :key="ipIndex"
+                                :label="ip"
+                                :value="ip"
+                              />
+                            </var-select>
                           </div>
                           <div class="port-forward-cell">
                             <span class="port-forward-label">{{ $t('config.mappedCidr') }}</span>
@@ -1462,7 +1486,7 @@ const selectInputRenderKey = ref({
 const onSelectFocus = (name) => {
   nextTick(() => {
     setTimeout(() => {
-      selectInputRenderKey.value[name]++
+      selectInputRenderKey.value[name] = (selectInputRenderKey.value[name] || 0) + 1
     }, 150)
   })
 }
@@ -1510,6 +1534,7 @@ const showPublicPeerTip = ref(false)
 const showNetworkCheck = ref(false)
 const showMoreMenu = ref(false)
 const lanIps = ref([])
+const customSubnetCidrs = ref([])
 const platform = ref('android')
 const configList = ref([])
 const selectedConfig = ref('')
@@ -1837,11 +1862,46 @@ const addProxyNetwork = () => {
     }
   }
   config.value.proxy_network.push({ subnet_cidr: '', mapped_cidr: '' })
+  customSubnetCidrs.value.push('')
 }
 
 const removeProxyNetwork = (index) => {
   config.value.proxy_network.splice(index, 1)
+  customSubnetCidrs.value.splice(index, 1)
 }
+
+const getSubnetCidrOptions = (item) => {
+  const options = [...(lanIps.value || [])]
+  const current = item?.subnet_cidr ? String(item.subnet_cidr).trim() : ''
+  if (current && !options.includes(current)) {
+    options.unshift(current)
+  }
+  return options
+}
+
+const addCustomSubnetCidr = (index) => {
+  const raw = (customSubnetCidrs.value[index] || '').trim()
+  if (!raw) {
+    toast.warning(t('config.subnetCidrRequired', { index: index + 1 }))
+    return
+  }
+  if (!cidrRegex.test(raw)) {
+    toast.warning(t('config.subnetCidrInvalid', { index: index + 1 }))
+    return
+  }
+  const item = config.value.proxy_network?.[index]
+  if (!item) return
+  item.subnet_cidr = raw
+  customSubnetCidrs.value[index] = ''
+}
+
+watch(
+  () => config.value?.proxy_network,
+  (list) => {
+    customSubnetCidrs.value = Array.isArray(list) ? list.map(() => '') : []
+  },
+  { immediate: true }
+)
 
 function getCidrPrefixLength(cidr) {
   if (!cidr || !cidr.includes('/')) return -1

@@ -603,6 +603,8 @@ export default {
     subnetCidr: '子網路CIDR',
     mappedCidr: '網段映射',
     subnetCidrPlaceholder: '例如: 192.168.1.0/24',
+    customSubnetCidrPlaceholder: '輸入自訂子網路CIDR',
+    addSubnetCidr: '新增',
     mappedCidrPlaceholder: '例如: 10.1.1.0/24',
     subnetProxyAction: '操作',
     addSubnetProxy: '新增',

@@ -603,6 +603,8 @@ export default {
     subnetCidr: 'Subnet CIDR',
     mappedCidr: 'Subnet Mapping',
     subnetCidrPlaceholder: 'e.g. 192.168.1.0/24',
+    customSubnetCidrPlaceholder: 'Enter custom subnet CIDR',
+    addSubnetCidr: 'Add',
     mappedCidrPlaceholder: 'e.g. 10.1.1.0/24',
     subnetProxyAction: 'Action',
     addSubnetProxy: 'Add',

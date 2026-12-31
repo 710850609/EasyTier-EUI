@@ -516,6 +516,8 @@ export default {
     subnetCidr: 'CIDR sous-réseau',
     mappedCidr: 'Mappage sous-réseau',
     subnetCidrPlaceholder: 'ex: 192.168.1.0/24',
+    customSubnetCidrPlaceholder: 'Saisir CIDR sous-réseau personnalisé',
+    addSubnetCidr: 'Ajouter',
     mappedCidrPlaceholder: 'ex: 10.1.1.0/24',
     subnetProxyAction: 'Action',
     addSubnetProxy: 'Ajouter',
