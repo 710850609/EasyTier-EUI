@@ -23,6 +23,37 @@ const ET_RELEASES_API: &str =
 
 static ET_RELEASE_REFRESH_LOCK: Mutex<()> = Mutex::new(());
 
+/// `refresh` 参数三态：缺省按 TTL 自动控制，`true` 强制刷新，`false` 仅读缓存（无缓存才请求）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RefreshMode {
+    Auto,
+    Force,
+    CacheOnly,
+}
+
+pub(crate) fn refresh_mode(params: &Value) -> RefreshMode {
+    match params.get("refresh") {
+        Some(Value::Bool(true)) => RefreshMode::Force,
+        Some(Value::Bool(false)) => RefreshMode::CacheOnly,
+        Some(Value::String(s)) => {
+            let s = s.trim();
+            if s.eq_ignore_ascii_case("true") || s == "1" {
+                RefreshMode::Force
+            } else if s.eq_ignore_ascii_case("false") || s == "0" {
+                RefreshMode::CacheOnly
+            } else {
+                RefreshMode::Auto
+            }
+        }
+        Some(Value::Number(n)) => match n.as_i64() {
+            Some(0) => RefreshMode::CacheOnly,
+            Some(_) => RefreshMode::Force,
+            None => RefreshMode::Auto,
+        },
+        _ => RefreshMode::Auto,
+    }
+}
+
 pub struct EtCoreService {
     layout: Layout,
     facade: Arc<EtFacade>,
@@ -37,36 +68,32 @@ impl EtCoreService {
     }
 
     pub fn get_release_info(&self, params: &Value) -> Value {
-        let refresh = bool_param_str(params, "refresh", false);
+        let mode = refresh_mode(params);
         let release_file = self.layout.et_release_file();
         let release_info = read_json(&release_file);
         let now = now_ms();
         if let Some(info) = &release_info {
-            let cur_diff = now
-                - info
-                    .get("update_time")
-                    .and_then(|v| v.as_i64())
-                    .unwrap_or(0);
-            let is_fresh = cur_diff < ET_RELEASE_CACHE_TTL_MS;
-            if !refresh {
-                if is_fresh {
-                    tracing::info!(
-                        "上次刷新时间距离当前时间仅隔 {cur_diff} ms, 直接返回上次刷新结果"
-                    );
-                    return info.clone();
-                }
-                tracing::info!("内核 release 缓存已过期 {cur_diff} ms, 返回旧数据并后台刷新");
-                let layout = self.layout.clone();
-                std::thread::spawn(move || {
-                    if let Ok(_guard) = ET_RELEASE_REFRESH_LOCK.try_lock() {
-                        let _ = refresh_et_release_cache(&layout);
+            match mode {
+                RefreshMode::CacheOnly => return info.clone(),
+                RefreshMode::Auto => {
+                    let cur_diff = now
+                        - info
+                            .get("update_time")
+                            .and_then(|v| v.as_i64())
+                            .unwrap_or(0);
+                    if cur_diff < ET_RELEASE_CACHE_TTL_MS {
+                        tracing::info!(
+                            "上次刷新时间距离当前时间仅隔 {cur_diff} ms, 直接返回上次刷新结果"
+                        );
+                        return info.clone();
                     }
-                });
-                return info.clone();
+                    tracing::info!("内核 release 缓存已过期 {cur_diff} ms, 同步刷新");
+                }
+                RefreshMode::Force => {}
             }
         }
 
-        if !refresh {
+        if release_info.is_none() && mode == RefreshMode::Auto {
             tracing::info!("内核 release 缓存不存在, 返回空数据并后台刷新");
             let layout = self.layout.clone();
             std::thread::spawn(move || {
@@ -78,6 +105,24 @@ impl EtCoreService {
         }
 
         let _guard = ET_RELEASE_REFRESH_LOCK.lock();
+        if mode != RefreshMode::Force {
+            if let Some(info) = read_json(&release_file) {
+                match mode {
+                    RefreshMode::CacheOnly => return info,
+                    RefreshMode::Auto => {
+                        let cur_diff = now_ms()
+                            - info
+                                .get("update_time")
+                                .and_then(|v| v.as_i64())
+                                .unwrap_or(0);
+                        if cur_diff < ET_RELEASE_CACHE_TTL_MS {
+                            return info;
+                        }
+                    }
+                    RefreshMode::Force => {}
+                }
+            }
+        }
         refresh_et_release_cache(&self.layout)
     }
 
@@ -264,6 +309,9 @@ fn fetch_et_release_info(layout: &Layout) -> Option<Value> {
         }
         versions.push(info);
     }
+    if versions.is_empty() {
+        return None;
+    }
     Some(json!({
         "update_time": now_ms(),
         "total_download": total_download,
@@ -329,15 +377,6 @@ fn not_empty_str(params: &Value, key: &str) -> Option<String> {
         })
     } else {
         None
-    }
-}
-
-fn bool_param_str(params: &Value, key: &str, default: bool) -> bool {
-    match params.get(key) {
-        Some(Value::Bool(b)) => *b,
-        Some(Value::String(s)) => s.eq_ignore_ascii_case("true"),
-        Some(Value::Number(n)) => n.as_i64().map(|v| v != 0).unwrap_or(default),
-        _ => default,
     }
 }
 
@@ -781,6 +820,30 @@ fn merge_core_directory(src_dir: &Path, core_dir: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refresh_mode_is_tri_state() {
+        assert_eq!(refresh_mode(&json!({})), RefreshMode::Auto);
+        assert_eq!(refresh_mode(&json!({"refresh": ""})), RefreshMode::Auto);
+        assert_eq!(
+            refresh_mode(&json!({"refresh": "true"})),
+            RefreshMode::Force
+        );
+        assert_eq!(refresh_mode(&json!({"refresh": true})), RefreshMode::Force);
+        assert_eq!(refresh_mode(&json!({"refresh": 1})), RefreshMode::Force);
+        assert_eq!(
+            refresh_mode(&json!({"refresh": "false"})),
+            RefreshMode::CacheOnly
+        );
+        assert_eq!(
+            refresh_mode(&json!({"refresh": false})),
+            RefreshMode::CacheOnly
+        );
+        assert_eq!(
+            refresh_mode(&json!({"refresh": "0"})),
+            RefreshMode::CacheOnly
+        );
+    }
 
     fn tar_header(name: &str, size: usize, typeflag: u8) -> [u8; 512] {
         let mut h = [0u8; 512];

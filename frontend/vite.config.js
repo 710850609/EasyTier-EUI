@@ -92,13 +92,12 @@ export default defineConfig(({ mode }) => {
       },
       proxy: {
         '/api': {
-          target: 'https://10.10.76.215:5666/',
+          target: 'http://localhost:5666/cgi/ThirdParty/EasyTier-EUI/index.cgi',
           changeOrigin: true,
           secure: false,
         },
         '/cgi': {
-          target: 'https://10.10.76.215:5666/',
-          // target: 'http://localhost:5666',
+          target: 'http://localhost:5666/cgi/ThirdParty/EasyTier-EUI/index.cgi',
           changeOrigin: true,
           secure: false,
           configure: (proxy, options) => {

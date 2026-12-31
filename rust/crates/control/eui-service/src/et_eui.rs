@@ -12,7 +12,7 @@ use crate::config::ConfigService;
 use crate::download::{
     self, download_release_file_with_layout, get_api_with_layout, DownloadTask, UpdateTask,
 };
-use crate::et_core::now_ms;
+use crate::et_core::{now_ms, refresh_mode, RefreshMode};
 use crate::i18n::message;
 use crate::zip;
 
@@ -36,41 +36,70 @@ impl EtEuiService {
 
     pub fn get_release_info(&self, params: &Value) -> Value {
         let no_assets = bool_param(params, "no_assets", false);
-        let refresh = bool_param(params, "refresh", false);
+        self.release_info_for_mode(refresh_mode(params), no_assets)
+    }
+
+    fn release_info_for_mode(&self, mode: RefreshMode, no_assets: bool) -> Value {
         let release_file = self.layout.eui_release_file();
         let cached = read_json(&release_file);
         let now = now_ms();
 
         if let Some(info) = &cached {
-            let diff = now
-                - info
-                    .get("update_time")
-                    .and_then(|v| v.as_i64())
-                    .unwrap_or(0);
-            if !refresh {
-                if diff < RELEASE_CACHE_TTL_MS {
-                    tracing::info!("上次刷新时间距离当前时间仅隔 {diff} ms, 直接返回上次刷新结果");
-                    return strip_if_needed(info.clone(), no_assets);
+            match mode {
+                RefreshMode::CacheOnly => return strip_if_needed(info.clone(), no_assets),
+                RefreshMode::Auto => {
+                    let diff = now
+                        - info
+                            .get("update_time")
+                            .and_then(|v| v.as_i64())
+                            .unwrap_or(0);
+                    if diff < RELEASE_CACHE_TTL_MS {
+                        tracing::info!(
+                            "上次刷新时间距离当前时间仅隔 {diff} ms, 直接返回上次刷新结果"
+                        );
+                        return strip_if_needed(info.clone(), no_assets);
+                    }
+                    tracing::info!("release 缓存已过期 {diff} ms, 同步刷新");
                 }
-                tracing::info!("release 缓存已过期 {diff} ms, 返回旧数据并后台刷新");
-                spawn_bg_refresh(self.layout.clone());
-                return strip_if_needed(info.clone(), no_assets);
+                RefreshMode::Force => {}
             }
         }
 
-        if !refresh {
+        if cached.is_none() && mode == RefreshMode::Auto {
             tracing::info!("release 缓存不存在, 返回空数据并后台刷新");
             spawn_bg_refresh(self.layout.clone());
             return empty_release_info();
         }
 
         let _guard = RELEASE_REFRESH_LOCK.lock();
+        if mode != RefreshMode::Force {
+            if let Some(info) = read_json(&release_file) {
+                match mode {
+                    RefreshMode::CacheOnly => return strip_if_needed(info, no_assets),
+                    RefreshMode::Auto => {
+                        let diff = now_ms()
+                            - info
+                                .get("update_time")
+                                .and_then(|v| v.as_i64())
+                                .unwrap_or(0);
+                        if diff < RELEASE_CACHE_TTL_MS {
+                            return strip_if_needed(info, no_assets);
+                        }
+                    }
+                    RefreshMode::Force => {}
+                }
+            }
+        }
         let info = refresh_release_cache(&self.layout);
         strip_if_needed(info, no_assets)
     }
 
-    pub fn get_repo_stars(&self) -> Value {
-        let info = self.get_release_info(&json!({ "no_assets": "true" }));
+    pub fn get_repo_stars(&self, params: &Value) -> Value {
+        self.repo_stars_for_mode(refresh_mode(params))
+    }
+
+    fn repo_stars_for_mode(&self, mode: RefreshMode) -> Value {
+        let info = self.release_info_for_mode(mode, true);
         let stars = info.get("stars").and_then(|v| v.as_i64()).unwrap_or(0);
         let update_time = info
             .get("update_time")
@@ -253,13 +282,13 @@ impl EtEuiService {
 }
 
 /// For `settings.sys_info` `keys=release_info` (`no_assets=true`).
-pub fn cached_release_info(layout: &Layout) -> Value {
-    EtEuiService::new(layout).get_release_info(&json!({ "refresh": "false", "no_assets": "true" }))
+pub(crate) fn cached_release_info(layout: &Layout, mode: RefreshMode) -> Value {
+    EtEuiService::new(layout).release_info_for_mode(mode, true)
 }
 
 /// For `settings.sys_info` `keys=repo_stars`.
-pub fn cached_repo_stars(layout: &Layout) -> Value {
-    EtEuiService::new(layout).get_repo_stars()
+pub(crate) fn cached_repo_stars(layout: &Layout, mode: RefreshMode) -> Value {
+    EtEuiService::new(layout).repo_stars_for_mode(mode)
 }
 
 fn spawn_bg_refresh(layout: Layout) {
@@ -295,6 +324,7 @@ fn refresh_release_cache(layout: &Layout) -> Value {
             tracing::warn!("本次获取结果为空，保留磁盘旧缓存");
             return c.clone();
         }
+        return empty_release_info();
     }
     if fetched.get("stars").and_then(|v| v.as_i64()).unwrap_or(0) == 0 {
         if let Some(stars) = cached
@@ -350,9 +380,6 @@ fn release_asset_keys(filename: &str, ver: &str) -> Vec<String> {
 
 fn fetch_release_info(layout: &Layout) -> Option<Value> {
     let mut release_info = empty_release_info();
-    if let Some(obj) = release_info.as_object_mut() {
-        obj.insert("update_time".into(), json!(now_ms()));
-    }
     if let Ok(repo) = get_api_with_layout(layout, EUI_REPO_API) {
         if let Some(stars) = repo.get("stargazers_count").and_then(|v| v.as_i64()) {
             if let Some(obj) = release_info.as_object_mut() {
@@ -442,8 +469,23 @@ fn fetch_release_info(layout: &Layout) -> Option<Value> {
             }
         }
     }
+    let has_release = release_info
+        .get("latest_release")
+        .and_then(|x| x.as_object())
+        .map(|m| !m.is_empty())
+        .unwrap_or(false)
+        || release_info
+            .get("latest_prerelease")
+            .and_then(|x| x.as_object())
+            .map(|m| !m.is_empty())
+            .unwrap_or(false);
+    if !has_release {
+        tracing::warn!("获取 GitHub release 信息为空");
+        return None;
+    }
     if let Some(obj) = release_info.as_object_mut() {
         obj.insert("total_download".into(), json!(total_download));
+        obj.insert("update_time".into(), json!(now_ms()));
     }
     Some(release_info)
 }
@@ -1705,6 +1747,38 @@ mod tests {
     #[test]
     fn list_str_matches_python_repr() {
         assert_eq!(py_list_str(&["windows", "linux"]), "['windows', 'linux']");
+    }
+
+    #[test]
+    fn cache_only_returns_stale_cache_without_refresh() {
+        let dir = std::env::temp_dir().join(format!(
+            "eui-et-eui-refresh-test-{}-{}",
+            std::process::id(),
+            now_ms()
+        ));
+        std::fs::create_dir_all(dir.join("data")).unwrap();
+        let layout = Layout::new(&dir);
+        std::fs::write(
+            layout.eui_release_file(),
+            serde_json::to_vec(&json!({
+                "update_time": 1,
+                "stars": 10,
+                "total_download": 20,
+                "latest_release": {"version": "v1.0.0", "assets": {}},
+                "latest_prerelease": {}
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let svc = EtEuiService::new(&layout);
+        let info = svc.get_release_info(&json!({"refresh": false, "no_assets": true}));
+        assert_eq!(info["update_time"], json!(1));
+        assert_eq!(info["latest_release"]["version"], json!("v1.0.0"));
+        assert!(info["latest_release"].get("assets").is_none());
+        let stars = svc.get_repo_stars(&json!({"refresh": false}));
+        assert_eq!(stars["stars"], json!(10));
+        assert_eq!(stars["update_time"], json!(1));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

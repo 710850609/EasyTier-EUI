@@ -171,7 +171,7 @@ export async function checkUpdates(retry = true, sysInfo = null) {
       sysInfo ? Promise.resolve({ data: sysInfo }) : api.settings.getSysInfo({
         keys: 'build_version,et_version,release_info,update_notify_kernel,update_notify_app_level',
       }),
-      api.etCore.getVersionList({ refresh: false }),
+      api.etCore.getVersionList(),
     ])
 
     const sys = sysRes.status === 'fulfilled' ? (sysRes.value?.data || {}) : {}

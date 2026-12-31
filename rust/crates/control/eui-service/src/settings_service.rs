@@ -96,6 +96,7 @@ impl<'a> SettingsService<'a> {
                     .filter(|k| !k.is_empty())
                     .collect()
             });
+        let refresh = crate::et_core::refresh_mode(params);
 
         let settings = self.load_settings();
         let fn_system = eui_platform::env::is_fn_system();
@@ -177,9 +178,12 @@ impl<'a> SettingsService<'a> {
                 let mut out = serde_json::Map::new();
                 for key in list {
                     if key == "release_info" {
-                        out.insert(key, crate::et_eui::cached_release_info(self.layout));
+                        out.insert(
+                            key,
+                            crate::et_eui::cached_release_info(self.layout, refresh),
+                        );
                     } else if key == "repo_stars" {
-                        out.insert(key, crate::et_eui::cached_repo_stars(self.layout));
+                        out.insert(key, crate::et_eui::cached_repo_stars(self.layout, refresh));
                     } else if let Some(v) = all.get(&key) {
                         out.insert(key, v.clone());
                     }

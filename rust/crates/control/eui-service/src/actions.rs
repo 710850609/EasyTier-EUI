@@ -636,7 +636,7 @@ impl ActionRouter {
         let svc = crate::et_eui::EtEuiService::new(&self.layout);
         match req.function.as_str() {
             "get_release_info" => Ok(ok(svc.get_release_info(&req.params))),
-            "get_repo_stars" => Ok(ok(svc.get_repo_stars())),
+            "get_repo_stars" => Ok(ok(svc.get_repo_stars(&req.params))),
             "update" => {
                 let request_uri = req.env.get("REQUEST_URI").map(String::as_str).unwrap_or("");
                 Ok(ok(svc.update(&req.params, request_uri, req.lang)?))
