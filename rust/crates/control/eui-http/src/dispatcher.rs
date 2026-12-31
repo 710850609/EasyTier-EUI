@@ -258,8 +258,10 @@ impl Dispatcher {
                 .map(|(_, q)| format!("?{q}"))
                 .unwrap_or_default();
             let mut resp = Response::empty(302);
-            resp.headers
-                .insert("Location".to_string(), format!("{}/{}", self.base_uri, query));
+            resp.headers.insert(
+                "Location".to_string(),
+                format!("{}/{}", self.base_uri, query),
+            );
             return Ok(resp);
         }
         let accept_language = env_get(env, "HTTP_ACCEPT_LANGUAGE");
