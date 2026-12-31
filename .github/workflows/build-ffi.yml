@@ -93,36 +93,45 @@ jobs:
           echo "et_version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Resolved EasyTier FFI source_ref=$REF et_version=$VERSION"
 
+      - name: Cache compiled EasyTier FFI by ET version
+        id: ffi-cache
+        uses: actions/cache@v4
+        with:
+          path: ffi-cache/easytier-ffi-${{ matrix.artifact_name }}.tar.gz
+          key: easytier-ffi-v1-${{ steps.version-info.outputs.et_version }}-ndk26-${{ matrix.artifact_name }}
+
       - name: Install Linux build dependencies
-        if: runner.os == 'Linux'
+        if: ${{ runner.os == 'Linux' && steps.ffi-cache.outputs.cache-hit != 'true' }}
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential pkg-config clang llvm lld mold
 
       - name: Setup JDK 17
-        if: contains(matrix.target, 'android')
+        if: ${{ contains(matrix.target, 'android') && steps.ffi-cache.outputs.cache-hit != 'true' }}
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
 
       - name: Setup Android SDK + NDK
-        if: contains(matrix.target, 'android')
+        if: ${{ contains(matrix.target, 'android') && steps.ffi-cache.outputs.cache-hit != 'true' }}
         uses: android-actions/setup-android@v3
         with:
           packages: 'ndk;26.1.10909125'
 
       - name: Install cargo-ndk (Android)
-        if: contains(matrix.target, 'android')
+        if: ${{ contains(matrix.target, 'android') && steps.ffi-cache.outputs.cache-hit != 'true' }}
         run: cargo install cargo-ndk
 
       - name: Setup protoc
+        if: steps.ffi-cache.outputs.cache-hit != 'true'
         uses: arduino/setup-protoc@v3
         with:
           version: "35.1"
           repo-token: ${{ github.token }}
 
       - name: Setup Rust
+        if: steps.ffi-cache.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
@@ -131,6 +140,7 @@ jobs:
           rustflags: ""
 
       - name: Clone EasyTier source
+        if: steps.ffi-cache.outputs.cache-hit != 'true'
         run: |
           git init "$EASYTIER_DIR"
           cd "$EASYTIER_DIR"
@@ -141,6 +151,7 @@ jobs:
 
       - name: Read source version
         id: source-info
+        if: steps.ffi-cache.outputs.cache-hit != 'true'
         working-directory: ${{ env.EASYTIER_DIR }}
         run: |
           set -euo pipefail
@@ -158,23 +169,28 @@ jobs:
 
       - name: Build FFI cdylib
         working-directory: ${{ env.EASYTIER_DIR }}
-        if: ${{ !contains(matrix.target, 'android') }}
+        if: ${{ steps.ffi-cache.outputs.cache-hit != 'true' && !contains(matrix.target, 'android') }}
         run: |
           cargo build --release --target ${{ matrix.target }} --package easytier-ffi
 
       - name: Build Android FFI
         working-directory: ${{ env.EASYTIER_DIR }}
-        if: contains(matrix.target, 'android')
+        if: ${{ steps.ffi-cache.outputs.cache-hit != 'true' && contains(matrix.target, 'android') }}
         run: |
           cd easytier-contrib/easytier-ffi
           cargo ndk -t ${{ matrix.ndk_target }} build --release
 
       - name: Package artifact
+        if: steps.ffi-cache.outputs.cache-hit != 'true'
         working-directory: ${{ env.EASYTIER_DIR }}
+        env:
+          FFI_ARTIFACT: easytier-ffi-${{ matrix.artifact_name }}
         run: |
-          OUT_DIR="../artifacts/easytier-ffi-${{ matrix.artifact_name }}"
+          set -euo pipefail
+          OUT_DIR="$RUNNER_TEMP/$FFI_ARTIFACT"
+          rm -rf "$OUT_DIR"
+          mkdir -p "$OUT_DIR" "$GITHUB_WORKSPACE/ffi-cache"
           BUILD_DIR="target/${{ matrix.target }}/release"
-          mkdir -p "$OUT_DIR"
           cp "$BUILD_DIR/${{ matrix.ffi_lib }}" "$OUT_DIR/"
           {
             echo "source_repo=$EASYTIER_REPO"
@@ -184,12 +200,11 @@ jobs:
             echo "source_commit=${{ steps.source-info.outputs.source_commit }}"
             echo "target=${{ matrix.target }}"
           } > "$OUT_DIR/BUILD_INFO.txt"
-          cd ../artifacts
-          tar -czf "easytier-ffi-${{ matrix.artifact_name }}.tar.gz" "easytier-ffi-${{ matrix.artifact_name }}"
+          tar -czf "$GITHUB_WORKSPACE/ffi-cache/${FFI_ARTIFACT}.tar.gz" -C "$RUNNER_TEMP" "$FFI_ARTIFACT"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: easytier-ffi-${{ matrix.artifact_name }}
-          path: artifacts/easytier-ffi-${{ matrix.artifact_name }}.tar.gz
+          path: ffi-cache/easytier-ffi-${{ matrix.artifact_name }}.tar.gz
           if-no-files-found: error

@@ -109,6 +109,7 @@ jobs:
         with:
           toolchain: "1.100.1"
           target: ${{ matrix.target }}
+          cache-workspaces: rust
 
       - name: Package fpk (standard + user, unified script)
         env:

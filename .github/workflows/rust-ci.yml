@@ -58,7 +58,7 @@ jobs:
           # Keep in sync with rust/rust-toolchain.toml
           toolchain: "1.100.1"
           components: rustfmt, clippy
-          cache: false
+          cache-workspaces: rust
 
       - name: cargo fmt --check
         run: cargo fmt --all --check
@@ -88,7 +88,7 @@ jobs:
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: "1.100.1"
-          cache: false
+          cache-workspaces: rust
 
       - name: Build eui serve (release)
         run: cargo build --release -p eui --no-default-features --features serve
@@ -111,6 +111,8 @@ jobs:
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: "1.100.1"
+          cache-targets: false
+          cache-workspaces: rust
 
       - name: Install cargo-audit + cargo-deny
         run: |
@@ -145,6 +147,7 @@ jobs:
         with:
           toolchain: "1.100.1"
           target: ${{ matrix.target }}
+          cache-workspaces: rust
 
       - name: Install musl tools (musl targets)
         if: contains(matrix.target, 'musl')
@@ -205,7 +208,7 @@ jobs:
         with:
           toolchain: "1.100.1"
           target: x86_64-unknown-linux-musl
-          cache: false
+          cache-workspaces: rust
 
       - name: Install musl tools
         run: |

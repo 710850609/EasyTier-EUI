@@ -145,6 +145,7 @@ jobs:
           # Keep in sync with rust/rust-toolchain.toml
           toolchain: "1.100.1"
           target: ${{ matrix.target }}
+          cache-workspaces: rust
 
       - name: Package Linux headless (unified script)
         env:
@@ -190,11 +191,11 @@ jobs:
             target: x86_64-pc-windows-msvc
             artifact: EasyTier-EUI-windows-x86_64-*.zip
           - name: EasyTier-EUI-macos-x64
-            os: macos-15
+            os: macos-26-intel
             target: x86_64-apple-darwin
             artifact: EasyTier-EUI-macos-x64-*.zip
           - name: EasyTier-EUI-macos-arm64
-            os: macos-15
+            os: macos-26
             target: aarch64-apple-darwin
             artifact: EasyTier-EUI-macos-arm64-*.zip
           - name: EasyTier-EUI-linux-x86_64
@@ -227,6 +228,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Setup Python
         if: ${{ !matrix.linux_desktop }}
@@ -239,7 +242,12 @@ jobs:
         with:
           toolchain: "1.100.1"
           target: ${{ matrix.target }}
-          cache: false
+          # Desktop Tauri target dirs are ~1-2 GB per platform; only share the
+          # Cargo registry/git cache to stay within the 10 GB repository cache budget.
+          cache-targets: false
+          cache-workspaces: |
+            rust
+            rust/apps/eui-desktop/src-tauri
 
       - name: Install Tauri CLI
         if: ${{ !matrix.linux_desktop }}

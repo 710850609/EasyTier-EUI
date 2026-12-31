@@ -129,7 +129,9 @@ jobs:
         with:
           toolchain: "1.100.1"
           target: aarch64-linux-android,x86_64-linux-android
-          cache: false
+          # Android cdylib target dirs are ~1.5-2 GB; share only Cargo registry cache.
+          cache-targets: false
+          cache-workspaces: rust
 
       - name: Install cargo-ndk
         run: cargo install cargo-ndk

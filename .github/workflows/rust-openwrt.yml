@@ -141,6 +141,7 @@ jobs:
           # Keep in sync with rust/rust-toolchain.toml
           toolchain: "1.100.1"
           target: ${{ matrix.rust_target }}
+          cache-workspaces: rust
 
       - name: Build eui binary for SDK packaging
         working-directory: rust

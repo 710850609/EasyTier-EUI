@@ -68,6 +68,22 @@ DESKTOP_FEATURES = "serve,core-host,embed-frontend,desktop"
 # 该基线是项目支持范围的最低值，不是可调构建参数；不得通过环境变量/CLI 放宽。
 LINUX_DESKTOP_BUILD_IMAGE = "ubuntu:22.04"
 LINUX_DESKTOP_GLIBC_BASELINE = "2.35"
+TAURI_CONFIG_PATH = DESKTOP_DIR / "tauri.conf.json"
+
+
+def macos_minimum_system_version():
+    """Read the fixed macOS deployment baseline from tauri.conf.json."""
+    try:
+        with TAURI_CONFIG_PATH.open("r", encoding="utf-8") as fh:
+            config = json.load(fh)
+    except Exception as exc:
+        fail(PREFIX, "无法读取 %s: %s" % (TAURI_CONFIG_PATH, exc))
+    value = str(
+        config.get("bundle", {}).get("macOS", {}).get("minimumSystemVersion", "")
+    ).strip()
+    if not value:
+        fail(PREFIX, "tauri.conf.json 缺少 bundle.macOS.minimumSystemVersion")
+    return value
 
 
 def normalize_semver(raw, prefix=PREFIX):
@@ -290,6 +306,10 @@ def build_config_override(platform_name, tauri_version, env, et_core_dir=None):
         "active": True,
         "targets": ["app"],
     }
+    if platform_name == "macos":
+        bundle["macOS"] = {
+            "minimumSystemVersion": macos_minimum_system_version(),
+        }
     if platform_name == "macos" and et_core_dir:
         # Tauri copies resources before signing, so bundled core is covered by
         # both ad-hoc preview signing and real Apple Developer signing.
@@ -508,6 +528,21 @@ def verify_macos_app(app_dir, env, allow_adhoc_sign=False):
     mode = exe.stat().st_mode
     if not (mode & stat.S_IXUSR):
         fail(PREFIX, "macOS .app 可执行位缺失: %s (mode=%o)" % (exe, mode & 0o777))
+    info_path = app_dir / "Contents" / "Info.plist"
+    try:
+        with info_path.open("rb") as fh:
+            info = plistlib.load(fh)
+    except Exception as exc:
+        fail(PREFIX, "无法解析 macOS Info.plist: %s" % exc)
+    expected_min = macos_minimum_system_version()
+    actual_min = str(info.get("LSMinimumSystemVersion", "")).strip()
+    if actual_min != expected_min:
+        fail(
+            PREFIX,
+            "macOS LSMinimumSystemVersion=%s，期望 %s: %s"
+            % (actual_min or "<missing>", expected_min, info_path),
+        )
+    out(PREFIX, "macOS LSMinimumSystemVersion 校验通过: %s" % actual_min)
     ok, detail = check_macos_codesign(app_dir, env)
     if not ok and allow_adhoc_sign:
         out(PREFIX, "未配置 Apple 签名身份，执行 ad-hoc 签名以保证自更新校验: %s" % app_dir)
@@ -824,6 +859,12 @@ def main():
     out(PREFIX, "版本: version=%s et_version=%s target=%s tauri_semver=%s" % (
         build_version, et_version, target, tauri_version
     ))
+    if platform_name == "macos":
+        # Keep compiled Mach-O `minos` in sync with Info.plist
+        # LSMinimumSystemVersion (tauri.conf.json baseline).
+        macos_min = macos_minimum_system_version()
+        env["MACOSX_DEPLOYMENT_TARGET"] = macos_min
+        out(PREFIX, "macOS minimum system version: %s" % macos_min)
     will_build = not args.skip_build
     if platform_name == "linux" and will_build:
         verify_linux_desktop_build_env()

@@ -172,12 +172,12 @@ jobs:
           echo "EasyTier commit_short: ${COMMIT:0:8}"
           echo "EasyTier commit: $COMMIT"
 
-      - name: Cache easytier-ffi build  # 只缓存编译好的 .so 文件（按 ET 版本号 + commit 短哈希区分）
+      - name: Cache easytier-ffi build  # 按 EasyTier 版本直接缓存编译好的 .so 文件
         id: ffi-cache
         uses: actions/cache@v4
         with:
           path: easytier-ffi-cache
-          key: easytier-ffi-${{ steps.easytier-info.outputs.version }}-${{ steps.easytier-info.outputs.commit_short }}-ndk26-${{ matrix.arch }}
+          key: easytier-ffi-v1-${{ steps.easytier-info.outputs.version }}-ndk26-${{ matrix.arch }}
 
       - name: Setup protoc  # 安装 protobuf 编译器（Rust 编译依赖）
         if: steps.ffi-cache.outputs.cache-hit != 'true'

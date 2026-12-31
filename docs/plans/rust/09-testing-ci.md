@@ -198,3 +198,16 @@
 - **问题**：run `52799197456` 中 `call-openwrt / 24.10.8 ipk x86_64` 与 `25.12.7 apk aarch64_generic` 下载 OpenWrt SDK 时 `curl: (92) HTTP/2 stream 0 was not closed cleanly: PROTOCOL_ERROR` 失败；`24.10.8 ipk aarch64_generic` 卡在 `Install SDK host tools` 的 `apt-get` 近 6 小时，导致 run 长期 `in_progress`、`release` job 被阻塞。
 - **修复**：`rust-openwrt.yml` `sdk-build` job 增加 `timeout-minutes: 120`；`Install SDK host tools` 显式 `DEBIAN_FRONTEND=noninteractive`，apt 使用 `Acquire::http/https::Timeout=30`、`Acquire::Retries=3`，并用 `timeout 600/900` 限定 `apt-get update/install`；`Download OpenWrt SDK` 使用 `curl --http1.1 --connect-timeout 30 --speed-time 60 --speed-limit 1024`（小文件 `--max-time 60 --retry 3`），在 `downloads.openwrt.org` 与清华/NJU/腾讯 OpenWrt 镜像间轮询，支持 `curl -C -` 断点续传、逐次校验官方 `sha256sums`，并最多尝试 24 次；遇到低速（<1KB/s 持续 60s）或连接错误只重试当前 partial 文件，不会从 0 重新下载 246MB 的 SDK。
 - **SDK 缓存**：使用 `actions/cache/restore@v4` / `actions/cache/save@v4` 按 `openwrt-sdk-v1-<sdk>-<arch>` 缓存 `~/.cache/eui-openwrt-sdk/{sdk.tar,file.txt}`；命中时跳过目录索引、校验与下载并直接解压，未命中时仅在下载校验并解压成功后保存缓存，后续 run 复用稳定缓存，避免反复直连 `downloads.openwrt.org`。
+
+### 5.14 缓存预算、macOS runner/最低版本与 Android FFI 按 ET 版本缓存（2026-12-31）
+
+- **缓存策略（10 GB 仓库缓存上限）**：
+  - 所有需要 npm 的构建 job 保留/补齐 `actions/setup-node` 的 `cache: 'npm'`（含 `rust-build.yml` 桌面 Windows/macOS job；`frontend/package-lock.json` 作为依赖路径）。
+  - Rust 缓存统一显式指定 `cache-workspaces`（否则根目录无 Cargo 工作区，缓存长期为空）：轻量 job（Linux 无头 4 架构、MIPS 2 架构、fnOS 2 架构、OpenWrt 4 个 SDK job、`rust-ci` 门禁/冒烟 job）启用目标目录缓存并指向 `rust`；重型 Tauri 桌面与 Android job 仅共享 Cargo registry/git 缓存（`cache-targets: false`，桌面额外声明 `rust/apps/eui-desktop/src-tauri` 独立 workspace），避免每个平台 1–2 GB 的 `target` 目录占满 10 GB；`build-ffi.yml` 保持 `cache: false`，由 FFI 产物缓存直接跳过构建。
+- **macOS runner 与最低系统版本**：
+  - `rust-build.yml` macOS x64 改为 `macos-26-intel`，arm64 改为 `macos-26`，避免两个架构同时争抢 arm64 runner 池导致排队取消。
+  - `tauri.conf.json` 显式设置 `bundle.macOS.minimumSystemVersion = "15.0"`；`package-desktop.py` 读取该配置注入 `MACOSX_DEPLOYMENT_TARGET=15.0`，并在 `verify_macos_app` 中校验 `Info.plist` 的 `LSMinimumSystemVersion == 15.0`（原始包及 zip 回环解压后都校验）。
+- **Android FFI 产物缓存（按 EasyTier 版本）**：
+  - `build-ffi.yml` 在解析 `et_version` 后使用 `actions/cache@v4` 缓存 `ffi-cache/easytier-ffi-<artifact>.tar.gz`，key 为 `easytier-ffi-v1-<et_version>-ndk26-<artifact>`；命中时跳过 Linux 依赖、JDK、Android SDK/NDK、cargo-ndk、protoc、Rust、EasyTier 源码 clone/版本校验/编译/打包，直接上传缓存的 FFI 包；未命中构建打包后由 post step 保存。
+  - 旧 `build-android.yml` 同步将 `.so` 缓存 key 改为按 ET 版本 `easytier-ffi-v1-<version>-ndk26-<arch>`（去掉 commit 短哈希维度）。
+  - 仍遵循 GitHub Actions Cache 约束：key 不可变、未使用约 7 天失效、总上限 10 GB，超出时按 LRU 淘汰旧缓存；ET 版本升级会生成新 key。

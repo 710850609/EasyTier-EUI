@@ -78,6 +78,7 @@ jobs:
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           components: rust-src
+          cache-workspaces: rust
 
       - name: Resolve unified versions
         id: version-info
