@@ -1,3 +1,23 @@
+## 4.1
+
+### 2026-12-31 预发布
+- 变更：Rust 重写大版本，与 3.0 及之前版本不兼容；3.0 及之前版本无法通过应用内更新升级到 4.x，请手动下载安装新版本
+  - 全平台统一发布产物与命名；Windows 改为绿色压缩包，macOS 为包含 EasyTier-EUI.app 的 zip 包，不再提供旧安装器，Linux 分为无头 musl 包与桌面 glibc 包
+  - Linux 桌面版支持 x86_64 / aarch64 / riscv64，无头版支持 x86_64 / aarch64 / armv7 / riscv64
+  - Rust 后端、Tauri 桌面端、Android Rust FFI/JNI 端与全平台统一打包
+  - Windows、Linux、macOS、fnOS、Android 支持应用内更新，统一各平台更新资产识别与自更新路径
+  - 新增支持 OpenWrt / iStoreOS 系统，支持 24.10 ipk / 25.12 apk，覆盖 x86_64 / aarch64_generic / mips / mipsel
+  - OpenWrt / iStoreOS 采用 UDS-only 监听（不再监听 TCP 15666）、同源内嵌页面与 LuCI 全屏展示，由 LuCI 登录与 uhttpd Basic Auth 鉴权；设置页隐藏安全访问模块，服务未启动时显示极简错误提示
+  - fnOS 生命周期由 Rust fn-service 接管，不再依赖 Python
+  - Windows、macOS、Linux 桌面版关闭窗口后，兼顾后台运行与重新打开体验，逐级回收内存
+- 变更：内置 EasyTier 内核升级至 2.7.2
+- 修复：子网 CIDR 恢复选择预设或自定义输入
+- 修复：Windows 启动子进程时隐藏控制台窗口
+- 优化：版本更新检查与版本缓存刷新策略
+- 优化：桌面端固定端口被占用时自动回退随机端口
+- 优化：桌面端启动时减少主题闪烁
+- 优化：Android 支持同端口切换 HTTP/HTTPS，重启失败时自动回滚
+
 ## 3.0
 - 新增：新增配置项：自动获取公网IPv6、共享公网IPv6子网、公网IPv6子网前缀
 - 优化：分享网络配置，支持识别混合自建stun节点或社区节点

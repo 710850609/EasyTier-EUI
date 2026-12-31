@@ -169,6 +169,27 @@ def compose_build_version(app_version, et_version, prerelease, suffix=None):
     return version
 
 
+def apply_release_parity(app_version, prerelease, prefix="package"):
+    """应用第二段奇偶规则。
+
+    - 预发布：第二段必须为奇数，保持原值
+    - 稳定版：第二段必须为奇数，自动 +1 变成偶数
+    """
+    app = str(app_version or "").strip()
+    m = re.fullmatch(r"(\d+)\.(\d+)", app)
+    if not m:
+        fail(prefix, "应用主版本号格式应为 X.Y: %s" % app_version)
+    major = int(m.group(1))
+    minor = int(m.group(2))
+    if prerelease:
+        if minor % 2 == 0:
+            fail(prefix, "预发布版本第二段必须为奇数: %s" % app)
+        return "%d.%d" % (major, minor)
+    if minor % 2 == 0:
+        fail(prefix, "稳定版输入版本第二段必须为奇数（将自动+1为偶数）: %s" % app)
+    return "%d.%d" % (major, minor + 1)
+
+
 def resolve_app_version(cli_value=None, prefix="package", required=True):
     load_version_defaults()
     value = _first_value(cli_value, ("EUI_APP_VERSION",), fallback="")
@@ -203,8 +224,9 @@ def resolve_build_version(cli_value=None, prefix="package", required=True,
     if not et:
         et = resolve_et_version(None)
     pre = prerelease if prerelease is not None else resolve_prerelease(None, prefix=prefix)
+    effective_app = apply_release_parity(app, pre, prefix=prefix)
     try:
-        return compose_build_version(app, et, pre)
+        return compose_build_version(effective_app, et, pre)
     except ValueError as exc:
         fail(prefix, str(exc))
 

@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:version": "node --test src/utils/version.test.mjs"
   },
   "dependencies": {
     "@codemirror/legacy-modes": "^6.5.2",

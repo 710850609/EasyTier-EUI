@@ -49,11 +49,13 @@ jobs:
     outputs:
       version: ${{ steps.resolve.outputs.version }}
       app_version: ${{ steps.resolve.outputs.app_version }}
+      changelog_version: ${{ steps.resolve.outputs.changelog_version }}
       et_version: ${{ steps.resolve.outputs.et_version }}
       prerelease: ${{ steps.resolve.outputs.prerelease }}
       android_version_code: ${{ steps.resolve.outputs.android_version_code }}
       publish_release: ${{ steps.resolve.outputs.publish_release }}
       draft_release: ${{ steps.resolve.outputs.draft_release }}
+      release_notes: ${{ steps.notes.outputs.release_notes }}
     steps:
       - uses: actions/checkout@v7
       - name: Resolve unified versions
@@ -93,6 +95,16 @@ jobs:
             echo "- ref: ${{ github.ref }}"
             echo "- event: ${{ github.event_name }}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Extract release notes from CHANGELOG
+        id: notes
+        run: |
+          set -euo pipefail
+          python3 tools/ci/release_notes.py \
+            --app-version "${{ steps.resolve.outputs.changelog_version }}" \
+            --prerelease "${{ steps.resolve.outputs.prerelease }}" \
+            --github-output
+          echo "- release_notes: extracted from CHANGELOG.md" >> "$GITHUB_STEP_SUMMARY"
 
   build-frontend:
     needs: [version-info]
@@ -455,22 +467,26 @@ jobs:
           draft: ${{ needs.version-info.outputs.draft_release == 'true' }}
           body: |
             EasyTier-EUI ${{ needs.version-info.outputs.version }} (EasyTier ${{ needs.version-info.outputs.et_version }})
+
+            ${{ needs.version-info.outputs.release_notes }}
           files: release/*
           fail_on_unmatched_files: true
-          generate_release_notes: true
+          generate_release_notes: false
 
       - name: Push FnDepot
         if: ${{ needs.version-info.outputs.publish_release == 'true' && needs.version-info.outputs.prerelease == 'false' && needs.version-info.outputs.draft_release == 'false' }}
         env:
           GH_TOKEN: ${{ secrets.FNDEPOT_TOKEN }}
           NEW_VERSION: ${{ needs.version-info.outputs.version }}
+          RELEASE_NOTES: ${{ needs.version-info.outputs.release_notes }}
         run: |
           set -euo pipefail
           test -n "$GH_TOKEN"
+          test -n "$RELEASE_NOTES"
           gh workflow run update-version.yml \
             --repo "710850609/FnDepot" \
             -f app_name="EasyTier-EUI" \
             -f new_version="$NEW_VERSION" \
             -f download_url_amd64="https://github.com/710850609/EasyTier-EUI/releases/download/$NEW_VERSION/EasyTier-EUI-fnos-x86_64-$NEW_VERSION.fpk" \
             -f download_url_aarch64="https://github.com/710850609/EasyTier-EUI/releases/download/$NEW_VERSION/EasyTier-EUI-fnos-aarch64-$NEW_VERSION.fpk" \
-            -f changelog="EasyTier-EUI $NEW_VERSION"
+            -f changelog="$RELEASE_NOTES"
