@@ -356,7 +356,11 @@ impl Dispatcher {
             {
                 response.headers.insert(
                     "Set-Cookie".to_string(),
-                    auth::token_cookie_header(&token, state.token_ttl, state.https_enabled),
+                    auth::token_cookie_header(
+                        &token,
+                        state.token_ttl,
+                        auth::effective_https_enabled(&state, &req.env),
+                    ),
                 );
             }
         }
@@ -408,7 +412,7 @@ impl Dispatcher {
         .with_header("X-Auth-Required", "1")
         .with_header(
             "Set-Cookie",
-            auth::clear_token_cookie_header(state.https_enabled),
+            auth::clear_token_cookie_header(auth::effective_https_enabled(state, &req.env)),
         );
         Err(err)
     }

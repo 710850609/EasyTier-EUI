@@ -180,6 +180,21 @@ Description: EasyTier-EUI headless backend (Rust, embedded frontend, Process bac
         """#!/bin/sh
 [ -n "${IPKG_INSTROOT}" ] || {
   [ -x /etc/init.d/easytier-eui ] && /etc/init.d/easytier-eui enable
+  if command -v uci >/dev/null 2>&1; then
+    if [ -z "$(uci -q get uhttpd.main.config)" ]; then
+      uci -q delete uhttpd.easytier_eui
+      uci set uhttpd.easytier_eui='httpauth'
+      uci set uhttpd.easytier_eui.prefix='/cgi-bin/easytier-eui'
+      uci set uhttpd.easytier_eui.username='root'
+      uci set uhttpd.easytier_eui.password='$p$root'
+      uci -q del_list uhttpd.main.httpauth='easytier_eui'
+      uci add_list uhttpd.main.httpauth='easytier_eui'
+      uci commit uhttpd
+      [ -x /etc/init.d/uhttpd ] && /etc/init.d/uhttpd restart
+    else
+      echo "WARN: uhttpd.main.config is customized; add '/cgi-bin/easytier-eui:root:$p$root' to it manually." >&2
+    fi
+  fi
 }
 exit 0
 """,
@@ -189,6 +204,12 @@ exit 0
         """#!/bin/sh
 [ -n "${IPKG_INSTROOT}" ] || {
   [ -x /etc/init.d/easytier-eui ] && /etc/init.d/easytier-eui stop
+  if command -v uci >/dev/null 2>&1; then
+    uci -q del_list uhttpd.main.httpauth='easytier_eui'
+    uci -q delete uhttpd.easytier_eui
+    uci commit uhttpd
+    [ -x /etc/init.d/uhttpd ] && /etc/init.d/uhttpd restart
+  fi
 }
 exit 0
 """,

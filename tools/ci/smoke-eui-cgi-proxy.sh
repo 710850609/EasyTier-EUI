@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Smoke CGI -> UDS proxy using the packaged eui binary:
-# start `eui serve` with TCP + UDS, then call the CGI wrapper to fetch
+# start `eui serve` in UDS-only mode, then call the CGI wrapper to fetch
 # index.html, static assets, API and trailing-slash redirect.
 set -euo pipefail
 
@@ -20,8 +20,7 @@ cleanup() {
 trap cleanup EXIT
 
 SOCK="$WORK/easytier-eui.sock"
-EUI_HOME="$WORK" EUI_HOST=127.0.0.1 EUI_PORT="$PORT" \
-  EUI_SOCKET="$SOCK" EUI_BASE_URI="$BASE_URI" \
+EUI_HOME="$WORK" EUI_SOCKET="$SOCK" EUI_BASE_URI="$BASE_URI" \
   "$EUI_BIN" serve > "$WORK/server.log" 2>&1 &
 PID=$!
 
@@ -37,6 +36,11 @@ for _ in $(seq 1 100); do
 done
 if [ "$ok" != "1" ]; then
   echo "eui serve did not create UDS $SOCK:" >&2
+  cat "$WORK/server.log" >&2
+  exit 1
+fi
+if grep -q "eui serve listening on" "$WORK/server.log"; then
+  echo "UDS-only mode must not start TCP listener:" >&2
   cat "$WORK/server.log" >&2
   exit 1
 fi
@@ -57,7 +61,7 @@ exec "$EUI_BIN" cgi-proxy
 EOF
     chmod +x "$wrapper"
   fi
-  REQUEST_URI="$BASE_URI$info${query:+?$query}" SCRIPT_NAME="$BASE_URI" PATH_INFO="$info" QUERY_STRING="$query" \
+  REQUEST_METHOD=GET REQUEST_URI="$BASE_URI$info${query:+?$query}" SCRIPT_NAME="$BASE_URI" PATH_INFO="$info" QUERY_STRING="$query" \
     HTTP_HOST="127.0.0.1:$PORT" REMOTE_ADDR="127.0.0.1" \
     "$wrapper" > "$WORK/cgi.out"
   grep -qi '^Status: 200 OK' "$WORK/cgi.out"

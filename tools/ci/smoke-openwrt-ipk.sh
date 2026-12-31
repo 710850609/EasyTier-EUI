@@ -63,9 +63,12 @@ grep -q 'procd_set_param command /opt/easytier-eui/eui serve' "$ROOT/etc/init.d/
 grep -q 'EUI_HOME=/opt/easytier-eui' "$ROOT/etc/init.d/easytier-eui" || fail "init EUI_HOME missing"
 ENV_LINES="$(grep -c '^[[:space:]]*procd_set_param env ' "$ROOT/etc/init.d/easytier-eui" || true)"
 [ "$ENV_LINES" = "1" ] || fail "init must call procd_set_param env once (got $ENV_LINES; repeated calls overwrite env table)"
-for token in 'EUI_HOME=/opt/easytier-eui' 'EUI_HOST=' 'EUI_PORT=' 'EUI_LOG_LEVEL=' 'EUI_SOCKET=/var/run/easytier-eui.sock'; do
+for token in 'EUI_HOME=/opt/easytier-eui' 'EUI_LOG_LEVEL=' 'EUI_SOCKET=/var/run/easytier-eui.sock'; do
   grep -q "$token" "$ROOT/etc/init.d/easytier-eui" || fail "init env missing: $token"
 done
+if grep -qE 'EUI_HOST=|EUI_PORT=' "$ROOT/etc/init.d/easytier-eui"; then
+  fail "init must not set EUI_HOST/EUI_PORT (UDS-only)"
+fi
 grep -q 'ln -sf "/usr/bin/' "$ROOT/etc/init.d/easytier-eui" || fail "init external core link missing"
 if grep -q 'procd_set_param env EUI_FRONTEND_DIR' "$ROOT/etc/init.d/easytier-eui"; then
   fail "init must not set EUI_FRONTEND_DIR (frontend is embedded)"
@@ -88,6 +91,8 @@ done
 
 # Run package binary smoke (serve + API + embedded frontend; no data/frontend).
 bash "$(dirname "$0")/smoke-linux-eui.sh" "$ROOT/opt/easytier-eui/eui"
+
+grep -q 'uhttpd.easytier_eui' "$CTL/postinst" || fail "postinst missing uhttpd Basic Auth setup"
 
 # --- optional LuCI JS view package ----------------------------------------
 if [ -n "$LUCI_IPK" ]; then

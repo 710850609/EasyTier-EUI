@@ -58,6 +58,8 @@ def main():
           "eui Makefile must not enable FFI/core-host on OpenWrt")
     check("./files/easytier-eui.cgi $(1)/www/cgi-bin/easytier-eui" in eui_mk,
           "eui Makefile must install /www/cgi-bin/easytier-eui CGI entry")
+    check("uhttpd.easytier_eui" in eui_mk and "easytier_eui.prefix='/cgi-bin/easytier-eui'" in eui_mk,
+          "eui Makefile postinst must configure uhttpd Basic Auth for /cgi-bin/easytier-eui")
     check("Package/eui/conffiles" in eui_mk and "/etc/config/easytier-eui" in eui_mk,
           "eui package must own /etc/config/easytier-eui conffiles")
     check("EUI_BUNDLE_CORE?=1" in eui_mk and "EUI_BUNDLE_CORE=0" in eui_mk,
@@ -83,10 +85,12 @@ def main():
                      if line.strip().startswith("procd_set_param env ")]
         check(len(env_lines) == 1
               and all(token in env_lines[0] for token in
-                      ("EUI_HOME=/opt/easytier-eui", "EUI_HOST=", "EUI_PORT=",
-                       "EUI_LOG_LEVEL=", "EUI_SOCKET=/var/run/easytier-eui.sock")),
-              "init must pass EUI_HOME/EUI_HOST/EUI_PORT/EUI_LOG_LEVEL/EUI_SOCKET in one "
+                      ("EUI_HOME=/opt/easytier-eui", "EUI_LOG_LEVEL=",
+                       "EUI_SOCKET=/var/run/easytier-eui.sock")),
+              "init must pass EUI_HOME/EUI_LOG_LEVEL/EUI_SOCKET in one "
               "procd_set_param env call (repeated calls overwrite the env table)")
+        check("EUI_HOST=" not in init and "EUI_PORT=" not in init,
+              "init must not set EUI_HOST/EUI_PORT (UDS-only)")
         check("EUI_SOCKET=/var/run/easytier-eui.sock" in init,
               "init must enable UDS gateway at /var/run/easytier-eui.sock")
         check("ln -sf" in init and "/usr/bin/" in init and "easytier-core" in init
@@ -103,9 +107,10 @@ def main():
     if config_path.is_file():
         cfg = read(config_path)
         for token in ("config easytier-eui 'main'", "option enabled '1'",
-                      "option host '0.0.0.0'", "option port '15666'",
                       "option log_level 'warn'"):
             check(token in cfg, "UCI config missing: %s" % token)
+        check("option host" not in cfg and "option port" not in cfg,
+              "UCI config must not define host/port (UDS-only)")
 
     # --- LuCI package ------------------------------------------------------
     luci_mk = read(LUCI / "Makefile")
@@ -129,11 +134,11 @@ def main():
 
     if js_path.is_file():
         js = read(js_path)
-        for token in ("'require view'", "'require ui'", "'require fs'",
-                      "view.extend", "window.open", "/etc/config/easytier-eui",
-                      "E('iframe'", "'/cgi-bin/easytier-eui/'"):
+        for token in ("'require view'", "'require ui'",
+                      "view.extend", "E('iframe'", "'/cgi-bin/easytier-eui/'"):
             check(token in js, "LuCI JS view missing: %s" % token)
-        for forbidden in ("luci-compat", "luci.dispatcher", "<%", "template("):
+        for forbidden in ("window.open", "fs.read", "poll.add",
+                          "luci-compat", "luci.dispatcher", "<%", "template("):
             check(forbidden not in js, "LuCI JS view contains forbidden token: %s" % forbidden)
         run_syntax(["node", "--check"], js_path, "LuCI JS view")
 
@@ -208,6 +213,8 @@ def main():
         check("usr/lib/lua" not in pkg_py, "package-openwrt.py must not emit Lua LuCI files")
         check("easytier-eui.cgi" in pkg_py and "www/cgi-bin/easytier-eui" in pkg_py,
               "package-openwrt.py must install /www/cgi-bin/easytier-eui CGI entry")
+        check("uhttpd.easytier_eui" in pkg_py and "/cgi-bin/easytier-eui" in pkg_py,
+              "package-openwrt.py must configure uhttpd Basic Auth for /cgi-bin/easytier-eui")
 
     for rel in ("tools/ci/smoke-openwrt-ipk.sh", "tools/ci/smoke-linux-eui.sh"):
         path = ROOT / rel

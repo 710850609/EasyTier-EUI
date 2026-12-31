@@ -47,7 +47,9 @@ INSTALL_ZH = """EasyTier-EUI OpenWrt 安装说明
 
 4. 安装后访问
    - LuCI 菜单：Services -> EasyTier-EUI
-   - 默认端口：15666
+   - 首次访问会弹出浏览器 Basic Auth 认证框，用户名 root，密码为路由器系统 root 密码
+   - 请确保 root 已设置密码；root 密码为空时 uhttpd 不会启用该保护
+   - 不再使用独立端口 15666；入口统一为 /cgi-bin/easytier-eui/
    - 服务管理：/etc/init.d/easytier-eui restart|stop|start
 
 5. 说明
@@ -83,7 +85,12 @@ This archive contains packages for the matching OpenWrt release and architecture
 
 4. Access after installation
    - LuCI menu: Services -> EasyTier-EUI
-   - Default port: 15666
+   - First access prompts for browser Basic Auth: user root, password is the
+     router system root password
+   - Make sure root has a password; uhttpd will not enforce this protection
+     when the root password is empty
+   - Standalone port 15666 is no longer used; the single entry point is
+     /cgi-bin/easytier-eui/
    - Service: /etc/init.d/easytier-eui restart|stop|start
 
 5. Notes

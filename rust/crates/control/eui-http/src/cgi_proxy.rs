@@ -109,6 +109,9 @@ pub fn write_proxy_request<W: Write>(
     if !remote.is_empty() && !remote.contains('\r') && !remote.contains('\n') {
         write!(writer, "x-real-ip: {remote}\r\n")?;
     }
+    if env_get(env, "HTTPS").eq_ignore_ascii_case("on") {
+        write!(writer, "x-forwarded-proto: https\r\n")?;
+    }
     write!(
         writer,
         "Content-Length: {}\r\nConnection: close\r\n\r\n",
@@ -118,8 +121,10 @@ pub fn write_proxy_request<W: Write>(
     writer.flush()
 }
 
-/// 解析 UDS 返回的 HTTP/1.1 响应并转换为统一 `Response`。
-pub fn read_proxy_response<R: BufRead>(reader: &mut R) -> io::Result<Response> {
+type ProxyResponseHead = (u16, Vec<(String, String)>, bool, Option<usize>);
+
+/// 解析 UDS 返回的 HTTP/1.1 响应头与状态，body 由调用方流式转发。
+fn read_proxy_response_head<R: BufRead>(reader: &mut R) -> io::Result<ProxyResponseHead> {
     let mut line = String::new();
     if reader.read_line(&mut line)? == 0 {
         return Err(io::Error::new(
@@ -167,12 +172,17 @@ pub fn read_proxy_response<R: BufRead>(reader: &mut R) -> io::Result<Response> {
     let len = headers
         .iter()
         .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
-        .and_then(|(_, v)| v.trim().parse::<usize>().ok())
-        .unwrap_or(0);
+        .and_then(|(_, v)| v.trim().parse::<usize>().ok());
+    Ok((status, headers, chunked, len))
+}
+
+/// 解析 UDS 返回的 HTTP/1.1 响应并转换为统一 `Response`（测试用，会缓冲 body）。
+pub fn read_proxy_response<R: BufRead>(reader: &mut R) -> io::Result<Response> {
+    let (status, headers, chunked, len) = read_proxy_response_head(reader)?;
     let mut data = Vec::new();
     if chunked {
         loop {
-            line.clear();
+            let mut line = String::new();
             if reader.read_line(&mut line)? == 0 {
                 break;
             }
@@ -199,7 +209,7 @@ pub fn read_proxy_response<R: BufRead>(reader: &mut R) -> io::Result<Response> {
             let mut crlf = [0u8; 2];
             reader.read_exact(&mut crlf)?;
         }
-    } else if len > 0 {
+    } else if let Some(len) = len {
         if len > MAX_RESPONSE_BYTES {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -252,10 +262,70 @@ pub fn run_proxy_from_env(socket_path: &Path) -> io::Result<()> {
     stream.set_write_timeout(Some(std::time::Duration::from_secs(30)))?;
     write_proxy_request(&env, &body, &mut stream)?;
     let mut reader = BufReader::new(stream);
-    let response = read_proxy_response(&mut reader)?;
+    let (status, headers, chunked, len) = read_proxy_response_head(&mut reader)?;
     let stdout = io::stdout();
     let mut lock = stdout.lock();
-    crate::cgi::write_cgi(&response, &mut lock)
+    let cgi_headers = crate::cgi::finalize_headers(&crate::response::Response {
+        status,
+        headers: headers.into_iter().collect(),
+        body: Body::Empty,
+    });
+    write!(
+        lock,
+        "Status: {} {}\r\n",
+        status,
+        crate::http_wire::status_reason(status)
+    )?;
+    for (k, v) in cgi_headers {
+        if k.eq_ignore_ascii_case("content-length")
+            || k.eq_ignore_ascii_case("transfer-encoding")
+            || k.eq_ignore_ascii_case("connection")
+        {
+            continue;
+        }
+        write!(lock, "{k}: {v}\r\n")?;
+    }
+    write!(lock, "\r\n")?;
+    if chunked {
+        let mut line = String::new();
+        loop {
+            line.clear();
+            if reader.read_line(&mut line)? == 0 {
+                break;
+            }
+            let size_str = line
+                .trim_end_matches(['\r', '\n'])
+                .split(';')
+                .next()
+                .unwrap_or("")
+                .trim();
+            let size = usize::from_str_radix(size_str, 16)
+                .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "bad chunk size"))?;
+            if size == 0 {
+                break;
+            }
+            let mut buf = vec![0u8; 65536];
+            let mut left = size;
+            while left > 0 {
+                let n = left.min(buf.len());
+                reader.read_exact(&mut buf[..n])?;
+                lock.write_all(&buf[..n])?;
+                left -= n;
+            }
+            let mut crlf = [0u8; 2];
+            reader.read_exact(&mut crlf)?;
+        }
+    } else if let Some(len) = len {
+        let mut buf = vec![0u8; 65536];
+        let mut left = len;
+        while left > 0 {
+            let n = left.min(buf.len());
+            reader.read_exact(&mut buf[..n])?;
+            lock.write_all(&buf[..n])?;
+            left -= n;
+        }
+    }
+    lock.flush()
 }
 
 /// 供直接用 HTTP/1.1 流测试的辅助：把统一 `Response` 写成 HTTP 响应再解析回来。

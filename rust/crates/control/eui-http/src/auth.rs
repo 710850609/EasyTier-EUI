@@ -137,6 +137,16 @@ pub fn clamp_ttl(ttl: i64) -> i64 {
     ttl.clamp(MIN_TOKEN_TTL_SECONDS, MAX_TOKEN_TTL_SECONDS)
 }
 
+pub fn effective_https_enabled(state: &crate::dispatcher::AuthState, env: &Env) -> bool {
+    let forwarded = env_get(env, "HTTP_X_FORWARDED_PROTO")
+        .split(',')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .eq_ignore_ascii_case("https");
+    state.https_enabled || forwarded
+}
+
 pub fn token_cookie_header(token: &str, ttl: i64, https_enabled: bool) -> String {
     let secure = if https_enabled { "; Secure" } else { "" };
     format!("{TOKEN_COOKIE_NAME}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={ttl}{secure}")

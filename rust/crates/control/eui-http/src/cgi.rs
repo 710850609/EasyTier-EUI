@@ -61,7 +61,7 @@ fn has_header(headers: &[(String, String)], name: &str) -> bool {
 }
 
 /// 构造终态响应头（对齐 `fill_headers`）：CORS + 文件/JSON 头 + 显式响应头。
-fn finalize_headers(response: &Response) -> Vec<(String, String)> {
+pub fn finalize_headers(response: &Response) -> Vec<(String, String)> {
     let mut headers: Vec<(String, String)> = Vec::new();
     for (k, v) in CORS_HEADERS {
         if !response

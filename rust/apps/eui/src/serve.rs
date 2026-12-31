@@ -220,9 +220,9 @@ pub fn run_serve_cli() -> ExitCode {
     eui_platform::signal::install_shutdown_handler().ok();
 
     // 可选 Unix Socket 网关（`eui.toml` `[server].socket` 或 `EUI_SOCKET`）。
-    // 与 TCP 监听并存：TCP 负责独立端口访问，UDS 负责同源 CGI 代理转发。
+    // OpenWrt UDS-only 形态：启用 UDS 后等待退出，不再监听任何 TCP 端口。
     #[cfg(unix)]
-    let uds_server = if let Some(sock) = file_cfg.socket.clone() {
+    if let Some(sock) = file_cfg.socket.clone() {
         let base_uri = file_cfg.base_uri.clone().unwrap_or_else(|| {
             if eui_platform::env::is_fn_system() {
                 layout.gateway_prefix()
@@ -249,26 +249,16 @@ pub fn run_serve_cli() -> ExitCode {
             }
         });
         let server = eui_http::UnixHttpServer::new(dispatcher);
-        let path = std::path::PathBuf::from(&sock);
-        let thread = std::thread::Builder::new()
-            .name("eui-http-uds".to_string())
-            .spawn(move || {
-                let result = server.serve(&path, shutdown);
-                let _ = watcher.join();
-                if let Err(e) = result {
-                    eprintln!("serve unix error: {e}");
-                }
-            });
-        match thread {
-            Ok(t) => Some(t),
+        let result = server.serve(std::path::Path::new(&sock), shutdown);
+        let _ = watcher.join();
+        return match result {
+            Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
-                eprintln!("serve unix spawn error: {e}");
-                return ExitCode::FAILURE;
+                eprintln!("serve unix error: {e}");
+                ExitCode::FAILURE
             }
-        }
-    } else {
-        None
-    };
+        };
+    }
     #[cfg(not(unix))]
     if file_cfg.socket.is_some() {
         eprintln!("serve error: Unix socket gateway is not supported on this platform");
@@ -310,10 +300,6 @@ pub fn run_serve_cli() -> ExitCode {
                 std::thread::sleep(Duration::from_millis(50));
             }
             server.stop();
-            #[cfg(unix)]
-            if let Some(t) = uds_server {
-                let _ = t.join();
-            }
             ExitCode::SUCCESS
         }
         Err(e) => {
