@@ -75,13 +75,20 @@ pub fn ensure_cert(
     if let Some(parent) = key_path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    std::fs::write(cert_path, &ck.cert_pem).map_err(|e| e.to_string())?;
-    std::fs::write(key_path, &ck.key_pem).map_err(|e| e.to_string())?;
+    std::fs::write(cert_path, &ck.cert_pem).map_err(|e| {
+        tracing::error!("生成 HTTPS 自签证书失败: {e}");
+        e.to_string()
+    })?;
+    std::fs::write(key_path, &ck.key_pem).map_err(|e| {
+        tracing::error!("生成 HTTPS 自签证书失败: {e}");
+        e.to_string()
+    })?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(key_path, std::fs::Permissions::from_mode(0o600));
     }
+    tracing::info!("HTTPS 自签证书已生成: {}", cert_path.display());
     Ok(ck)
 }
 

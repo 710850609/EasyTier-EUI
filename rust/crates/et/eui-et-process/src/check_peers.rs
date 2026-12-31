@@ -133,17 +133,29 @@ pub fn check_peers_with_options(
     let portal = format!("127.0.0.1:{rpc_port}");
     let name = random_string(16);
     let secret = random_string(16);
+    tracing::info!("启动检测进程，RPC端口: {rpc_port}");
 
     let argv = cmd::check_core_cmd(core, &portal, &name, &secret, uris);
     let args: Vec<&str> = argv[1..].iter().map(|s| s.as_str()).collect();
-    let core_pid = spawn::spawn_detached(&argv[0], &args)?;
+    let core_pid = match spawn::spawn_detached(&argv[0], &args) {
+        Ok(pid) => {
+            tracing::info!("检测进程启动成功");
+            pid
+        }
+        Err(e) => {
+            tracing::info!("进程启动失败: {e}");
+            return Err(e.into());
+        }
+    };
     let _cleanup = ProcessCleanup(core_pid);
+    tracing::info!("等待 RPC 服务就绪 ({portal})...");
 
     // TCP 探测 RPC 就绪（默认最多 10s；进程提前退出立即判失败返回全部 fail）
     let rpc_deadline = Instant::now() + opts.rpc_ready_timeout;
     let mut rpc_ready = false;
     while Instant::now() < rpc_deadline {
         if !pid::is_alive(core_pid) {
+            tracing::info!("进程已退出");
             return Ok(PeerCheckResult {
                 success: BTreeMap::new(),
                 fail: uris.to_vec(),
@@ -178,6 +190,7 @@ pub fn check_peers_with_options(
             fail: uris.to_vec(),
         });
     }
+    tracing::info!("RPC 服务已就绪");
 
     let start = Instant::now();
     let mut last = PeerCheckResult {
@@ -190,15 +203,31 @@ pub fn check_peers_with_options(
         }
         let argv = cmd::peer_check_cmd(cli, &portal);
         let args: Vec<&str> = argv[1..].iter().map(|s| s.as_str()).collect();
-        if let Ok(Some(out)) = command::run_cmd_timeout(&argv[0], &args, opts.cli_timeout) {
-            if out.status.success() {
+        match command::run_cmd_timeout(&argv[0], &args, opts.cli_timeout) {
+            Ok(Some(out)) if out.status.success() => {
                 let s = String::from_utf8_lossy(&out.stdout);
                 let result = parse_peer_check(&s, uris)?;
+                tracing::debug!(
+                    "节点检测结果: success={} fail={}",
+                    result.success.len(),
+                    result.fail.len()
+                );
                 let done = result.fail.is_empty();
                 last = result;
                 if done || start.elapsed() >= max_wait {
                     return Ok(last);
                 }
+                tracing::info!("继续检测未连接节点");
+            }
+            Ok(Some(out)) => {
+                let stderr = String::from_utf8_lossy(&out.stderr);
+                tracing::info!("检测命令执行失败: {}", stderr.trim());
+            }
+            Ok(None) => {
+                tracing::info!("检测命令超时");
+            }
+            Err(e) => {
+                tracing::info!("检测命令执行失败: {e}");
             }
         }
         if start.elapsed() >= max_wait {

@@ -185,6 +185,7 @@ impl ActionRouter {
                 let profile = check_profile(&self.layout, &profile, true, req.lang)?;
                 let id = InstanceId::from_profile(&profile).map_err(server_error)?;
                 if svc.status_by_profile(&profile) {
+                    tracing::info!("{profile} 配置运行中，停止服务...");
                     svc.stop(&id).map_err(server_error)?;
                 }
                 let autostart = et_run_info::get(&self.layout, &profile)
@@ -202,6 +203,7 @@ impl ActionRouter {
                     let _ = std::fs::remove_file(&rollback);
                 }
                 et_run_info::remove(&self.layout, &profile);
+                tracing::info!("已删除配置: {profile}");
                 Ok(ok(Value::Null))
             }
             "rename" => {
@@ -210,6 +212,7 @@ impl ActionRouter {
                 let old_profile = check_profile(&self.layout, &old_raw, true, req.lang)?;
                 let new_profile = check_profile(&self.layout, &new_raw, false, req.lang)?;
                 if old_profile == new_profile {
+                    tracing::warn!("新旧名称一致，跳过重命名: {old_profile}");
                     return Ok(ok(json!({
                         "name": new_profile.replace(".toml", ""),
                         "profile": new_profile,
@@ -238,6 +241,7 @@ impl ActionRouter {
                         return Err(server_error(e));
                     }
                 }
+                tracing::info!("重命名配置: {old_profile} -> {new_profile}");
                 Ok(ok(json!({
                     "name": new_profile.replace(".toml", ""),
                     "profile": new_profile,
@@ -318,6 +322,7 @@ impl ActionRouter {
             while self.layout.et_config_file(&profile).exists() {
                 count += 1;
                 profile = format!("{base}-{count}.toml");
+                tracing::info!("存在同名配置，尝试使用配置名称: {profile}");
             }
         }
         let svc = InstanceService::new(&self.layout, &self.facade);
@@ -403,26 +408,48 @@ impl ActionRouter {
             "stop" => {
                 let profile = not_empty(req, "profile", "validate.profile_required")?;
                 let id = instance_id(&profile, req.lang)?;
-                svc.stop(&id).map_err(server_error)?;
+                if let Err(e) = svc.stop(&id) {
+                    tracing::error!("停止服务失败: profile={profile}: {e}");
+                    return Err(server_error(e));
+                }
+                tracing::info!("服务已停止: profile={profile}");
                 Ok(ok(Value::Null))
             }
             "start" => {
                 let profile = not_empty(req, "profile", "validate.profile_required")?;
                 let id = instance_id(&profile, req.lang)?;
                 match svc.start(&id) {
-                    Ok(()) => Ok(ok(Value::Null)),
-                    Err(CoreError::ProfileNotFound(_)) => Err(ApiError::biz(message(
-                        req.lang,
-                        "service.config_not_found",
-                        &[],
-                    ))),
-                    Err(e) => Err(server_error(e)),
+                    Ok(()) => {
+                        tracing::info!("服务已启动: profile={profile}");
+                        Ok(ok(Value::Null))
+                    }
+                    Err(CoreError::ProfileNotFound(_)) => {
+                        tracing::warn!("启动服务失败，配置不存在: profile={profile}");
+                        Err(ApiError::biz(message(
+                            req.lang,
+                            "service.config_not_found",
+                            &[],
+                        )))
+                    }
+                    Err(e) => {
+                        tracing::error!("启动服务失败: profile={profile}: {e}");
+                        Err(server_error(e))
+                    }
                 }
             }
             "restart" => {
                 let profile = not_empty(req, "profile", "validate.profile_required")?;
                 let msg = message(req.lang, "service.config_not_found", &[]);
                 let outcome = svc.restart_with_rollback(&profile, &msg);
+                if outcome.success {
+                    tracing::info!("服务已重启: profile={profile}");
+                } else {
+                    tracing::warn!(
+                        "服务重启失败: profile={profile} rollback={} error={:?}",
+                        outcome.rollback,
+                        outcome.error
+                    );
+                }
                 Ok(ok(json!({
                     "success": outcome.success,
                     "rollback": outcome.rollback,
@@ -540,6 +567,7 @@ impl ActionRouter {
                     .unwrap_or_else(|| "error".to_string());
                 et_run_info::set_log_level(&self.layout, &level);
                 let parsed = LogLevel::parse(&level).unwrap_or(LogLevel::Error);
+                tracing::info!("设置内核日志级别: {level}");
                 self.facade.change_log_level(parsed).map_err(server_error)?;
                 Ok(ok(Value::Null))
             }
@@ -704,6 +732,7 @@ fn check_profile(
         )));
     }
     let normalized = eui_domain::validate_profile(profile).map_err(|_| {
+        tracing::warn!("配置名称无效: profile={profile}");
         ApiError::biz(message(
             lang,
             "config.invalid_name",

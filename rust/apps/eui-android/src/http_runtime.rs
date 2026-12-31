@@ -5,12 +5,16 @@
 //! `(server, https_enabled)`；便于桌面单测验证同端口重启行为。
 
 use std::io;
+use std::net::SocketAddr;
 use std::time::Duration;
 
 use eui_http::{HttpServer, ServerShutdown};
 
 /// Android 沿用 Python `EUI_RUN_PORT` 固定端口。
 pub const ANDROID_HTTP_PORT: u16 = 15666;
+
+const RESTART_ATTEMPTS: u32 = 30;
+const RESTART_RETRY_DELAY: Duration = Duration::from_millis(50);
 
 #[derive(Debug, Clone)]
 pub struct HttpRuntimeConfig {
@@ -23,6 +27,7 @@ pub struct HttpRuntimeConfig {
 pub struct ManagedHttp {
     config: HttpRuntimeConfig,
     https_enabled: bool,
+    server: Option<HttpServer>,
     shutdown: Option<ServerShutdown>,
 }
 
@@ -32,46 +37,119 @@ impl ManagedHttp {
         F: FnMut() -> io::Result<(HttpServer, bool)>,
     {
         let (server, https_enabled) = build()?;
+        let current = server.clone();
         let (addr, shutdown) = server.start_managed(&config.host, config.port)?;
         let mut config = config;
         config.port = addr.port();
         Ok(Self {
             config,
             https_enabled,
+            server: Some(current),
             shutdown: Some(shutdown),
         })
     }
 
-    /// 停止旧监听器并重建同一 host/port（端口释放前的瞬时竞争做短重试）。
-    pub fn restart<F>(&mut self, mut build: F) -> io::Result<()>
+    /// 停止旧监听器并按新配置重建同一 host/port（端口释放前的瞬时竞争做短重试）。
+    ///
+    /// 新配置构建失败时旧监听保持不变；若新配置绑定失败则回滚旧监听并返回错误，
+    /// 避免重启失败后 Web 服务彻底不可用。
+    pub fn restart<F>(&mut self, build: F) -> io::Result<()>
     where
         F: FnMut() -> io::Result<(HttpServer, bool)>,
     {
+        self.restart_impl(
+            build,
+            |server, host, port| server.start_managed(host, port),
+            RESTART_ATTEMPTS,
+            RESTART_RETRY_DELAY,
+        )
+    }
+
+    fn restart_impl<F, B>(
+        &mut self,
+        mut build: F,
+        mut bind: B,
+        attempts: u32,
+        retry_delay: Duration,
+    ) -> io::Result<()>
+    where
+        F: FnMut() -> io::Result<(HttpServer, bool)>,
+        B: FnMut(HttpServer, &str, u16) -> io::Result<(SocketAddr, ServerShutdown)>,
+    {
+        let attempts = attempts.max(1);
+        // 先构建新配置：构建失败不应打断现有监听。
+        let (new_server, new_https) = build()?;
+        let old_server = self.server.clone();
+        let old_https = self.https_enabled;
+        let host = self.config.host.clone();
+        let port = self.config.port;
         self.stop_listener();
+
         let mut last_err: Option<io::Error> = None;
-        for attempt in 0..30 {
-            let (server, https_enabled) = build()?;
-            match server.start_managed(&self.config.host, self.config.port) {
+        for attempt in 0..attempts {
+            match bind(new_server.clone(), &host, port) {
                 Ok((addr, shutdown)) => {
                     self.config.port = addr.port();
-                    self.https_enabled = https_enabled;
+                    self.https_enabled = new_https;
+                    self.server = Some(new_server);
                     self.shutdown = Some(shutdown);
                     return Ok(());
                 }
                 Err(e) => {
                     last_err = Some(e);
-                    if attempt < 29 {
-                        std::thread::sleep(Duration::from_millis(100));
+                    if attempt + 1 < attempts {
+                        std::thread::sleep(retry_delay);
                     }
                 }
             }
         }
-        Err(last_err
-            .unwrap_or_else(|| io::Error::new(io::ErrorKind::AddrInUse, "restart bind failed")))
+        let new_err = last_err
+            .unwrap_or_else(|| io::Error::new(io::ErrorKind::AddrInUse, "restart bind failed"));
+
+        // 新配置绑定失败：回滚到此前可用的监听配置。
+        if let Some(old_server) = old_server {
+            let mut restore_err: Option<io::Error> = None;
+            for attempt in 0..attempts {
+                match bind(old_server.clone(), &host, port) {
+                    Ok((addr, shutdown)) => {
+                        self.config.port = addr.port();
+                        self.https_enabled = old_https;
+                        self.server = Some(old_server);
+                        self.shutdown = Some(shutdown);
+                        return Err(io::Error::new(
+                            new_err.kind(),
+                            format!(
+                                "restart bind failed: {new_err}; rolled back to previous listener"
+                            ),
+                        ));
+                    }
+                    Err(e) => {
+                        restore_err = Some(e);
+                        if attempt + 1 < attempts {
+                            std::thread::sleep(retry_delay);
+                        }
+                    }
+                }
+            }
+            self.server = None;
+            self.https_enabled = false;
+            let restore_err = restore_err
+                .map(|e| e.to_string())
+                .unwrap_or_else(|| "rollback bind failed".to_string());
+            return Err(io::Error::new(
+                new_err.kind(),
+                format!("restart bind failed: {new_err}; rollback failed: {restore_err}"),
+            ));
+        }
+
+        self.server = None;
+        self.https_enabled = false;
+        Err(new_err)
     }
 
     pub fn stop(&mut self) {
         self.stop_listener();
+        self.server = None;
         self.https_enabled = false;
     }
 
@@ -90,7 +168,7 @@ impl ManagedHttp {
     }
 
     pub fn https_enabled(&self) -> bool {
-        self.https_enabled
+        self.shutdown.is_some() && self.https_enabled
     }
 }
 
@@ -105,7 +183,7 @@ mod tests {
     use super::*;
     use eui_http::dispatcher::{Dispatcher, NullHandler};
     use std::io::{Read, Write};
-    use std::net::{SocketAddr, TcpListener, TcpStream};
+    use std::net::{TcpListener, TcpStream};
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
@@ -215,6 +293,109 @@ mod tests {
             "stop 后端口应可重新绑定: {:?}",
             rebound.err()
         );
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn restart_build_failure_keeps_previous_listener() {
+        let dir = temp_dir("build-fail");
+        std::fs::write(dir.join("index.html"), "<html>keep</html>").unwrap();
+        let dispatcher = Dispatcher::new(
+            dir.to_string_lossy().into_owned(),
+            "/",
+            Arc::new(NullHandler),
+        );
+        let config = HttpRuntimeConfig {
+            frontend_dir: dir.to_string_lossy().into_owned(),
+            base_uri: "/".to_string(),
+            host: "127.0.0.1".to_string(),
+            port: 0,
+        };
+        let mut runtime = ManagedHttp::start(config, move || {
+            Ok((HttpServer::new(dispatcher.clone()), false))
+        })
+        .unwrap();
+        let port = runtime.port();
+        let addr: SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
+        let before = http_get(addr, "/index.html");
+        assert!(before.starts_with("HTTP/1.1 200 OK"), "{before}");
+
+        let err = runtime
+            .restart(|| Err(io::Error::other("build failed")))
+            .unwrap_err();
+        assert!(err.to_string().contains("build failed"), "{err}");
+        assert_eq!(runtime.port(), port);
+        assert!(!runtime.https_enabled());
+        let after = http_get(addr, "/index.html");
+        assert!(after.starts_with("HTTP/1.1 200 OK"), "{after}");
+        assert!(after.contains("<html>keep</html>"));
+
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn restart_bind_failure_rolls_back_previous_listener() {
+        let dir = temp_dir("bind-fail");
+        std::fs::write(dir.join("index.html"), "<html>rollback</html>").unwrap();
+        let frontend = dir.to_string_lossy().into_owned();
+        let config = HttpRuntimeConfig {
+            frontend_dir: frontend.clone(),
+            base_uri: "/".to_string(),
+            host: "127.0.0.1".to_string(),
+            port: 0,
+        };
+        let mut runtime = ManagedHttp::start(config, move || {
+            Ok((
+                HttpServer::new(Dispatcher::new(
+                    frontend.clone(),
+                    "/",
+                    Arc::new(NullHandler),
+                )),
+                false,
+            ))
+        })
+        .unwrap();
+        let port = runtime.port();
+        let addr: SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
+
+        // 新配置绑定持续失败 → 应回滚旧监听，端口仍可服务。
+        let mut calls = 0usize;
+        let err = runtime
+            .restart_impl(
+                || {
+                    Ok((
+                        HttpServer::new(Dispatcher::new(
+                            dir.to_string_lossy().into_owned(),
+                            "/",
+                            Arc::new(NullHandler),
+                        )),
+                        true,
+                    ))
+                },
+                |server, host, bind_port| {
+                    calls += 1;
+                    if calls <= 2 {
+                        Err(io::Error::new(
+                            io::ErrorKind::AddrInUse,
+                            "simulated bind failure",
+                        ))
+                    } else {
+                        server.start_managed(host, bind_port)
+                    }
+                },
+                2,
+                Duration::ZERO,
+            )
+            .unwrap_err();
+        assert!(err.to_string().contains("rolled back"), "{err}");
+        assert_eq!(calls, 3, "新配置重试 2 次失败后回滚旧监听");
+        assert_eq!(runtime.port(), port);
+        assert!(!runtime.https_enabled());
+        let resp = http_get(addr, "/index.html");
+        assert!(resp.starts_with("HTTP/1.1 200 OK"), "{resp}");
+        assert!(resp.contains("<html>rollback</html>"));
+
+        runtime.stop();
         cleanup(&dir);
     }
 }

@@ -17,6 +17,7 @@ pub fn run_cli(action: Option<&str>) -> ExitCode {
         return ExitCode::FAILURE;
     };
     let layout = crate::layout::layout_from_env();
+    eui_platform::logging::init_logging_default(&layout.log_dir(), "info");
     match action {
         "status" => match fnos::status(&layout) {
             Ok(code) => ExitCode::from(code as u8),

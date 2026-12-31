@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 /// 构建隐藏控制台窗口的命令：Windows 加 `CREATE_NO_WINDOW`，避免 GUI 进程
 /// （如 eui-desktop，无控制台）派生控制台子进程时闪出黑窗；其他平台原样返回。
 pub fn hidden_command(program: &Path) -> Command {
+    #[cfg_attr(not(windows), allow(unused_mut))]
     let mut cmd = Command::new(program);
     #[cfg(windows)]
     {

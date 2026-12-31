@@ -1,6 +1,7 @@
 //! 设置服务（对齐 `backend/actions/settings.py`）。
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use eui_config::settings::AppSettings;
@@ -37,6 +38,22 @@ const LOG_KEEP_NAMES: [&str; 5] = [
     "easytier_py_crash.log",
     "easytier_py_stderr.log",
 ];
+
+/// 进程级 HTTPS 能力开关。桌面壳等纯 HTTP 宿主可关闭，避免 `sys_info` 上报与实际不符。
+static HTTPS_RUNTIME_SUPPORTED: AtomicBool = AtomicBool::new(true);
+
+pub fn set_https_runtime_supported(supported: bool) {
+    HTTPS_RUNTIME_SUPPORTED.store(supported, Ordering::SeqCst);
+}
+
+/// 当前进程/平台是否支持由 EUI 自身提供 HTTPS（桌面纯 HTTP 宿主、飞牛、OpenWrt 均不支持）。
+pub fn https_supported_now() -> bool {
+    HTTPS_RUNTIME_SUPPORTED.load(Ordering::SeqCst)
+        && https_supported(
+            eui_platform::env::is_fn_system(),
+            eui_platform::env::is_openwrt(),
+        )
+}
 
 pub struct SettingsService<'a> {
     layout: &'a Layout,
@@ -82,6 +99,7 @@ impl<'a> SettingsService<'a> {
 
         let settings = self.load_settings();
         let fn_system = eui_platform::env::is_fn_system();
+        let https_supported = https_supported_now();
 
         let mut all = serde_json::Map::new();
         let mut insert = |k: &str, v: Value| {
@@ -147,10 +165,10 @@ impl<'a> SettingsService<'a> {
         );
         insert("access_token_ttl", json!(self.auth.get_token_ttl()));
         insert("is_local", json!(eui_http::auth::is_local_ip(client_ip)));
-        insert("https_available", json!(!fn_system));
+        insert("https_available", json!(https_supported));
         insert(
             "https_enabled",
-            json!(!fn_system && settings.https_enabled.unwrap_or(false)),
+            json!(https_supported && settings.https_enabled.unwrap_or(false)),
         );
 
         match keys {
@@ -178,7 +196,13 @@ impl<'a> SettingsService<'a> {
             .et_version
             .clone()
             .filter(|s| !s.trim().is_empty())
-            .or_else(|| self.facade.get_version().ok())
+            .or_else(|| match self.facade.get_version() {
+                Ok(ver) => Some(ver),
+                Err(e) => {
+                    tracing::error!("获取内核版本失败: {e}");
+                    None
+                }
+            })
             .unwrap_or_default();
         match ver.find('-') {
             Some(idx) if idx > 0 => ver[..idx].to_string(),
@@ -201,9 +225,14 @@ impl<'a> SettingsService<'a> {
         let upper = raw.to_uppercase();
         let lower = upper.to_lowercase();
         // 运行时热重载 tracing EnvFilter（对齐 log_util.set_log_level），未初始化时静默忽略。
-        let _ = eui_platform::logging::set_log_level(&lower);
-        self.update_settings(|s| s.log_level = Some(lower))
+        let reloaded = eui_platform::logging::set_log_level(&lower);
+        self.update_settings(|s| s.log_level = Some(lower.clone()))
             .map_err(|e| ApiError::new(500, e.to_string()))?;
+        if reloaded {
+            tracing::info!("易组网日志级别已设置为 {lower}");
+        } else {
+            tracing::warn!("易组网日志级别已保存为 {lower}，但当前进程热重载未生效");
+        }
         Ok(Value::Null)
     }
 
@@ -237,6 +266,7 @@ impl<'a> SettingsService<'a> {
             let size = format_size(total_bytes);
             message(lang, "settings.log_deleted", &[("size", &size)])
         };
+        tracing::info!("清理日志完成，共 {total_bytes} 字节");
         Ok(Value::String(msg))
     }
 
@@ -257,6 +287,7 @@ impl<'a> SettingsService<'a> {
         let zip_path = download_dir.join(&zip_name);
         let entries = zip::collect_files(&log_path);
         if let Err(e) = zip::write_zip_stored(&zip_path, &entries) {
+            tracing::warn!("打包日志文件失败: {e}");
             let _ = std::fs::remove_file(&zip_path);
             return Err(ApiError::biz(message(
                 lang,
@@ -264,6 +295,7 @@ impl<'a> SettingsService<'a> {
                 &[("error", &e.to_string())],
             )));
         }
+        tracing::info!("已打包日志文件: {}", zip_path.display());
         Ok(Response::download(zip_path, zip_name, "application/zip"))
     }
 
@@ -276,11 +308,15 @@ impl<'a> SettingsService<'a> {
             let size = format_size(total_bytes);
             message(lang, "settings.cache_deleted", &[("size", &size)])
         };
+        tracing::info!("清理缓存完成，共 {total_bytes} 字节");
         Ok(Value::String(msg))
     }
 
     pub fn release_eui_config(&self, lang: Lang) -> Result<Value, ApiError> {
-        if eui_platform::env::is_fn_system() {
+        if !eui_config_release_supported(
+            eui_platform::env::is_fn_system(),
+            eui_platform::env::is_openwrt(),
+        ) {
             return Err(ApiError::biz(message(
                 lang,
                 "settings.current_system_not_support",
@@ -290,6 +326,7 @@ impl<'a> SettingsService<'a> {
         let path = self.layout.base().join("eui.toml");
         let path_str = path.to_string_lossy().to_string();
         if path.exists() {
+            tracing::info!("释放 eui.toml 配置跳过（文件已存在）: {path_str}");
             return Ok(Value::String(message(
                 lang,
                 "settings.eui_config_file_exists",
@@ -305,6 +342,7 @@ impl<'a> SettingsService<'a> {
             use std::os::unix::fs::PermissionsExt;
             let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o666));
         }
+        tracing::info!("已释放 eui.toml 配置: {path_str}");
         Ok(Value::String(message(
             lang,
             "settings.eui_config_released",
@@ -354,6 +392,7 @@ impl<'a> SettingsService<'a> {
             _ => {}
         })
         .map_err(|e| ApiError::new(500, e.to_string()))?;
+        tracing::info!("更新设置: {key}={enabled}");
         Ok(Value::Null)
     }
 
@@ -368,8 +407,9 @@ impl<'a> SettingsService<'a> {
         } else {
             DEFAULT_APP_NOTIFY_LEVEL.to_string()
         };
-        self.update_settings(|s| s.update_notify_app_level = Some(level))
+        self.update_settings(|s| s.update_notify_app_level = Some(level.clone()))
             .map_err(|e| ApiError::new(500, e.to_string()))?;
+        tracing::info!("更新应用更新通知级别: {level}");
         Ok(Value::Null)
     }
 
@@ -378,7 +418,8 @@ impl<'a> SettingsService<'a> {
             Some(v) => truthy(v),
             None => false,
         };
-        if eui_platform::env::is_fn_system() {
+        if !https_supported_now() {
+            tracing::warn!("当前平台不支持 HTTPS");
             return Err(ApiError::biz(message(
                 lang,
                 "settings.current_system_not_support",
@@ -394,6 +435,7 @@ impl<'a> SettingsService<'a> {
                 &opts,
                 true,
             ) {
+                tracing::error!("生成 HTTPS 自签证书失败: {error}");
                 return Err(ApiError::biz(message(
                     lang,
                     "settings.https_cert_failed",
@@ -403,10 +445,12 @@ impl<'a> SettingsService<'a> {
         }
         self.update_settings(|s| s.https_enabled = Some(enabled))
             .map_err(|e| ApiError::new(500, e.to_string()))?;
+        tracing::info!("更新 HTTPS 设置: enabled={enabled}");
         Ok(json!({ "enabled": enabled }))
     }
 
     pub fn shutdown(&self, lang: Lang) -> Value {
+        tracing::info!("收到应用关闭请求");
         json!({
             "status": "success",
             "message": message(lang, "settings.shutting_down", &[]),
@@ -414,6 +458,7 @@ impl<'a> SettingsService<'a> {
     }
 
     pub fn restart_web(&self, lang: Lang) -> Value {
+        tracing::info!("收到重启 Web 服务请求");
         json!({
             "status": "success",
             "message": message(lang, "settings.restarting", &[]),
@@ -460,10 +505,20 @@ fn app_notify_level(settings: &AppSettings) -> String {
 }
 
 fn platform_name() -> &'static str {
-    if eui_platform::env::is_fn_system() {
+    platform_name_for(
+        eui_platform::env::is_fn_system(),
+        eui_platform::env::is_android(),
+        eui_platform::env::is_openwrt(),
+    )
+}
+
+fn platform_name_for(fn_system: bool, android: bool, openwrt: bool) -> &'static str {
+    if fn_system {
         "trim"
-    } else if eui_platform::env::is_android() {
+    } else if android {
         "android"
+    } else if openwrt {
+        "openwrt"
     } else if cfg!(target_os = "windows") {
         "win32"
     } else if cfg!(target_os = "macos") {
@@ -473,6 +528,14 @@ fn platform_name() -> &'static str {
     } else {
         std::env::consts::OS
     }
+}
+
+fn https_supported(fn_system: bool, openwrt: bool) -> bool {
+    !fn_system && !openwrt
+}
+
+fn eui_config_release_supported(fn_system: bool, openwrt: bool) -> bool {
+    !fn_system && !openwrt
 }
 
 fn install_path(layout: &Layout) -> String {
@@ -576,5 +639,33 @@ mod tests {
         assert_eq!(app_notify_level(&s), "stable");
         s.update_notify_app_level = Some("stable".into());
         assert_eq!(app_notify_level(&s), "stable");
+    }
+
+    #[test]
+    fn platform_name_precedence() {
+        assert_eq!(platform_name_for(true, true, true), "trim");
+        assert_eq!(platform_name_for(false, true, true), "android");
+        assert_eq!(platform_name_for(false, false, true), "openwrt");
+        let expected_os = if cfg!(target_os = "windows") {
+            "win32"
+        } else if cfg!(target_os = "macos") {
+            "darwin"
+        } else if cfg!(target_os = "linux") {
+            "linux"
+        } else {
+            std::env::consts::OS
+        };
+        assert_eq!(platform_name_for(false, false, false), expected_os);
+    }
+
+    #[test]
+    fn capability_matrix_matches_platform_policy() {
+        assert!(!https_supported(true, false));
+        assert!(!https_supported(false, true));
+        assert!(https_supported(false, false));
+
+        assert!(!eui_config_release_supported(true, false));
+        assert!(!eui_config_release_supported(false, true));
+        assert!(eui_config_release_supported(false, false));
     }
 }

@@ -215,6 +215,7 @@ pub fn get_client_ip(env: &Env) -> String {
 
 pub fn is_local_client(env: &Env) -> bool {
     let ip = get_client_ip(env);
+    tracing::debug!("请求客户端 IP: {ip}");
     if ip.is_empty() || ip == "@" {
         return false;
     }

@@ -48,6 +48,9 @@ fn ensure_instance_name(toml: &str, name: &str) -> Result<String, CoreError> {
     if current == name {
         return Ok(toml.to_string());
     }
+    if !current.is_empty() && current != "default" {
+        tracing::warn!("配置中的instance_name参数和实际指定值不一致，已覆盖为指定值【{name}】");
+    }
     doc["instance_name"] = toml_edit::value(name);
     Ok(doc.to_string())
 }
@@ -92,6 +95,7 @@ impl EtAdapter for FfiAdapter {
     }
 
     fn stop_network(&self, instance: &InstanceId) -> Result<(), CoreError> {
+        tracing::info!("stop_network {}", instance.profile());
         let all = self.collect_network_infos_raw()?;
         let keep: Vec<String> = all
             .keys()
@@ -141,6 +145,7 @@ impl EtAdapter for FfiAdapter {
 
     fn change_log_level(&self, _level: LogLevel) -> Result<(), CoreError> {
         // FFI 模式不支持改变日志级别（对齐 `ffi_adapter.change_log_level`）。
+        tracing::debug!("FFI 模式不支持调整内核日志级别，已忽略请求");
         Ok(())
     }
 
@@ -198,6 +203,7 @@ impl TunFdInjection for FfiAdapter {
         let mut errors: Vec<String> = Vec::new();
         for name in instances {
             if let Err(e) = self.set_tun_fd(&name, fd) {
+                tracing::warn!("set_tun_fd_all failed for {name}: {e}");
                 errors.push(format!("{name}: {e}"));
             }
         }
@@ -223,7 +229,9 @@ impl TunFdInjection for FfiAdapter {
         };
         drop(st);
         for name in instances {
-            let _ = self.set_tun_fd(&name, 0);
+            if let Err(e) = self.set_tun_fd(&name, 0) {
+                tracing::warn!("detach_tun_fd_all failed for {name}: {e}");
+            }
         }
         Ok(())
     }
@@ -236,15 +244,27 @@ impl FfiAdapter {
         raw_toml: &str,
         instance: &InstanceId,
     ) -> Result<(), CoreError> {
+        tracing::info!("start_network {}", instance.profile());
         let toml_str = ensure_instance_name(raw_toml, instance.profile())?;
-        self.parse_config(&toml_str)?;
-        self.run_network_instance(&toml_str)?;
+        if let Err(e) = self.parse_config(&toml_str) {
+            tracing::error!("start_network failed: {e}");
+            return Err(e);
+        }
+        if let Err(e) = self.run_network_instance(&toml_str) {
+            tracing::error!("start_network failed: {e}");
+            let cleanup = self.retain_network_instance(&[]);
+            if let Err(cleanup_err) = cleanup {
+                tracing::warn!("cleanup failed instance failed: {cleanup_err}");
+            }
+            return Err(e);
+        }
         self.invalidate_cache();
         self.state
             .lock()
             .map_err(|_| CoreError::FfiCallFailed("state lock poisoned".into()))?
             .instances
             .insert(instance.profile().to_string());
+        tracing::info!("Instance '{}' started via FFI", instance.profile());
         Ok(())
     }
 
@@ -297,6 +317,7 @@ fn check_peers_with_name(
     );
 
     if adapter.parse_config(&toml_config).is_err() {
+        tracing::warn!("check_peers: parse_config failed for temp instance {random_name}");
         return Ok(PeerCheckResult {
             success: BTreeMap::new(),
             fail: uris.to_vec(),
@@ -310,6 +331,7 @@ fn check_peers_with_name(
     };
 
     if adapter.run_network_instance(&toml_config).is_err() {
+        tracing::warn!("check_peers: run_network_instance failed for temp instance {random_name}");
         return Ok(PeerCheckResult {
             success: BTreeMap::new(),
             fail: uris.to_vec(),

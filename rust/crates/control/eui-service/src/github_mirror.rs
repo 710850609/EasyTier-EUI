@@ -43,6 +43,7 @@ pub fn get_proxy_urls(layout: &Layout, refresh: bool) -> Vec<Value> {
                 let create = obj.get("create_time").and_then(|v| v.as_u64()).unwrap_or(0);
                 if let Some(arr) = obj.get("sources").and_then(|v| v.as_array()) {
                     if !arr.is_empty() && now.saturating_sub(create) < PROXY_CACHE_TTL_MS {
+                        tracing::info!("使用缓存代理列表: {arr:?}");
                         return arr.clone();
                     }
                 }
@@ -53,8 +54,10 @@ pub fn get_proxy_urls(layout: &Layout, refresh: bool) -> Vec<Value> {
     let mut urls = query_dns_txt(DNS_TXT_DOMAIN, DNS_TIMEOUT);
     urls.retain(|u| u.starts_with("http://") || u.starts_with("https://"));
     if urls.is_empty() {
+        tracing::warn!("DNS TXT 查询返回空，使用默认加速地址");
         urls = FALLBACK_PROXY_URLS.iter().map(|s| s.to_string()).collect();
     }
+    tracing::info!("获取到GitHub 加速地址: {urls:?}");
     urls.push(String::new()); // 直连候选
 
     let ok = detect_proxy_urls(
@@ -64,6 +67,7 @@ pub fn get_proxy_urls(layout: &Layout, refresh: bool) -> Vec<Value> {
         Duration::from_secs(PROXY_CHECK_TIMEOUT_SECS),
         Duration::from_secs(THROUGHPUT_TIMEOUT_SECS),
     );
+    tracing::debug!("GitHub加速地址检测结果: {ok:?}");
 
     if !ok.is_empty() {
         let cache = json!({ "sources": ok, "create_time": now });

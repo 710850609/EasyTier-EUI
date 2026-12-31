@@ -192,6 +192,7 @@ dependencies = [
  "libc",
  "serde_json",
  "toml_edit",
+ "tracing",
 ]
 
 [[package]]
@@ -207,6 +208,7 @@ dependencies = [
  "jni",
  "serde_json",
  "toml_edit",
+ "tracing",
 ]
 
 [[package]]
@@ -236,6 +238,7 @@ name = "eui-domain"
 version = "0.1.0"
 dependencies = [
  "thiserror 2.0.24",
+ "tracing",
 ]
 
 [[package]]
@@ -245,6 +248,7 @@ dependencies = [
  "eui-domain",
  "serde",
  "serde_json",
+ "tracing",
 ]
 
 [[package]]
@@ -259,6 +263,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "toml_edit",
+ "tracing",
 ]
 
 [[package]]
@@ -273,6 +278,7 @@ dependencies = [
  "rand",
  "serde",
  "serde_json",
+ "tracing",
 ]
 
 [[package]]
@@ -288,6 +294,7 @@ dependencies = [
  "rustls",
  "serde_json",
  "sha2",
+ "tracing",
 ]
 
 [[package]]

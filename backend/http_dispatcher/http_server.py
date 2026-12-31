@@ -255,6 +255,9 @@ def _configure_tls(server: ThreadedHTTPServer) -> None:
     if run_configs.is_fn_system():
         logging.info("飞牛系统不启用 HTTPS，回退为纯 HTTP 服务")
         return
+    if run_configs.is_openwrt():
+        logging.info("OpenWrt 由 uhttpd 提供 HTTPS，跳过内置 HTTPS")
+        return
     from utils import app_settings, https_cert
     if not app_settings.get('https_enabled', False):
         logging.info("HTTPS 未启用，回退为纯 HTTP 服务")
@@ -320,6 +323,9 @@ def serve_forever(http_server:ThreadedHTTPServer) -> None:
 def restart() -> Optional[ThreadedHTTPServer]:
     """重启当前 HTTP 服务：停止旧服务并重建，以应用最新的 HTTPS 配置。"""
     global _current_server
+    if run_configs.is_openwrt():
+        logging.info("OpenWrt 由 uhttpd 托管，跳过重启内置 Web 服务")
+        return _current_server
     old = _current_server
     old_thread = _current_serve_thread
     if old is not None:

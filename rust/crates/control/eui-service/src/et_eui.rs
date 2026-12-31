@@ -49,14 +49,17 @@ impl EtEuiService {
                     .unwrap_or(0);
             if !refresh {
                 if diff < RELEASE_CACHE_TTL_MS {
+                    tracing::info!("上次刷新时间距离当前时间仅隔 {diff} ms, 直接返回上次刷新结果");
                     return strip_if_needed(info.clone(), no_assets);
                 }
+                tracing::info!("release 缓存已过期 {diff} ms, 返回旧数据并后台刷新");
                 spawn_bg_refresh(self.layout.clone());
                 return strip_if_needed(info.clone(), no_assets);
             }
         }
 
         if !refresh {
+            tracing::info!("release 缓存不存在, 返回空数据并后台刷新");
             spawn_bg_refresh(self.layout.clone());
             return empty_release_info();
         }
@@ -273,6 +276,7 @@ fn refresh_release_cache(layout: &Layout) -> Value {
     let mut fetched = match fetch_release_info(layout) {
         Some(info) => info,
         None => {
+            tracing::info!("沿用磁盘旧缓存，避免覆盖有效数据");
             return cached.unwrap_or_else(empty_release_info);
         }
     };
@@ -288,6 +292,7 @@ fn refresh_release_cache(layout: &Layout) -> Value {
     };
     if !has_data(&fetched) {
         if let Some(c) = cached.as_ref().filter(|c| has_data(c)) {
+            tracing::warn!("本次获取结果为空，保留磁盘旧缓存");
             return c.clone();
         }
     }
@@ -297,12 +302,15 @@ fn refresh_release_cache(layout: &Layout) -> Value {
             .and_then(|c| c.get("stars"))
             .filter(|s| s.as_i64().map(|n| n != 0).unwrap_or(false))
         {
+            tracing::info!("本次 stars 获取失败，沿用旧值 stars={stars}");
             if let Some(obj) = fetched.as_object_mut() {
                 obj.insert("stars".into(), stars.clone());
             }
         }
     }
-    let _ = write_pretty_json(&cache_file, &fetched);
+    if let Err(e) = write_pretty_json(&cache_file, &fetched) {
+        tracing::warn!("写入 release 缓存失败: {e}");
+    }
     fetched
 }
 
@@ -351,10 +359,21 @@ fn fetch_release_info(layout: &Layout) -> Option<Value> {
                 obj.insert("stars".into(), json!(stars));
             }
         }
+    } else {
+        tracing::warn!("获取仓库 stars 失败，本次仅刷新 release 信息");
     }
 
-    let releases = get_api_with_layout(layout, EUI_RELEASES_API).ok()?;
-    let arr = releases.as_array()?;
+    let releases = match get_api_with_layout(layout, EUI_RELEASES_API) {
+        Ok(v) => v,
+        Err(e) => {
+            tracing::warn!("获取 GitHub release 信息失败: {e}");
+            return None;
+        }
+    };
+    let Some(arr) = releases.as_array() else {
+        tracing::warn!("获取 GitHub release 信息失败: 返回内容不是数组");
+        return None;
+    };
     let mut total_download: i64 = 0;
     for item in arr {
         let is_prerelease = item
@@ -500,10 +519,14 @@ fn do_update(layout: &Layout, task: &UpdateTask, ver_tag: &str, lang: Lang) -> R
             // Legacy Python fnOS package layout.
             let backend_path = app_root.join("backend");
             let frontend_path = app_root.join("frontend");
+            tracing::info!("更新backend： {}", backend_path.display());
             copy_tree(&app_dir.join("backend"), &backend_path)?;
             task.update_progress(92, Some(&message(lang, "update.updating_frontend", &[])));
+            tracing::info!("更新frontend： {}", frontend_path.display());
             copy_tree(&app_dir.join("frontend"), &frontend_path)?;
             task.update_progress(97, Some(&message(lang, "update.installing_deps", &[])));
+            tracing::info!("安装依赖完成");
+            tracing::info!("更新到 {ver_tag} 版本完成");
             let pip = backend_path.join(".venv").join("bin").join("pip");
             let wheels = backend_path.join("wheels");
             let reqs = backend_path.join("requirements-base.txt");
@@ -577,6 +600,7 @@ fn do_update(layout: &Layout, task: &UpdateTask, ver_tag: &str, lang: Lang) -> R
             std::fs::create_dir_all(&app_path).map_err(|e| e.to_string())?;
             std::fs::write(&script_path, script.replace('\n', "\r\n"))
                 .map_err(|e| e.to_string())?;
+            tracing::info!("执行升级脚本：{} upgrade.bat", app_path.display());
 
             task.update_progress(
                 97,
@@ -591,6 +615,7 @@ fn do_update(layout: &Layout, task: &UpdateTask, ver_tag: &str, lang: Lang) -> R
                 .stderr(std::process::Stdio::null());
             strip_upgrade_env(&mut cmd);
             cmd.spawn().map_err(|e| e.to_string())?;
+            tracing::info!("升级脚本已脱离当前进程启动，即将退出当前进程");
             task.set_completed(Some(&message(lang, "update.completed", &[])));
             schedule_self_exit();
             Ok(())
@@ -619,6 +644,7 @@ fn do_update(layout: &Layout, task: &UpdateTask, ver_tag: &str, lang: Lang) -> R
             let script = unix_upgrade_script(&app_path, &current_exe, restart_args);
             std::fs::create_dir_all(&app_path).map_err(|e| e.to_string())?;
             std::fs::write(&script_path, script).map_err(|e| e.to_string())?;
+            tracing::info!("执行升级脚本：sh {} ...", script_path.display());
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
@@ -648,6 +674,7 @@ fn do_update(layout: &Layout, task: &UpdateTask, ver_tag: &str, lang: Lang) -> R
                 }
             }
             cmd.spawn().map_err(|e| e.to_string())?;
+            tracing::info!("升级脚本已脱离当前进程启动，即将退出当前进程");
             task.set_completed(Some(&message(lang, "update.completed", &[])));
             schedule_self_exit();
             Ok(())
@@ -1489,6 +1516,7 @@ where
     };
     let download_file = layout.download_dir().join(&file_name);
     if download_file.exists() {
+        tracing::debug!("已存在缓存:{}", download_file.display());
         return Ok(download_file);
     }
     let url = if download_url.is_empty() {
@@ -1496,9 +1524,11 @@ where
     } else {
         download_url.to_string()
     };
+    tracing::debug!("不存在缓存，开始下载 {url}");
     download_release_file_with_layout(layout, &url, &download_file, &file_name, |p, _d| {
         progress(p);
     })?;
+    tracing::debug!("已下载： {}", download_file.display());
     Ok(download_file)
 }
 
@@ -1512,17 +1542,23 @@ fn merge_lite_tar_gz(
         .download_temp_dir()
         .join(format!("tar-merge-{}", now_ms()));
     let _ = std::fs::remove_dir_all(&temp_dir);
+    tracing::info!("解压: {} -> {}", lite_package.display(), temp_dir.display());
     extract_tar_gz(lite_package, &temp_dir)?;
     let root = find_update_root(&temp_dir)?;
     if !profile.is_empty() {
+        tracing::info!("内置配置文件：{profile}");
         let cfg = ConfigService::new(layout);
         let tmp_copy = cfg.share_config_path(profile).map_err(|e| e.to_string())?;
         let target = root.join("config").join(profile);
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
+        tracing::info!("复制: {}  ->  {}", tmp_copy.display(), target.display());
         std::fs::copy(&tmp_copy, &target).map_err(|e| e.to_string())?;
+    } else {
+        tracing::info!("未指定profile，不内置配置文件");
     }
+    tracing::info!("开始打包: {}", output_file.display());
     let mut entries = Vec::new();
     for entry in std::fs::read_dir(&temp_dir).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
@@ -1558,8 +1594,14 @@ fn merge_lite_package(
         .download_temp_dir()
         .join(format!("{}", now_ms() / 1000));
     let _ = std::fs::remove_dir_all(&unzip_temp_dir);
+    tracing::info!(
+        "解压: {} -> {}",
+        lite_package.display(),
+        unzip_temp_dir.display()
+    );
     zip::extract_zip(lite_package, &unzip_temp_dir).map_err(|e| e.to_string())?;
     if !profile.is_empty() {
+        tracing::info!("内置配置文件：{profile}");
         let cfg = ConfigService::new(layout);
         let tmp_copy = cfg.share_config_path(profile).map_err(|e| e.to_string())?;
         let target = unzip_temp_dir
@@ -1569,8 +1611,12 @@ fn merge_lite_package(
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
+        tracing::info!("复制: {}  ->  {}", tmp_copy.display(), target.display());
         std::fs::copy(&tmp_copy, &target).map_err(|e| e.to_string())?;
+    } else {
+        tracing::info!("未指定profile，不内置配置文件");
     }
+    tracing::info!("开始打包: {}", output_file.display());
     let entries = zip::collect_files(&unzip_temp_dir);
     zip::write_zip_deflated(output_file, &entries).map_err(|e| e.to_string())?;
     let _ = std::fs::remove_dir_all(&unzip_temp_dir);
@@ -1626,8 +1672,22 @@ fn bool_param(params: &Value, key: &str, default: bool) -> bool {
 }
 
 fn read_json(path: &Path) -> Option<Value> {
-    let text = std::fs::read_to_string(path).ok()?;
-    serde_json::from_str(&text).ok()
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) => {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                tracing::warn!("读取本地缓存失败, 忽略缓存文件 {}: {e}", path.display());
+            }
+            return None;
+        }
+    };
+    match serde_json::from_str(&text) {
+        Ok(v) => Some(v),
+        Err(e) => {
+            tracing::warn!("解析本地缓存失败, 忽略缓存文件 {}: {e}", path.display());
+            None
+        }
+    }
 }
 
 fn write_pretty_json(path: &Path, value: &Value) -> std::io::Result<()> {

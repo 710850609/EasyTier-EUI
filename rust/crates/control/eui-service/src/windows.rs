@@ -176,6 +176,7 @@ fn do_download_mgr_pro(
         "https://api.github.com/repos/EasyTier/EasyTier/releases/latest",
     )?;
     if et_version.as_str() < "2.5.0" {
+        tracing::debug!("最新release小于 2.5.0, 使用 2.5.0");
         et_version = "2.5.0".to_string();
     }
     task.update_progress(
@@ -189,7 +190,10 @@ fn do_download_mgr_pro(
     // `et_util.get_package_name('windows', 'x86_64', ver)` 文件名与 URL 均带 `v` 前缀。
     let pkg_name = format!("easytier-windows-x86_64-v{et_version}.zip");
     let et_package = download_dir.join(&pkg_name);
-    if !et_package.exists() {
+    if et_package.exists() {
+        tracing::debug!("已存在缓存:{}", et_package.display());
+    } else {
+        tracing::debug!("不存在缓存，开始下载 {}", et_package.display());
         let url = format!(
             "https://github.com/EasyTier/EasyTier/releases/download/v{et_version}/{pkg_name}"
         );
@@ -207,6 +211,7 @@ fn do_download_mgr_pro(
                 Some(&format!("{core_desc} {et_ver_clone}({detail})")),
             );
         })?;
+        tracing::debug!("已下载： {}", et_package.display());
     }
 
     task.update_progress(
@@ -230,7 +235,10 @@ fn do_download_mgr_pro(
 
     let mgr_name = format!("easytier-manager-pro-v{mgr_version}.zip");
     let mgr_package = download_dir.join(&mgr_name);
-    if !mgr_package.exists() {
+    if mgr_package.exists() {
+        tracing::debug!("已存在缓存:{}", mgr_package.display());
+    } else {
+        tracing::debug!("不存在缓存，开始下载 {}", mgr_package.display());
         let url = format!(
             "https://github.com/EasyTier/easytier-manager/releases/download/v{mgr_version}/easytier-manager-pro.zip"
         );
@@ -248,6 +256,7 @@ fn do_download_mgr_pro(
                 Some(&format!("{mgr_desc} {mgr_ver_clone}({detail})")),
             );
         })?;
+        tracing::debug!("已下载： {}", mgr_package.display());
     }
 
     task.update_progress(90, Some(&message(lang, "download.merging_package", &[])));
@@ -276,21 +285,41 @@ fn merge_mgr_package(
         .download_temp_dir()
         .join(format!("{}", now_ms() / 1000));
     let _ = std::fs::remove_dir_all(&unzip_temp_dir);
+    tracing::info!(
+        "解压: {} -> {}",
+        mgr_package.display(),
+        unzip_temp_dir.display()
+    );
     zip::extract_zip(mgr_package, &unzip_temp_dir).map_err(|e| e.to_string())?;
+    tracing::info!(
+        "解压: {} -> {}",
+        et_package.display(),
+        unzip_temp_dir.display()
+    );
     zip::extract_zip(et_package, &unzip_temp_dir).map_err(|e| e.to_string())?;
+    tracing::info!(
+        "移动: {}/easytier-windows-x86_64  ->  {}/resource",
+        unzip_temp_dir.display(),
+        unzip_temp_dir.display()
+    );
     copy_tree(
         &unzip_temp_dir.join("easytier-windows-x86_64"),
         &unzip_temp_dir.join("resource"),
     )?;
     if !profile.is_empty() {
+        tracing::info!("内置配置文件：{profile}");
         let cfg = ConfigService::new(layout);
         let tmp_copy = cfg.share_config_path(profile).map_err(|e| e.to_string())?;
         let target = unzip_temp_dir.join("config").join(profile);
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
+        tracing::info!("复制: {}  ->  {}", tmp_copy.display(), target.display());
         std::fs::copy(&tmp_copy, &target).map_err(|e| e.to_string())?;
+    } else {
+        tracing::info!("未指定profile，不内置配置文件");
     }
+    tracing::info!("开始打包: {}", output_file.display());
     let entries = zip::collect_files(&unzip_temp_dir);
     zip::write_zip_deflated(output_file, &entries).map_err(|e| e.to_string())?;
     let _ = std::fs::remove_dir_all(&unzip_temp_dir);

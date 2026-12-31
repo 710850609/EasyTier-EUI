@@ -166,6 +166,12 @@ def is_fn_system():
     kernel_version = platform.release()
     return kernel_version.lower().find('trim') != -1
 
+def is_openwrt():
+    """检查是否为 OpenWrt / iStoreOS 等衍生系统（对齐 Rust eui-platform::env::is_openwrt）。"""
+    if not sys.platform.startswith('linux'):
+        return False
+    return os.path.exists('/etc/openwrt_release')
+
 def build_version() -> str:
     return BUILD_VERSION
 

@@ -23,8 +23,8 @@ _stderr_file = None
 
 
 def _is_https_enabled() -> bool:
-    """当前运行环境是否启用 HTTPS（飞牛系统不支持）。"""
-    if run_configs.is_fn_system():
+    """当前运行环境是否启用 HTTPS（飞牛/OpenWrt 不支持内置 HTTPS）。"""
+    if run_configs.is_fn_system() or run_configs.is_openwrt():
         return False
     return app_settings.get('https_enabled', False)
 

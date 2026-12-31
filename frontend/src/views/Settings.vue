@@ -313,7 +313,7 @@
             </div>
           </template>
           <div class="collapse-content">
-            <div class="setting-row" v-if="platform !== 'trim' && platform !== 'android' && !isDocker">
+            <div class="setting-row" v-if="platform !== 'trim' && platform !== 'android' && platform !== 'openwrt' && !isDocker">
               <span class="setting-label">{{ $t('settings.specifyIpPort') }}</span>
               <var-button type="primary" size="small" @click="releaseConfig" auto-loading>
                 {{ $t('settings.releaseConfig') }}
@@ -374,7 +374,7 @@
               >
               </var-select>
             </div>
-            <div class="setting-row" v-if="platform !== 'trim'">
+            <div class="setting-row" v-if="platform !== 'trim' && platform !== 'openwrt'">
               <span class="setting-label">{{ $t('auth.restartWebService') }}</span>
               <var-button type="primary" size="small" @click="restartWebService" :loading="restartingWeb">
                 <var-icon name="restart" size="18" />

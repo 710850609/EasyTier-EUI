@@ -74,7 +74,15 @@ pub fn run_elevated(
     #[cfg(windows)]
     {
         let _ = &cwd;
-        run_elevated_windows(&program_str, args, working_dir, false)
+        let result = run_elevated_windows(&program_str, args, working_dir, false);
+        match &result {
+            Ok(pid) => {
+                tracing::info!("已通过 UAC 提权启动: {program_str} {}", args.join(" "));
+                tracing::info!("工作目录: {cwd}, PID={pid}");
+            }
+            Err(e) => tracing::warn!("{e}"),
+        }
+        result
     }
     #[cfg(target_os = "macos")]
     {
@@ -86,7 +94,9 @@ pub fn run_elevated(
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
                 .spawn()?;
-            return Ok(child.id());
+            let pid = child.id();
+            tracing::info!("已提权启动进程 PID={pid}，工作目录: {cwd}");
+            return Ok(pid);
         }
         let cmd_str = std::iter::once(shell_quote(&program_str))
             .chain(args.iter().map(|a| shell_quote(a)))
@@ -101,21 +111,30 @@ pub fn run_elevated(
             .args(["-e", &script])
             .output()?;
         if !out.status.success() {
-            return Err(io::Error::new(
+            let err = io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 format!(
                     "用户取消授权或密码错误: {}",
                     String::from_utf8_lossy(&out.stderr)
                 ),
-            ));
+            );
+            tracing::warn!("{err}");
+            return Err(err);
         }
         let pid_str = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        pid_str.parse::<u32>().map_err(|_| {
-            io::Error::new(
-                io::ErrorKind::Other,
-                format!("无法解析 osascript PID: {pid_str}"),
-            )
-        })
+        pid_str
+            .parse::<u32>()
+            .map(|pid| {
+                tracing::info!("已通过 osascript 提权启动 PID={pid}，工作目录: {cwd}");
+                pid
+            })
+            .map_err(|_| {
+                tracing::warn!("无法解析 osascript 返回的 PID: {pid_str}");
+                io::Error::new(
+                    io::ErrorKind::Other,
+                    format!("无法解析 osascript PID: {pid_str}"),
+                )
+            })
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
@@ -127,7 +146,9 @@ pub fn run_elevated(
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
                 .spawn()?;
-            return Ok(child.id());
+            let pid = child.id();
+            tracing::info!("已提权启动进程 PID={pid}，工作目录: {cwd}");
+            return Ok(pid);
         }
         let inner = format!(
             "cd {} && nohup {} > /tmp/eui_elevated.log 2>&1 & echo $!",
@@ -141,19 +162,25 @@ pub fn run_elevated(
             std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some();
         if has_display && which("pkexec").is_some() {
             if let Some(pid) = try_exec_and_parse("pkexec", &["sh", "-c", &inner]) {
+                tracing::info!("已提权启动进程 PID={pid}，工作目录: {cwd}");
                 return Ok(pid);
             }
+            tracing::warn!("通过 pkexec 提权启动失败");
         }
         let is_tty = unsafe { libc::isatty(0) == 1 };
         if which("sudo").is_some() && is_tty {
             if let Some(pid) = try_exec_and_parse("sudo", &["sh", "-c", &inner]) {
+                tracing::info!("已提权启动进程 PID={pid}，工作目录: {cwd}");
                 return Ok(pid);
             }
+            tracing::warn!("通过 sudo 提权启动失败");
         }
-        Err(io::Error::new(
+        let err = io::Error::new(
             io::ErrorKind::PermissionDenied,
             "无法提权：未安装 pkexec 或 sudo，且无可用终端/图形认证环境",
-        ))
+        );
+        tracing::warn!("{err}");
+        Err(err)
     }
     #[cfg(not(any(unix, windows)))]
     {

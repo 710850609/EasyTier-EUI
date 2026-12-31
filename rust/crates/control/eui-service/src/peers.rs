@@ -41,6 +41,11 @@ impl<'a> PeersService<'a> {
             .facade
             .check_peers(uris, Duration::from_secs(8))
             .map_err(server_error)?;
+        tracing::debug!(
+            "节点检测结果: success={} fail={}",
+            result.success.len(),
+            result.fail.len()
+        );
 
         for peer in &mut peer_list {
             let uri = peer
@@ -84,34 +89,38 @@ impl<'a> PeersService<'a> {
         };
         let config_file = self.layout.et_config_file(&file_name);
         if Path::new(&config_file).exists() {
-            if let Ok(text) = std::fs::read_to_string(&config_file) {
-                if let Ok(doc) = text.parse::<toml_edit::DocumentMut>() {
-                    if let Some(arr) = doc.get("peer").and_then(|i| i.as_array_of_tables()) {
-                        for table in arr {
-                            let Some(uri) = table
-                                .get("uri")
-                                .and_then(|v| v.as_str())
-                                .map(str::to_string)
-                            else {
-                                continue;
-                            };
-                            if !uri_set.contains(&uri) {
-                                uri_set.insert(uri.clone());
-                                peers.insert(
-                                    0,
-                                    json!({
-                                        "uri": uri,
-                                        "src_uri": uri,
-                                        "relay": -1,
-                                        "latency": -1,
-                                        "status": -1,
-                                        "owner": "",
-                                    }),
-                                );
+            match std::fs::read_to_string(&config_file) {
+                Ok(text) => match text.parse::<toml_edit::DocumentMut>() {
+                    Ok(doc) => {
+                        if let Some(arr) = doc.get("peer").and_then(|i| i.as_array_of_tables()) {
+                            for table in arr {
+                                let Some(uri) = table
+                                    .get("uri")
+                                    .and_then(|v| v.as_str())
+                                    .map(str::to_string)
+                                else {
+                                    continue;
+                                };
+                                if !uri_set.contains(&uri) {
+                                    uri_set.insert(uri.clone());
+                                    peers.insert(
+                                        0,
+                                        json!({
+                                            "uri": uri,
+                                            "src_uri": uri,
+                                            "relay": -1,
+                                            "latency": -1,
+                                            "status": -1,
+                                            "owner": "",
+                                        }),
+                                    );
+                                }
                             }
                         }
                     }
-                }
+                    Err(e) => tracing::error!("解析配置文件失败: {e}"),
+                },
+                Err(e) => tracing::error!("解析配置文件失败: {e}"),
             }
         }
         Ok(peers)
@@ -127,8 +136,12 @@ impl<'a> PeersService<'a> {
                 let _ = std::fs::create_dir_all(parent);
             }
             let _ = std::fs::write(&mark, "");
-        } else if mark.exists() {
-            let _ = std::fs::remove_file(&mark);
+            tracing::info!("启用测试节点源");
+        } else {
+            if mark.exists() {
+                let _ = std::fs::remove_file(&mark);
+            }
+            tracing::info!("禁用测试节点源");
         }
         let _ = std::fs::remove_file(self.layout.peer_check_result_file());
         let _ = std::fs::remove_file(self.layout.peer_meta_file());
@@ -164,10 +177,11 @@ impl<'a> PeersService<'a> {
             })
             .unwrap_or_default();
         let mut settings = self.load_settings();
-        settings.peer_source = Some(list);
+        settings.peer_source = Some(list.clone());
         settings
             .save(&self.layout.setting_file())
             .map_err(server_error)?;
+        tracing::info!("更新节点源: {list:?}");
         let _ = std::fs::remove_file(self.layout.peer_check_result_file());
         let _ = std::fs::remove_file(self.layout.peer_meta_file());
         let _ = self.get_public_peers(true, lang)?;
@@ -250,6 +264,9 @@ impl<'a> PeersService<'a> {
                         .and_then(|v| v.as_i64())
                         .unwrap_or(0);
                 if diff < PEER_CACHE_TTL_MS {
+                    tracing::info!(
+                        "节点元数据 {diff} ms前下载，未超过缓存时间 {PEER_CACHE_TTL_MS} ms，直接使用"
+                    );
                     return Ok(data);
                 }
             }
@@ -280,10 +297,14 @@ impl<'a> PeersService<'a> {
                 &url,
                 Duration::from_secs(10),
             )
-            .map_err(|e| ApiError::biz(message(lang, "peers.fetch_failed", &[("error", &e)])))?;
+            .map_err(|e| {
+                tracing::warn!("获取节点元数据失败: {e}");
+                ApiError::biz(message(lang, "peers.fetch_failed", &[("error", &e)]))
+            })?;
             let mut obj = crate::download::parse_json_or_string(&fetched)
                 .and_then(|v| v.as_object().map(|o| Value::Object(o.clone())))
                 .ok_or_else(|| {
+                    tracing::warn!("解析节点元数据失败: invalid peer meta json");
                     ApiError::biz(message(
                         lang,
                         "peers.fetch_failed",

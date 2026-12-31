@@ -50,8 +50,12 @@ impl EtCoreService {
             let is_fresh = cur_diff < ET_RELEASE_CACHE_TTL_MS;
             if !refresh {
                 if is_fresh {
+                    tracing::info!(
+                        "上次刷新时间距离当前时间仅隔 {cur_diff} ms, 直接返回上次刷新结果"
+                    );
                     return info.clone();
                 }
+                tracing::info!("内核 release 缓存已过期 {cur_diff} ms, 返回旧数据并后台刷新");
                 let layout = self.layout.clone();
                 std::thread::spawn(move || {
                     if let Ok(_guard) = ET_RELEASE_REFRESH_LOCK.try_lock() {
@@ -63,6 +67,7 @@ impl EtCoreService {
         }
 
         if !refresh {
+            tracing::info!("内核 release 缓存不存在, 返回空数据并后台刷新");
             let layout = self.layout.clone();
             std::thread::spawn(move || {
                 if let Ok(_guard) = ET_RELEASE_REFRESH_LOCK.try_lock() {
@@ -156,6 +161,7 @@ fn refresh_et_release_cache(layout: &Layout) -> Value {
         Some(info) => info,
         None => {
             if let Some(c) = cached.as_ref().filter(|c| has_versions(c)) {
+                tracing::info!("沿用磁盘旧缓存，避免覆盖有效数据");
                 return c.clone();
             }
             return empty_et_release_info();
@@ -163,15 +169,24 @@ fn refresh_et_release_cache(layout: &Layout) -> Value {
     };
     if !has_versions(&fetched) {
         if let Some(c) = cached.as_ref().filter(|c| has_versions(c)) {
+            tracing::warn!("本次获取结果为空，保留磁盘旧缓存");
             return c.clone();
         }
     }
-    let _ = write_pretty_json(&release_file, &fetched);
+    if let Err(e) = write_pretty_json(&release_file, &fetched) {
+        tracing::warn!("写入内核 release 缓存失败: {e}");
+    }
     fetched
 }
 
 fn fetch_et_release_info(layout: &Layout) -> Option<Value> {
-    let releases = download::get_api_with_layout(layout, ET_RELEASES_API).ok()?;
+    let releases = match download::get_api_with_layout(layout, ET_RELEASES_API) {
+        Ok(v) => v,
+        Err(e) => {
+            tracing::warn!("获取内核 GitHub release 信息失败: {e}");
+            return None;
+        }
+    };
     let arr = releases.as_array()?;
     let mut total_download: i64 = 0;
     let mut versions: Vec<Value> = Vec::new();
@@ -261,8 +276,22 @@ fn empty_et_release_info() -> Value {
 }
 
 fn read_json(path: &Path) -> Option<Value> {
-    let text = std::fs::read_to_string(path).ok()?;
-    serde_json::from_str(&text).ok()
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) => {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                tracing::warn!("读取 JSON 文件失败 {}: {e}", path.display());
+            }
+            return None;
+        }
+    };
+    match serde_json::from_str(&text) {
+        Ok(v) => Some(v),
+        Err(e) => {
+            tracing::warn!("解析 JSON 文件失败 {}: {e}", path.display());
+            None
+        }
+    }
 }
 
 fn write_pretty_json(path: &Path, value: &Value) -> std::io::Result<()> {
@@ -402,6 +431,7 @@ fn install_core_package(
     let zip_file = layout
         .download_dir()
         .join(format!("easytier-{platform}-{arch}-{et_version}.zip"));
+    tracing::info!("内核下载地址: {url}");
     task.update_progress(5, Some(&message(lang, "download.downloading_core", &[])));
     download::download_release_file_with_layout(
         layout,
@@ -430,9 +460,16 @@ fn install_core_package(
     std::fs::create_dir_all(&temp_root).map_err(|e| e.to_string())?;
     let extract_dir = temp_root.join(format!("{}", now_ms() / 1000));
     let _ = std::fs::remove_dir_all(&extract_dir);
+    tracing::info!("解压: {} -> {}", zip_file.display(), extract_dir.display());
     zip::extract_zip(&zip_file, &extract_dir).map_err(|e| e.to_string())?;
+    tracing::info!(
+        "解压完成: {} -> {}",
+        zip_file.display(),
+        extract_dir.display()
+    );
 
     let svc = InstanceService::new(layout, facade);
+    tracing::info!("停止所有服务");
     let stop_profiles = svc.stop_all().map_err(|e| e.to_string())?;
 
     task.update_progress(90, Some(&message(lang, "download.merging_package", &[])));
@@ -451,9 +488,11 @@ fn install_core_package(
     settings
         .save(&layout.setting_file())
         .map_err(|e| e.to_string())?;
+    tracing::info!("安装 {et_version} 版本成功");
 
     for profile in stop_profiles {
         if let Ok(id) = InstanceId::from_profile(&profile) {
+            tracing::info!("启动配置：{profile}");
             let _ = svc.start(&id);
         }
     }
@@ -476,6 +515,7 @@ fn install_ffi(
     // 对齐 Python `__install_ffi`：选择与内置 FFI 同版本时无需下载，删除手动安装库并清空覆盖版本。
     let builtin = facade.get_version().unwrap_or_default();
     if should_use_builtin_ffi(&builtin, et_version) {
+        tracing::info!("选择内置 FFI 版本：{et_version}，无需下载，已删除旧 FFI 文件。重启后生效");
         let manual_lib = ffi_dir.join(ffi_lib_name());
         if manual_lib.exists() {
             let _ = std::fs::remove_file(&manual_lib);
@@ -495,9 +535,11 @@ fn install_ffi(
     let url = format!(
         "https://github.com/710850609/easytier-ffi/releases/download/{ffi_version}/easytier-ffi-{platform}-{arch}-{ffi_version}.tar.gz"
     );
+    tracing::info!("FFI 下载地址: {url}");
     let download_file = layout
         .download_dir()
         .join(format!("easytier-ffi-{platform}.tar.gz"));
+    tracing::info!("FFI 保存路径: {}", download_file.display());
     let _ = std::fs::remove_file(&download_file);
     download::download_release_file_with_layout(
         layout,
@@ -535,6 +577,7 @@ fn install_ffi(
             return Err(format!("FFI .tar.gz 中未找到 {lib_name}"));
         };
         let dest = ffi_dir.join(&lib_name);
+        tracing::info!("解压完成，找到: {}", dest.display());
         if dest.exists() {
             let _ = std::fs::remove_file(&dest);
         }
@@ -554,6 +597,7 @@ fn install_ffi(
     settings
         .save(&layout.setting_file())
         .map_err(|e| e.to_string())?;
+    tracing::info!("FFI {et_version} 安装成功，重启后生效");
     Ok(())
 }
 
@@ -719,6 +763,7 @@ fn merge_core_directory(src_dir: &Path, core_dir: &Path) -> Result<(), String> {
     for entry in std::fs::read_dir(src_dir).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
         let dst = core_dir.join(entry.file_name());
+        tracing::info!("移动: {}", entry.file_name().to_string_lossy());
         move_entry(&entry.path(), &dst)?;
         #[cfg(unix)]
         {

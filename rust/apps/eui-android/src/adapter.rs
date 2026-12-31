@@ -121,6 +121,7 @@ impl AndroidState {
         let raw = self.inner.collect_network_infos_raw().unwrap_or_default();
         let agg = aggregate_vpn_info(&instances, &metas, &raw);
         if agg.ipv4_list.is_empty() {
+            tracing::debug!("vpn sync skipped: no ipv4 ready for {instances:?}");
             return;
         }
         let signature = serde_json::json!({
@@ -145,6 +146,7 @@ impl AndroidState {
         let uptime = self.min_uptime_seconds(&instances);
         let (title, mut text) = build_aggregate_notification(&instances, &agg, uptime, is_chinese);
         if !agg.conflicts.is_empty() {
+            tracing::warn!("vpn sync with subnet conflicts: {:?}", agg.conflicts);
             let list = agg
                 .conflicts
                 .iter()
@@ -160,6 +162,11 @@ impl AndroidState {
         }
         let payload = vpn_payload_json(&agg, &title, &text, &instances);
         self.bridge.start_vpn(&payload);
+        tracing::info!(
+            "synced Android VPN for {} instances: ipv4={:?}",
+            instances.len(),
+            agg.ipv4_list
+        );
     }
 
     /// 周期通知（对齐 `_kotlin_notification`）。
@@ -201,6 +208,7 @@ fn interruptible_sleep(total: Duration, stop: &AtomicBool) {
 }
 
 fn monitor_loop(state: Arc<AndroidState>, name: String, stop: Arc<AtomicBool>) {
+    tracing::info!("Monitor loop started for {name}");
     let mut cached: Option<MonitorSnapshot> = None;
     let mut last_notify: Option<Instant> = None;
     while !stop.load(Ordering::SeqCst) && state.is_active(&name) {
@@ -235,6 +243,7 @@ fn monitor_loop(state: Arc<AndroidState>, name: String, stop: Arc<AtomicBool>) {
         }
         interruptible_sleep(state.monitor_interval, &stop);
     }
+    tracing::info!("Monitor loop ended for {name}");
 }
 
 impl AndroidFfiAdapter {
@@ -273,6 +282,16 @@ impl AndroidFfiAdapter {
     }
 
     fn start_monitor(&self, name: &str) {
+        if self
+            .state
+            .monitors
+            .lock()
+            .map(|m| m.contains_key(name))
+            .unwrap_or(false)
+        {
+            tracing::warn!("Monitor already running for {name}");
+            return;
+        }
         let stop = Arc::new(AtomicBool::new(false));
         let state = Arc::clone(&self.state);
         let thread_name = name.to_string();
@@ -297,6 +316,7 @@ impl AndroidFfiAdapter {
                 })
                 .unwrap_or(None);
             drop(old);
+            tracing::info!("Monitor started for {name}");
         }
     }
 
@@ -307,6 +327,9 @@ impl AndroidFfiAdapter {
             .lock()
             .map(|mut m| m.remove(name))
             .unwrap_or(None);
+        if old.is_some() {
+            tracing::info!("Stopping monitor for {name}");
+        }
         drop(old);
     }
 

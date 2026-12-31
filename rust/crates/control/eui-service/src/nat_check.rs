@@ -122,7 +122,13 @@ pub fn result_to_json(tcp: i32, udp: i32) -> Value {
 
 /// 执行 TCP + UDP NAT 类型探测。
 pub fn check_nat(cfg: &NatCheckConfig) -> (i32, i32) {
-    (check_tcp_nat_type(cfg), check_udp_nat_type(cfg))
+    tracing::debug!("Checking TCP NAT...");
+    let tcp = check_tcp_nat_type(cfg);
+    tracing::debug!("TCP NAT Type: {}", nat_type_string(tcp));
+    tracing::debug!("Checking UDP NAT...");
+    let udp = check_udp_nat_type(cfg);
+    tracing::debug!("UDP NAT Type: {}", nat_type_string(udp));
+    (tcp, udp)
 }
 
 /// 默认真实网络探测并输出 API JSON。

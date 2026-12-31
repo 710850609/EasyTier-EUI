@@ -104,6 +104,7 @@ impl<'a> ConfigService<'a> {
         new_config: bool,
         is_running: bool,
     ) -> Result<(), CoreError> {
+        tracing::info!("保存配置: {profile}");
         let path = self.layout.et_config_file(profile);
         if !new_config && is_running && path.exists() {
             backup_rollback(&path)?;
@@ -170,6 +171,7 @@ impl<'a> ConfigService<'a> {
         raw: &str,
         is_running: bool,
     ) -> Result<(), CoreError> {
+        tracing::info!("保存配置 TOML: {profile}");
         let mut doc = parse_document(raw)?;
         let path = self.layout.et_config_file(profile);
         if is_running && path.exists() {
@@ -187,14 +189,18 @@ impl<'a> ConfigService<'a> {
     /// 删除配置（仅文件层；停服务与自启清理由调用方负责）。
     pub fn delete(&self, instance: &InstanceId) -> Result<(), CoreError> {
         let path = self.layout.et_config_file(instance.profile());
-        std::fs::remove_file(&path).map_err(CoreError::from)
+        std::fs::remove_file(&path).map_err(CoreError::from)?;
+        tracing::info!("删除配置: {}", instance.profile());
+        Ok(())
     }
 
     /// 重命名配置（`old` → `new`）。
     pub fn rename(&self, old: &InstanceId, new: &InstanceId) -> Result<(), CoreError> {
         let from = self.layout.et_config_file(old.profile());
         let to = self.layout.et_config_file(new.profile());
-        std::fs::rename(&from, &to).map_err(CoreError::from)
+        std::fs::rename(&from, &to).map_err(CoreError::from)?;
+        tracing::info!("重命名配置: {} -> {}", old.profile(), new.profile());
+        Ok(())
     }
 
     /// 复制配置到新名。
@@ -299,6 +305,7 @@ impl<'a> ConfigService<'a> {
 pub fn backup_rollback(config_path: &std::path::Path) -> Result<(), CoreError> {
     let rollback = rollback_path(config_path);
     std::fs::copy(config_path, &rollback)?;
+    tracing::info!("已备份配置: {}", rollback.display());
     Ok(())
 }
 
@@ -308,7 +315,11 @@ pub fn rollback_path(config_path: &std::path::Path) -> PathBuf {
 
 /// 解析 TOML 原始错误文本（供 action 层生成 `config.toml_parse_error` 文案）。
 pub fn parse_doc_raw(raw: &str) -> Result<DocumentMut, String> {
-    raw.parse::<DocumentMut>().map_err(|e| e.to_string())
+    raw.parse::<DocumentMut>().map_err(|e| {
+        let msg = e.to_string();
+        tracing::error!("解析 TOML 字符串失败: {msg}");
+        msg
+    })
 }
 
 fn parse_document(raw: &str) -> Result<DocumentMut, CoreError> {

@@ -5,7 +5,17 @@ use eui_config::Layout;
 use eui_domain::CoreError;
 
 pub fn load(layout: &Layout) -> EtRunFile {
-    et_run::load(&layout.et_run_file()).unwrap_or_default()
+    let path = layout.et_run_file();
+    match et_run::load(&path) {
+        Ok(data) => {
+            tracing::debug!("加载元数据: {} 条记录", data.len());
+            data
+        }
+        Err(e) => {
+            tracing::error!("加载元数据异常 {}: {e}", path.display());
+            EtRunFile::default()
+        }
+    }
 }
 
 fn save_file(layout: &Layout, data: &EtRunFile) -> Result<(), CoreError> {
@@ -27,6 +37,7 @@ pub fn get(layout: &Layout, profile: &str) -> Option<EtRunInfo> {
     }
     if layout.et_config_file(profile).exists() {
         let info = EtRunInfo::new(profile);
+        tracing::warn!("元数据不存在，生成默认数据：{profile}");
         data.insert(profile.to_string(), info.clone());
         let _ = save_file(layout, &data);
         return Some(info);
@@ -118,5 +129,7 @@ pub fn set_log_level(layout: &Layout, level: &str) {
     for info in data.values_mut() {
         info.log_level = level.to_string();
     }
-    let _ = save_file(layout, &data);
+    if let Err(e) = save_file(layout, &data) {
+        tracing::error!("保存内核日志级别元数据失败: {e}");
+    }
 }

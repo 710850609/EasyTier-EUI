@@ -34,7 +34,10 @@ fn status_with(
 ) -> std::io::Result<i32> {
     let recorded = match std::fs::read_to_string(check_file) {
         Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(STATUS_STOPPED),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            tracing::info!("文件 {} 不存在，应用未运行", check_file.display());
+            return Ok(STATUS_STOPPED);
+        }
         Err(e) => return Err(e),
     };
     let recorded = recorded.trim();
@@ -46,10 +49,16 @@ fn status_with(
         if let Some(current_boot_time) = current_boot_time {
             if (legacy_boot_time - current_boot_time).abs() < 2.0 {
                 std::fs::write(check_file, current)?;
+                tracing::info!(
+                    "检测到旧版开机时间记录 {recorded}，自升级后迁移为开机标识 {current}，判定应用运行中"
+                );
                 return Ok(STATUS_RUNNING);
             }
+            tracing::error!("旧版开机时间记录 {recorded} 与当前开机时间差超过2秒，判定应用未运行");
+            return Ok(STATUS_STOPPED);
         }
     }
+    tracing::error!("开机标识不一致（记录 {recorded}，当前 {current}），系统已重启，应用未运行");
     Ok(STATUS_STOPPED)
 }
 
@@ -59,13 +68,19 @@ pub fn start(
     instances: &InstanceService<'_>,
     stun: &StunService,
 ) -> Result<(), CoreError> {
+    tracing::info!("开始启动应用...");
     std::fs::create_dir_all(layout.config_dir())?;
     std::fs::create_dir_all(layout.data_dir())?;
     std::fs::create_dir_all(layout.log_dir())?;
     instances.start_all()?;
     stun.start_enable();
     let current = boot::boot_identity()?;
-    std::fs::write(layout.fn_check_file(), current)?;
+    std::fs::write(layout.fn_check_file(), &current)?;
+    tracing::info!(
+        "文件 {} 内容写入 {} 成功，应用启动成功",
+        layout.fn_check_file().display(),
+        current
+    );
     Ok(())
 }
 
@@ -78,7 +93,13 @@ pub fn stop(
     instances.stop_all()?;
     stun.stop_all();
     match std::fs::remove_file(layout.fn_check_file()) {
-        Ok(()) => Ok(()),
+        Ok(()) => {
+            tracing::info!(
+                "文件 {} 已删除, 应用停止成功",
+                layout.fn_check_file().display()
+            );
+            Ok(())
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(CoreError::Io(e)),
     }

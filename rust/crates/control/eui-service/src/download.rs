@@ -362,6 +362,8 @@ impl DownloadTask {
     }
 
     pub fn set_error(&self, error: &str) {
+        let id = self.inner.task_id();
+        tracing::error!("异步任务失败: {id}: {error}");
         self.inner.set_error(error);
         self.save();
     }
@@ -443,6 +445,8 @@ impl UpdateTask {
     }
 
     pub fn set_error(&self, error: &str) {
+        let id = self.inner.task_id();
+        tracing::error!("异步任务失败: {id}: {error}");
         self.inner.set_error(error);
         self.save();
     }
@@ -516,6 +520,8 @@ impl InstallCoreTask {
     }
 
     pub fn set_error(&self, error: &str) {
+        let id = self.inner.task_id();
+        tracing::error!("异步任务失败: {id}: {error}");
         self.inner.set_error(error);
         self.save();
     }
@@ -564,6 +570,7 @@ pub fn proxy_urls_from_cache(layout: &Layout) -> Vec<Value> {
         if let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(&text) {
             if let Some(sources) = obj.get("sources").and_then(|v| v.as_array()) {
                 if !sources.is_empty() {
+                    tracing::info!("使用缓存代理列表: {sources:?}");
                     let mut out = sources.clone();
                     if !out
                         .iter()
@@ -576,6 +583,7 @@ pub fn proxy_urls_from_cache(layout: &Layout) -> Vec<Value> {
             }
         }
     }
+    tracing::info!("使用缓存代理列表: 使用默认加速地址");
     vec![
         json!({ "url": "https://ghfast.top" }),
         json!({ "url": "https://gh-proxy.com" }),
@@ -626,15 +634,24 @@ pub fn get_api_with_layout(layout: &Layout, url: &str) -> Result<Value, String> 
     }
     let mut last = String::new();
     for candidate in candidates {
+        if candidate != url {
+            tracing::info!("尝试使用 API 加速地址: {candidate}");
+        }
         match agent().get(&candidate).call() {
             Ok(mut resp) => {
-                return resp
-                    .body_mut()
-                    .read_json::<Value>()
-                    .map_err(|e| format!("parse api json: {e}"));
+                return resp.body_mut().read_json::<Value>().map_err(|e| {
+                    tracing::error!("获取 API 数据失败: parse api json: {e}");
+                    format!("parse api json: {e}")
+                });
             }
-            Err(e) => last = e.to_string(),
+            Err(e) => {
+                tracing::warn!("获取 API 数据失败: {e}");
+                last = e.to_string();
+            }
         }
+    }
+    if last.is_empty() {
+        tracing::error!("无可用 API 加速地址，无法获取 GitHub API 数据");
     }
     Err(last)
 }
@@ -678,7 +695,10 @@ pub fn download_raw_file_with_layout(
                     .map_err(|e| format!("read body: {e}"))?;
                 return Ok(Value::String(String::from_utf8_lossy(&bytes).into_owned()));
             }
-            Err(e) => last = e.to_string(),
+            Err(e) => {
+                tracing::warn!("获取github文件HTTP异常: {e}");
+                last = e.to_string();
+            }
         }
     }
     Err(last)
@@ -704,6 +724,7 @@ where
     progress(0, desc);
     let mut last = String::new();
     for candidate in download_url_candidates(layout, url) {
+        tracing::info!("{desc} 单线程下载: {candidate}");
         match agent().get(&candidate).call() {
             Ok(resp) => {
                 let total = resp
@@ -732,9 +753,13 @@ where
                 drop(file);
                 std::fs::rename(&tmp, dest).map_err(|e| e.to_string())?;
                 progress(100, desc);
+                tracing::info!("{desc} 下载完成");
                 return Ok(());
             }
-            Err(e) => last = e.to_string(),
+            Err(e) => {
+                tracing::warn!("URL 失败，切换镜像: {candidate}: {e}");
+                last = e.to_string();
+            }
         }
     }
     Err(last)

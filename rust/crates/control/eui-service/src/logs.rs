@@ -12,12 +12,18 @@ pub struct LogPage {
 
 /// 无状态日志读取：首次 tail 最后 `max_lines` 行；后续按 `offset` 增量读取。
 pub fn read_log(path: &Path, max_lines: usize, max_bytes: usize, offset: u64) -> LogPage {
-    let Ok(meta) = std::fs::metadata(path) else {
-        return LogPage {
-            lines: String::new(),
-            offset: 0,
-            appending: false,
-        };
+    let meta = match std::fs::metadata(path) {
+        Ok(meta) => meta,
+        Err(e) => {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                tracing::warn!("读取日志文件失败: {} - {e}", path.display());
+            }
+            return LogPage {
+                lines: String::new(),
+                offset: 0,
+                appending: false,
+            };
+        }
     };
     let file_size = meta.len();
 
@@ -40,22 +46,37 @@ pub fn read_log(path: &Path, max_lines: usize, max_bytes: usize, offset: u64) ->
 }
 
 fn read_from(path: &Path, offset: u64, max_bytes: usize) -> Vec<u8> {
-    let Ok(mut f) = std::fs::File::open(path) else {
-        return Vec::new();
+    let mut f = match std::fs::File::open(path) {
+        Ok(f) => f,
+        Err(e) => {
+            tracing::warn!("读取日志文件失败: {} - {e}", path.display());
+            return Vec::new();
+        }
     };
     use std::io::Seek;
-    if f.seek(std::io::SeekFrom::Start(offset)).is_err() {
+    if let Err(e) = f.seek(std::io::SeekFrom::Start(offset)) {
+        tracing::warn!("读取日志文件失败: {} - {e}", path.display());
         return Vec::new();
     }
     let mut buf = vec![0u8; max_bytes];
-    let n = f.read(&mut buf).unwrap_or(0);
+    let n = match f.read(&mut buf) {
+        Ok(n) => n,
+        Err(e) => {
+            tracing::warn!("读取日志文件失败: {} - {e}", path.display());
+            0
+        }
+    };
     buf.truncate(n);
     buf
 }
 
 fn tail_lines(path: &Path, max_lines: usize, max_bytes: usize) -> String {
-    let Ok(content) = std::fs::read(path) else {
-        return String::new();
+    let content = match std::fs::read(path) {
+        Ok(content) => content,
+        Err(e) => {
+            tracing::warn!("读取日志文件失败: {} - {e}", path.display());
+            return String::new();
+        }
     };
     if content.is_empty() {
         return String::new();

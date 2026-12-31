@@ -15,6 +15,7 @@ pub struct EtFacade {
 
 impl EtFacade {
     pub fn new(inner: Box<dyn EtAdapter>) -> Self {
+        tracing::debug!("use adapter: {:?}", inner.backend());
         Self { inner }
     }
 

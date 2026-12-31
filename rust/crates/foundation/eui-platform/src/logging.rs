@@ -131,6 +131,10 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for SizeRotatingMakeWriter {
 
 /// 初始化全局日志（幂等：已初始化时不报错不 panic）。滚动 5MB×5，支持运行时 `set_log_level`。
 pub fn init_logging(log_dir: &Path, level: tracing::Level) {
+    init_logging_with_filter(log_dir, LevelFilter::from_level(level));
+}
+
+fn init_logging_with_filter(log_dir: &Path, level: LevelFilter) {
     if let Err(e) = fs::create_dir_all(log_dir) {
         eprintln!(
             "eui logging: create log dir failed ({}): {e}",
@@ -148,9 +152,7 @@ pub fn init_logging(log_dir: &Path, level: tracing::Level) {
             return;
         }
     };
-    let filter = EnvFilter::builder()
-        .with_default_directive(LevelFilter::from_level(level).into())
-        .from_env_lossy();
+    let filter = filter_for(level);
     let (filter_layer, reload_handle) = reload::Layer::new(filter);
     let result = tracing_subscriber::registry()
         .with(filter_layer)
@@ -167,25 +169,38 @@ pub fn init_logging(log_dir: &Path, level: tracing::Level) {
 
 /// 按字符串级别初始化日志（解析失败回退 `warn`，不 panic；对齐 `setting.json.log_level`）。
 pub fn init_logging_default(log_dir: &Path, level: &str) {
-    let lv = level
-        .trim()
-        .parse::<tracing::Level>()
-        .unwrap_or(tracing::Level::WARN);
-    init_logging(log_dir, lv);
+    let lv = parse_level_filter(level).unwrap_or(LevelFilter::WARN);
+    init_logging_with_filter(log_dir, lv);
 }
 
-/// 热修改日志级别（如 `"debug"` / `"info"` / `"warn"` / `"error"`）。未初始化或解析失败返回 false。
+/// 热修改日志级别（如 `"debug"` / `"info"` / `"warn"` / `"error"` / `"off"`）。未初始化或解析失败返回 false。
 pub fn set_log_level(level: &str) -> bool {
-    let Ok(lv) = level.trim().parse::<tracing::Level>() else {
+    let Some(lv) = parse_level_filter(level) else {
         return false;
     };
     let Some(handle) = LEVEL_RELOAD.get() else {
         return false;
     };
-    let filter = EnvFilter::builder()
-        .with_default_directive(LevelFilter::from_level(lv).into())
-        .from_env_lossy();
-    handle.reload(filter).is_ok()
+    handle.reload(filter_for(lv)).is_ok()
+}
+
+/// 显式级别过滤（不读取 `RUST_LOG`，确保界面选择的级别一定生效）。
+fn filter_for(level: LevelFilter) -> EnvFilter {
+    EnvFilter::builder()
+        .with_default_directive(level.into())
+        .parse_lossy("")
+}
+
+fn parse_level_filter(raw: &str) -> Option<LevelFilter> {
+    Some(match raw.trim().to_ascii_lowercase().as_str() {
+        "off" => LevelFilter::OFF,
+        "error" => LevelFilter::ERROR,
+        "warn" => LevelFilter::WARN,
+        "info" => LevelFilter::INFO,
+        "debug" => LevelFilter::DEBUG,
+        "trace" => LevelFilter::TRACE,
+        _ => return None,
+    })
 }
 
 #[cfg(test)]

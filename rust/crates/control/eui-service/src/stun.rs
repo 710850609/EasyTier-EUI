@@ -284,6 +284,8 @@ impl StunService {
         let launcher = self
             .build_launcher_script(&config_id, &cmd_list)
             .map_err(|e| ApiError::new(500, e))?;
+        let config_display = serde_json::to_string(&config).unwrap_or_default();
+        tracing::info!("开启 stun 配置: {config_display}");
         let pid_file = running_dir.join("pid.txt");
         let start_args: Vec<String> = if cfg!(windows) {
             vec![
@@ -294,7 +296,11 @@ impl StunService {
         } else {
             vec!["sh".into(), launcher.to_string_lossy().to_string()]
         };
-        start_managed(&pid_file, &start_args).map_err(|e| ApiError::new(500, e))?;
+        if let Err(e) = start_managed(&pid_file, &start_args) {
+            tracing::error!("开启 stun 配置失败: {e}");
+            return Err(ApiError::new(500, e));
+        }
+        tracing::info!("stun 启动器: {}", launcher.display());
         Ok(Value::Null)
     }
 
@@ -311,6 +317,11 @@ impl StunService {
         }
         let running_dir = self.running_dir(&config_id);
         let pid_file = running_dir.join("pid.txt");
+        let config_display = stun_configs
+            .get(&config_id)
+            .map(|v| v.to_string())
+            .unwrap_or_default();
+        tracing::info!("停止 stun 配置: {config_display}");
         stop_by_pid_file(&pid_file);
         self.cleanup_running_dir(&config_id);
         if let Some(map) = stun_configs.as_object_mut() {
@@ -402,6 +413,7 @@ impl StunService {
             format!("natmap-linux-{arch}")
         };
         let url = format!("https://github.com/heiher/natmap/releases/latest/download/{filename}");
+        tracing::info!("下载 natmap: {url}");
 
         let result = (|| -> Result<Value, String> {
             let tmp_dir = self.layout.data_dir().join("download").join("natmap");
@@ -436,11 +448,18 @@ impl StunService {
             }
             let _ = std::fs::remove_dir_all(&tmp_dir);
             let version = natmap_version_of(&binary_path);
+            if let Some(ver) = &version {
+                tracing::info!("natmap 安装成功，版本: {ver}");
+            } else {
+                tracing::info!("natmap 安装成功");
+            }
             Ok(json!({ "success": true, "version": version }))
         })();
 
-        result
-            .map_err(|e| ApiError::biz(message(lang, "stun.natmapInstallFailed", &[("error", &e)])))
+        result.map_err(|e| {
+            tracing::error!("natmap 安装失败: {e}");
+            ApiError::biz(message(lang, "stun.natmapInstallFailed", &[("error", &e)]))
+        })
     }
 
     pub fn nat_check(&self) -> Value {
@@ -489,6 +508,7 @@ impl StunService {
     fn cleanup_running_dir(&self, id: &str) {
         let dir = self.running_dir(id);
         if dir.exists() {
+            tracing::info!("清理运行目录: {}", dir.display());
             let _ = std::fs::remove_dir_all(&dir);
         }
     }
@@ -635,6 +655,7 @@ impl StunService {
             "callback.sh"
         });
         write_script(&path, &content)?;
+        tracing::info!("生成 natmap 回调脚本: {}", path.display());
         Ok(path)
     }
 
@@ -666,6 +687,7 @@ impl StunService {
             "launcher.sh"
         });
         write_script(&path, &content)?;
+        tracing::info!("生成 natmap 启动器脚本: {}", path.display());
         Ok(path)
     }
 }

@@ -68,7 +68,7 @@ fn hooks_class() -> Option<&'static GlobalRef> {
 }
 
 fn call_static_string_void(method: &str, value: &str) {
-    with_env(|env| {
+    let ok = with_env(|env| {
         let Some(class) = hooks_class() else {
             return Ok(());
         };
@@ -81,10 +81,13 @@ fn call_static_string_void(method: &str, value: &str) {
         )?;
         Ok(())
     });
+    if !ok {
+        tracing::error!("调用 Android 钩子失败: {method}");
+    }
 }
 
 fn call_static_bool_void(method: &str, enabled: bool) {
-    with_env(|env| {
+    let ok = with_env(|env| {
         let Some(class) = hooks_class() else {
             return Ok(());
         };
@@ -96,6 +99,9 @@ fn call_static_bool_void(method: &str, enabled: bool) {
         )?;
         Ok(())
     });
+    if !ok {
+        tracing::error!("调用 Android 钩子失败: {method}");
+    }
 }
 
 pub fn start_vpn(payload_json: &str) {

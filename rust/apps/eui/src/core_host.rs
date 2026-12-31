@@ -90,6 +90,7 @@ pub fn run_core_host_with(
         None => eui_core_host::Endpoint::for_data_dir(&layout.data_dir()),
     };
     let host = std::sync::Arc::new(eui_core_host::CoreHost::new(std::sync::Arc::new(ffi)));
+    tracing::info!("core-host 启动，开始提供 FFI IPC 服务");
     eui_platform::signal::install_shutdown_handler().ok();
     let watcher_host = std::sync::Arc::clone(&host);
     let watcher_endpoint = endpoint.clone();

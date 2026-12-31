@@ -8,3 +8,4 @@ license = "GPL-3.0-only"
 eui-domain = { path = "../../foundation/eui-domain" }
 serde.workspace = true
 serde_json.workspace = true
+tracing.workspace = true

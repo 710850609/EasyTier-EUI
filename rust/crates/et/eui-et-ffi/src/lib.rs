@@ -43,8 +43,10 @@ pub struct FfiAdapter {
 
 impl FfiAdapter {
     pub fn load(path: &Path) -> Result<Self, CoreError> {
+        tracing::info!("Using FFI By Path: {}", path.display());
         let lib = load_library(path)?;
         let symbols = Symbols::load(&lib)?;
+        tracing::info!("Loaded EasyTier FFI: {}", path.display());
         Ok(Self {
             _lib: Some(lib),
             symbols,
@@ -83,7 +85,9 @@ impl FfiAdapter {
         let c = cstring(toml)?;
         let ret = catch_unwind(|| unsafe { (self.symbols.parse_config)(c.as_ptr()) })
             .map_err(|_| CoreError::FfiCallFailed("parse_config panicked".into()))?;
-        check(ret, || self.last_error())
+        check(ret, || self.last_error()).inspect_err(|e| {
+            tracing::error!("parse_config failed: {e}");
+        })
     }
 
     pub fn run_network_instance(&self, toml: &str) -> Result<(), CoreError> {
@@ -111,14 +115,19 @@ impl FfiAdapter {
         if ret == 0 {
             self.invalidate_cache();
         }
-        check(ret, || self.last_error())
+        check(ret, || self.last_error()).inspect_err(|e| {
+            tracing::error!("_retain_instances failed: {e}");
+        })
     }
 
     pub fn set_tun_fd(&self, instance: &str, fd: c_int) -> Result<(), CoreError> {
+        tracing::info!("set_tun_fd {instance} {fd}");
         let c = cstring(instance)?;
         let ret = catch_unwind(|| unsafe { (self.symbols.set_tun_fd)(c.as_ptr(), fd) })
             .map_err(|_| CoreError::FfiCallFailed("set_tun_fd panicked".into()))?;
-        check(ret, || self.last_error())
+        check(ret, || self.last_error()).inspect_err(|e| {
+            tracing::warn!("set_tun_fd runtime error for {instance}: {e}");
+        })
     }
 
     /// 带 1s TTL 缓存的 `collect_network_infos`（契约 `_ffi_cache`）。
@@ -152,7 +161,9 @@ impl FfiAdapter {
         .map_err(|_| CoreError::FfiCallFailed("collect_network_infos panicked".into()))?;
         // 真实 FFI 契约：成功返回写入的实例条数（>= 0），失败返回负数（通常 -1）。
         if ret < 0 {
-            return Err(self.last_error());
+            let err = self.last_error();
+            tracing::error!("_collect_via_raw_ffi failed: {err}");
+            return Err(err);
         }
         let count = (ret as usize).min(arr.len());
 
@@ -211,7 +222,9 @@ impl FfiAdapter {
         })
         .map_err(|_| CoreError::FfiCallFailed("call_json_rpc panicked".into()))?;
         if ret != 0 {
-            return Err(self.last_error());
+            let err = self.last_error();
+            tracing::error!("call_json_rpc runtime error: {err}");
+            return Err(err);
         }
         if out.is_null() {
             return Ok(String::new());

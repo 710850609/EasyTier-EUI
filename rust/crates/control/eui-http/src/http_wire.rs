@@ -335,7 +335,8 @@ pub fn write_response<W: Write>(
                 .unwrap_or_else(|| mime_for(&resource).to_string());
             let f = match std::fs::File::open(&file.path) {
                 Ok(f) => f,
-                Err(_) => {
+                Err(e) => {
+                    tracing::warn!("Send file error: {} - {e}", file.path.display());
                     return write_simple(writer, 404, &[], &[]);
                 }
             };

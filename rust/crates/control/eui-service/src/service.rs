@@ -71,7 +71,14 @@ impl<'a> InstanceService<'a> {
         if !toml.exists() {
             return Err(CoreError::ProfileNotFound(instance.profile().to_string()));
         }
-        self.facade.start_network(&toml, instance)
+        if let Err(e) = self.facade.start_network(&toml, instance) {
+            tracing::error!(
+                "启动 EasyTier 配置失败: profile={}: {e}",
+                instance.profile()
+            );
+            return Err(e);
+        }
+        Ok(())
     }
 
     pub fn stop(&self, instance: &InstanceId) -> Result<(), CoreError> {
@@ -85,8 +92,17 @@ impl<'a> InstanceService<'a> {
     /// 按 profile 名查询运行状态；解析失败或查询异常按未运行处理（对齐 `services.status`）。
     pub fn status_by_profile(&self, profile: &str) -> bool {
         match InstanceId::from_profile(profile) {
-            Ok(id) => self.facade.status(&id).unwrap_or(false),
-            Err(_) => false,
+            Ok(id) => match self.facade.status(&id) {
+                Ok(running) => running,
+                Err(e) => {
+                    tracing::warn!("[list_config_status] status check failed for {profile}: {e}");
+                    false
+                }
+            },
+            Err(e) => {
+                tracing::warn!("[list_config_status] status check failed for {profile}: {e}");
+                false
+            }
         }
     }
 
@@ -134,6 +150,7 @@ impl<'a> InstanceService<'a> {
             error
         };
         if !rollback {
+            tracing::warn!("启动【{profile}】失败，且无备份配置可回滚: {error}");
             return StartOutcome {
                 success: false,
                 rollback: false,
@@ -150,14 +167,21 @@ impl<'a> InstanceService<'a> {
         let config_file = self.layout.et_config_file(id.profile());
         let rollback_file = crate::config::rollback_path(&config_file);
         if !rollback_file.exists() {
+            tracing::warn!("启动【{profile}】失败，且无备份配置可回滚: {error}");
             return StartOutcome {
                 success: false,
                 rollback: false,
                 error,
             };
         }
+        tracing::warn!("启动【{profile}】失败，使用备份配置回滚重启...");
         let _ = std::fs::copy(&rollback_file, &config_file);
         let (ok, rollback_error) = self.try_start_profile(profile, config_not_found_msg);
+        if ok {
+            tracing::info!("启动【{profile}】失败后使用备份配置回滚成功");
+        } else {
+            tracing::error!("启动【{profile}】回滚重启仍失败: {rollback_error}");
+        }
         StartOutcome {
             success: ok,
             rollback: true,
@@ -167,6 +191,7 @@ impl<'a> InstanceService<'a> {
 
     /// 对齐 `services.restart`：运行中先停止并轮询等待，再带备份回滚启动。
     pub fn restart_with_rollback(&self, profile: &str, config_not_found_msg: &str) -> StartOutcome {
+        tracing::info!("重启 ET 服务: profile={profile}");
         let is_running = self.status_by_profile(profile);
         if is_running {
             if let Ok(id) = InstanceId::from_profile(profile) {
@@ -176,6 +201,9 @@ impl<'a> InstanceService<'a> {
             while retries > 0 && self.status_by_profile(profile) {
                 std::thread::sleep(std::time::Duration::from_millis(500));
                 retries -= 1;
+            }
+            if self.status_by_profile(profile) {
+                tracing::warn!("等待服务停止超时，仍尝试启动: profile={profile}");
             }
         }
         self.start_with_rollback(profile, config_not_found_msg, is_running)
@@ -196,6 +224,7 @@ impl<'a> InstanceService<'a> {
     /// 对齐 `services.start_all`：按 `et_run.json` 的自启与系统服务标记启动。
     pub fn start_all(&self) -> Result<Vec<String>, CoreError> {
         if !self.has_config_files() {
+            tracing::info!("暂无配置文件，跳过启动服务");
             return Ok(Vec::new());
         }
         let infos = et_run_info::get_all(self.layout);
@@ -207,21 +236,31 @@ impl<'a> InstanceService<'a> {
                 system_profiles.push(info.profile.clone());
             } else if info.autostart {
                 if self.status_by_profile(&info.profile) {
+                    tracing::info!("配置已在运行，跳过: {}", info.profile);
                     started.push(info.profile.clone());
                     continue;
                 }
                 if multi || started.is_empty() {
                     if let Ok(id) = InstanceId::from_profile(&info.profile) {
-                        if self.start(&id).is_ok() {
-                            started.push(info.profile.clone());
+                        tracing::info!("启动 EasyTier 配置: {}", info.profile);
+                        match self.start(&id) {
+                            Ok(()) => started.push(info.profile.clone()),
+                            Err(e) => {
+                                tracing::warn!("启动 EasyTier 配置【{}】失败: {e}", info.profile)
+                            }
                         }
                     }
                 }
             }
         }
+        if !system_profiles.is_empty() {
+            tracing::info!("启动 EasyTier 系统注册服务: {system_profiles:?}");
+        }
         if let Some(first) = system_profiles.first() {
             if let Ok(id) = InstanceId::from_profile(first) {
-                let _ = self.start(&id);
+                if let Err(e) = self.start(&id) {
+                    tracing::error!("启动系统服务失败: profile={first}: {e}");
+                }
             }
         }
         Ok(started)
@@ -237,15 +276,20 @@ impl<'a> InstanceService<'a> {
                 if info.use_system_service {
                     system_profile = Some(info.profile.clone());
                 } else if let Ok(id) = InstanceId::from_profile(&info.profile) {
+                    tracing::info!("停止 EasyTier 核心服务: {}", info.profile);
                     let _ = self.stop(&id);
                 }
                 stop_profiles.push(info.profile.clone());
             }
         }
         if let Some(profile) = system_profile {
+            tracing::info!("停止 EasyTier 系统注册服务: {profile}");
             if let Ok(id) = InstanceId::from_profile(&profile) {
                 let _ = self.stop(&id);
             }
+        }
+        if !stop_profiles.is_empty() {
+            tracing::info!("停止配置: {stop_profiles:?}");
         }
         Ok(stop_profiles)
     }
@@ -254,9 +298,11 @@ impl<'a> InstanceService<'a> {
         let mut set = BTreeSet::new();
         for (profile, item) in et_run_info::get_all(self.layout) {
             if item.autostart {
-                if self.layout.et_config_file(&profile).exists() {
+                let config_file = self.layout.et_config_file(&profile);
+                if config_file.exists() {
                     set.insert(profile);
                 } else {
+                    tracing::warn!("跳过并移除不存在的配置: {}", config_file.display());
                     et_run_info::remove(self.layout, &profile);
                 }
             }
@@ -270,6 +316,7 @@ impl<'a> InstanceService<'a> {
             return Err(CoreError::ProfileNotFound(profile.to_string()));
         };
         if info.autostart == enabled {
+            tracing::info!("开启自启未变更，跳过修改: profile={profile} autostart={enabled}");
             return Ok(());
         }
         let is_running = self.status_by_profile(profile);
@@ -311,6 +358,7 @@ impl<'a> InstanceService<'a> {
             .ok_or_else(|| CoreError::Unsupported("system service unavailable".into()))?;
         let service_status = adapter.service_status()?;
         if !auto_start_set.is_empty() {
+            tracing::info!("安装/更新 EasyTier 系统服务: profiles={auto_start_set:?}");
             let profiles: Vec<InstanceId> = auto_start_set
                 .iter()
                 .filter_map(|p| InstanceId::from_profile(p).ok())
@@ -323,7 +371,9 @@ impl<'a> InstanceService<'a> {
                 info.rpc_portal = Some(portal);
             }
         } else if service_status != ServiceStatus::NotInstalled {
+            tracing::info!("不存在需要自启配置，卸载系统服务");
             if service_status == ServiceStatus::Running {
+                tracing::info!("停止系统服务...");
                 let _ = adapter.stop_service();
             }
             adapter.uninstall()?;

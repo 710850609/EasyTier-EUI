@@ -17,3 +17,4 @@ eui-service = { path = "../../crates/control/eui-service" }
 serde_json.workspace = true
 jni.workspace = true
 toml_edit.workspace = true
+tracing.workspace = true

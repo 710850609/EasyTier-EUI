@@ -203,16 +203,18 @@ fn do_get_version(facade: &EtFacade) -> Result<String, CoreError> {
 }
 
 fn do_set_tun_fd_all(facade: &EtFacade, fd: i32) -> Result<(), CoreError> {
-    let tun = facade
-        .tun()
-        .ok_or_else(|| CoreError::Unsupported("tun injection unavailable".into()))?;
+    let tun = facade.tun().ok_or_else(|| {
+        tracing::warn!("current adapter is not FfiAdapter, cannot set_tun_fd_all");
+        CoreError::Unsupported("tun injection unavailable".into())
+    })?;
     tun.set_tun_fd_all(fd)
 }
 
 fn do_detach_tun_fd_all(facade: &EtFacade) -> Result<(), CoreError> {
-    let tun = facade
-        .tun()
-        .ok_or_else(|| CoreError::Unsupported("tun injection unavailable".into()))?;
+    let tun = facade.tun().ok_or_else(|| {
+        tracing::warn!("current adapter is not FfiAdapter, cannot detach_tun_fd_all");
+        CoreError::Unsupported("tun injection unavailable".into())
+    })?;
     tun.detach_tun_fd_all()
 }
 
@@ -326,9 +328,13 @@ fn build_android_http_server(
                 &layout.https_key_file(),
             ) {
                 Ok(server) => return Ok((server, true)),
-                Err(e) => eprintln!("android https server init failed, fallback http: {e}"),
+                Err(e) => {
+                    tracing::warn!("android https server init failed, fallback http: {e}");
+                }
             },
-            Err(e) => eprintln!("android https cert failed, fallback http: {e}"),
+            Err(e) => {
+                tracing::warn!("android https cert failed, fallback http: {e}");
+            }
         }
     }
     Ok((
@@ -361,12 +367,10 @@ fn restart_http_server() {
     let frontend = config.frontend_dir.clone();
     let base = config.base_uri.clone();
     let build = move || build_android_http_server(&layout, &frontend, &base, Arc::clone(&facade));
-    match runtime.restart(build) {
-        Ok(()) => {
-            jni_bridge::set_https_enabled(runtime.https_enabled());
-        }
-        Err(e) => eprintln!("android http restart failed: {e}"),
+    if let Err(e) = runtime.restart(build) {
+        tracing::error!("重启 Web 服务失败: {e}");
     }
+    jni_bridge::set_https_enabled(runtime.https_enabled());
 }
 
 fn spawn_post_start_tasks(layout: Layout, facade: Arc<EtFacade>) {
@@ -378,7 +382,7 @@ fn spawn_post_start_tasks(layout: Layout, facade: Arc<EtFacade>) {
             .spawn(move || {
                 let svc = eui_service::InstanceService::new(&layout, &facade);
                 if let Err(e) = svc.start_all() {
-                    eprintln!("android post-start start_all failed: {e}");
+                    tracing::error!("android post-start start_all failed: {e}");
                 }
             });
     }

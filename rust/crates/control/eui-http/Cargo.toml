@@ -13,6 +13,7 @@ embed-frontend = []
 
 [dependencies]
 eui-domain = { path = "../../foundation/eui-domain" }
+tracing.workspace = true
 serde_json.workspace = true
 pbkdf2.workspace = true
 sha2.workspace = true

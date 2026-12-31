@@ -196,6 +196,7 @@ pub trait ApiHandler: Send + Sync {
 }
 
 /// 统一分发器：持有前端来源、base_uri 与 action 处理器。
+#[derive(Clone)]
 pub struct Dispatcher {
     frontend: FrontendSource,
     base_uri: String,
@@ -229,9 +230,15 @@ impl Dispatcher {
 
     /// 处理一次请求（CGI 风格 env + 原始 body），返回统一响应。
     pub fn handle(&self, env: &Env, body: &[u8]) -> Response {
+        let method = env_get(env, "REQUEST_METHOD");
+        let uri = env_get(env, "REQUEST_URI");
+        tracing::debug!("请求: {method} {uri}");
         let mut response = match self.dispatch(env, body) {
             Ok(resp) => resp,
-            Err(err) => error_response(err),
+            Err(err) => {
+                log_http_error(err.status, &format!("{method} {uri}"), &err.message);
+                error_response(err)
+            }
         };
         apply_cors(&mut response);
         response
@@ -246,6 +253,7 @@ impl Dispatcher {
     fn dispatch(&self, env: &Env, body: &[u8]) -> Result<Response, ApiError> {
         let method = env_get(env, "REQUEST_METHOD");
         if method == "OPTIONS" {
+            tracing::info!("处理 OPTIONS 预检请求");
             return Ok(Response::json(0, Value::String("ok".to_string())));
         }
         // 相对前端资源路径要求页面 URL 以 '/' 结尾；无尾斜杠的基础路径
@@ -257,6 +265,7 @@ impl Dispatcher {
                 .split_once('?')
                 .map(|(_, q)| format!("?{q}"))
                 .unwrap_or_default();
+            tracing::info!("重定向到基础请求路径：{}/", self.base_uri);
             let mut resp = Response::empty(302);
             resp.headers.insert(
                 "Location".to_string(),
@@ -268,6 +277,7 @@ impl Dispatcher {
         let lang = Lang::parse_accept_language(&accept_language);
         let request_uri = env_get(env, "REQUEST_URI");
         if !request_uri.starts_with(&self.base_uri) {
+            tracing::info!("重定向到基础请求路径：{}", self.base_uri);
             let msg =
                 self.handler
                     .message(lang, "error.redirect_base", &[("base_uri", &self.base_uri)]);
@@ -280,6 +290,7 @@ impl Dispatcher {
         let path = request_uri.split('?').next().unwrap_or("/");
         match parse_path(path, &self.base_uri) {
             Ok(RouteTarget::Redirect { location }) => {
+                tracing::info!("重定向到基础请求路径：{location}");
                 let msg = self.handler.message(
                     lang,
                     "error.redirect_base",
@@ -302,21 +313,30 @@ impl Dispatcher {
     }
 
     fn static_response(&self, resource: &str, lang: Lang) -> Result<Response, ApiError> {
+        if resource.contains("..") {
+            tracing::warn!("检测到路径遍历尝试: {resource}");
+        }
         let cache = cache_header(resource).map(str::to_string);
         match &self.frontend {
             FrontendSource::Disk(dir) => match resolve_static(dir, resource) {
                 Some(path) => Ok(Response::file(path, None, cache)),
-                None => Err(ApiError::new(
-                    404,
-                    self.handler.message(lang, "error.resource_not_found", &[]),
-                )),
+                None => {
+                    tracing::warn!("访问资源不存在: {resource}");
+                    Err(ApiError::new(
+                        404,
+                        self.handler.message(lang, "error.resource_not_found", &[]),
+                    ))
+                }
             },
             FrontendSource::Embedded => match resolve_embedded(resource) {
                 Some(bytes) => Ok(Response::bytes(bytes, mime_for(resource), cache)),
-                None => Err(ApiError::new(
-                    404,
-                    self.handler.message(lang, "error.resource_not_found", &[]),
-                )),
+                None => {
+                    tracing::warn!("访问资源不存在: {resource}");
+                    Err(ApiError::new(
+                        404,
+                        self.handler.message(lang, "error.resource_not_found", &[]),
+                    ))
+                }
             },
         }
     }
@@ -343,10 +363,24 @@ impl Dispatcher {
         };
         let state = self.handler.auth_state();
         let renewed = self.enforce_access(&req, &state, lang)?;
+        tracing::debug!(
+            "API 请求 {}.{} method={} client={}",
+            req.module,
+            req.function,
+            req.method,
+            req.client_ip
+        );
 
         let mut response = match self.handler.handle(&req) {
             Ok(resp) => resp,
-            Err(err) => error_response(err),
+            Err(err) => {
+                log_http_error(
+                    err.status,
+                    &format!("API {}.{}", req.module, req.function),
+                    &err.message,
+                );
+                error_response(err)
+            }
         };
         if let Some(token) = renewed {
             if !response
@@ -426,6 +460,17 @@ fn is_download_endpoint(module: &str, function: &str) -> bool {
             | ("windows", "download_mgr_pro_result")
             | ("configs", "download_share_config")
     )
+}
+
+/// 记录请求失败：5xx 记 error，4xx 记 warn，HTTP 200 的业务错误（校验失败等）记 debug。
+fn log_http_error(status: u16, target: &str, message: &str) {
+    if status >= 500 {
+        tracing::error!("{target} 失败 (HTTP {status}): {message}");
+    } else if status >= 400 {
+        tracing::warn!("{target} 失败 (HTTP {status}): {message}");
+    } else {
+        tracing::debug!("{target} 返回业务错误 (HTTP {status}): {message}");
+    }
 }
 
 /// 将 `ApiError` 映射为统一错误响应 `{code:1, data: message}`。

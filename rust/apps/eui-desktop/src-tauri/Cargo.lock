@@ -946,6 +946,7 @@ dependencies = [
  "eui-platform",
  "eui-service",
  "toml_edit 0.22.27",
+ "tracing",
 ]
 
 [[package]]
@@ -979,6 +980,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-single-instance",
+ "tracing",
 ]
 
 [[package]]
@@ -986,6 +988,7 @@ name = "eui-domain"
 version = "0.1.0"
 dependencies = [
  "thiserror 2.0.24",
+ "tracing",
 ]
 
 [[package]]
@@ -995,6 +998,7 @@ dependencies = [
  "eui-domain",
  "serde",
  "serde_json",
+ "tracing",
 ]
 
 [[package]]
@@ -1009,6 +1013,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "toml_edit 0.22.27",
+ "tracing",
 ]
 
 [[package]]
@@ -1023,6 +1028,7 @@ dependencies = [
  "rand",
  "serde",
  "serde_json",
+ "tracing",
 ]
 
 [[package]]
@@ -1038,6 +1044,7 @@ dependencies = [
  "rustls",
  "serde_json",
  "sha2 0.10.9",
+ "tracing",
 ]
 
 [[package]]
@@ -1082,6 +1089,7 @@ dependencies = [
  "serde_json",
  "socket2",
  "toml_edit 0.22.27",
+ "tracing",
  "ureq",
 ]
 

@@ -25,6 +25,7 @@ eui-core-host = { path = "../../crates/et/eui-core-host", optional = true }
 eui-http = { path = "../../crates/control/eui-http", default-features = false, optional = true }
 eui-service = { path = "../../crates/control/eui-service", optional = true }
 toml_edit.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

@@ -5,8 +5,13 @@
 /// 必须在创建任何线程前调用。
 pub fn tune_allocator() {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
-    unsafe {
+    {
         // M_ARENA_MAX = -8（musl / Android bionic 无 mallopt，跳过）
-        libc::mallopt(-8, 2);
+        let ret = unsafe { libc::mallopt(-8, 2) };
+        if ret == 0 {
+            tracing::warn!("mallopt(M_ARENA_MAX) 调用失败，跳过调优");
+        } else {
+            tracing::info!("内存分配器调优已生效：M_ARENA_MAX=2");
+        }
     }
 }

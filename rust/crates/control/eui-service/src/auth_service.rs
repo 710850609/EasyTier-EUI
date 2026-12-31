@@ -228,7 +228,8 @@ impl AuthService {
     }
 
     pub fn https_enabled(&self) -> bool {
-        self.load_settings().https_enabled.unwrap_or(false)
+        crate::settings_service::https_supported_now()
+            && self.load_settings().https_enabled.unwrap_or(false)
     }
 
     pub fn auth_state(&self) -> AuthState {
@@ -240,7 +241,8 @@ impl AuthService {
             hash: s.access_password_hash.clone().unwrap_or_default(),
             local_auth: s.local_access_auth.unwrap_or(false),
             token_ttl: ttl_from(&s),
-            https_enabled: s.https_enabled.unwrap_or(false),
+            https_enabled: crate::settings_service::https_supported_now()
+                && s.https_enabled.unwrap_or(false),
         }
     }
 
@@ -299,6 +301,10 @@ impl AuthService {
             .lock()
             .map(|g| g.remaining_lockout(guard_key))
             .unwrap_or(0.0);
+        tracing::warn!(
+            "尝试过于频繁，已锁定: {guard_key}（剩余 {:.0} 秒）",
+            remaining
+        );
         ApiError::new(429, message(lang, "error.access_login_locked", &[]))
             .with_header("Retry-After", (remaining as i64).to_string())
     }
@@ -335,6 +341,7 @@ impl AuthService {
         let salt = s.access_password_salt.clone().unwrap_or_default();
         let hash = s.access_password_hash.clone().unwrap_or_default();
         if !verify_password(password, &salt, &hash) {
+            tracing::warn!("访问密码校验失败 (client={client_ip})");
             let locked = {
                 let mut guard = self
                     .guard
@@ -355,9 +362,11 @@ impl AuthService {
             guard.reset(&guard_key);
         }
         let ttl = ttl_from(&s);
-        let https = s.https_enabled.unwrap_or(false);
+        let https =
+            crate::settings_service::https_supported_now() && s.https_enabled.unwrap_or(false);
         let token = issue_token(&salt, &hash, ttl);
         let cookie = token_cookie_header(&token, ttl, https);
+        tracing::info!("访问密码校验成功，已签发访问令牌 (client={client_ip})");
         let data = json!({
             "expires_in": ttl,
             "message": message(lang, "auth.login_success", &[]),
@@ -402,6 +411,7 @@ impl AuthService {
             let salt = s.access_password_salt.clone().unwrap_or_default();
             let hash = s.access_password_hash.clone().unwrap_or_default();
             if !verify_password(old_password, &salt, &hash) {
+                tracing::warn!("旧密码校验失败，拒绝修改/清除访问密码 (client={client_ip})");
                 let locked = {
                     let mut guard = self.guard.lock().map_err(|_| {
                         ApiError::new(500, message(lang, "error.server_error", &[]))
@@ -425,6 +435,11 @@ impl AuthService {
         let token = self
             .set_password_internal(password)
             .map_err(|e| ApiError::new(500, e.to_string()))?;
+        if password.is_empty() {
+            tracing::info!("已清除访问密码");
+        } else {
+            tracing::info!("已更新访问密码");
+        }
         let ttl = self.get_token_ttl();
         let https = self.https_enabled();
         if !password.is_empty() {
@@ -472,6 +487,7 @@ impl AuthService {
         let ttl = clamp_ttl(seconds);
         self.update_settings(|s| s.access_token_ttl_seconds = Some(ttl))
             .map_err(|e| ApiError::new(500, e.to_string()))?;
+        tracing::info!("已更新访问令牌有效期: {ttl} 秒");
         Ok(json!({ "token_ttl": ttl }))
     }
 
@@ -501,6 +517,7 @@ impl AuthService {
         let password_file = target_dir.join("access_password.txt");
         std::fs::write(&password_file, &new_password)
             .map_err(|e| ApiError::new(500, e.to_string()))?;
+        tracing::info!("已重置访问密码，密码文件: {}", password_file.display());
         let _ = lang;
         Ok(json!({ "password_file": password_file.to_string_lossy() }))
     }

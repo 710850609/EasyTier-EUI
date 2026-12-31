@@ -19,6 +19,7 @@ fn ring_provider() -> Arc<rustls::crypto::CryptoProvider> {
     Arc::new(rustls::crypto::ring::default_provider())
 }
 
+#[derive(Clone)]
 pub struct HttpServer {
     dispatcher: Arc<Dispatcher>,
     https_enabled: bool,
@@ -126,6 +127,7 @@ impl HttpServer {
         let listener = TcpListener::bind((host, port))?;
         let addr = listener.local_addr()?;
         listener.set_nonblocking(true)?;
+        tracing::info!("HTTP 服务开始监听 {addr} (https={})", self.https_enabled);
         let server = Arc::new(self);
         let shutdown = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let flag = Arc::clone(&shutdown);
@@ -253,6 +255,7 @@ impl UnixHttpServer {
         let listener = UnixListener::bind(path)?;
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
         listener.set_nonblocking(true)?;
+        tracing::info!("Unix Socket 服务开始监听 {}", path.display());
 
         struct SocketCleanup(std::path::PathBuf);
         impl Drop for SocketCleanup {

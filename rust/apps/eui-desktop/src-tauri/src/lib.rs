@@ -85,7 +85,9 @@ impl ServerState {
     fn stop_all(&self) {
         let addr = self.addr.lock().ok().and_then(|guard| guard.clone());
         if let Some(addr) = addr {
-            let _ = http_post(&addr, "/api/services/stop_all");
+            if let Err(e) = http_post(&addr, "/api/services/stop_all") {
+                tracing::warn!("停止组网失败: {e}");
+            }
         }
     }
 }
@@ -117,7 +119,7 @@ impl WindowState {
             .name("eui-idle-reaper".to_string())
             .spawn(move || idle_reaper_loop(app_thread, idle_thread))
         {
-            eprintln!("[eui-desktop] 启动空闲回收线程失败: {err}");
+            tracing::warn!("[eui-desktop] 启动空闲回收线程失败: {err}");
         }
         Self { launch_url, idle }
     }
@@ -292,14 +294,14 @@ fn idle_reaper_loop(app: tauri::AppHandle, idle: Arc<(Mutex<IdleState>, Condvar)
                 state.set_idle_page(generation, true);
             }
             if let Err(err) = window.navigate(blank_url()) {
-                eprintln!("[eui-desktop] 导航空闲页失败: {err}");
+                tracing::warn!("[eui-desktop] 导航空闲页失败: {err}");
                 if let Some(state) = app_for_navigate.try_state::<WindowState>() {
                     state.set_idle_page(generation, false);
                 }
             }
         });
         if let Err(err) = navigate_scheduled {
-            eprintln!("[eui-desktop] 调度空闲页导航失败: {err}");
+            tracing::warn!("[eui-desktop] 调度空闲页导航失败: {err}");
         }
 
         if !wait_hidden_deadline(
@@ -322,14 +324,14 @@ fn idle_reaper_loop(app: tauri::AppHandle, idle: Arc<(Mutex<IdleState>, Condvar)
                 None => Ok(()),
             };
             if let Err(err) = destroy_result {
-                eprintln!("[eui-desktop] 销毁隐藏 WebView 失败: {err}");
+                tracing::warn!("[eui-desktop] 销毁隐藏 WebView 失败: {err}");
             }
             if let Some(state) = app_for_destroy.try_state::<WindowState>() {
                 state.finish_hidden(generation);
             }
         });
         if let Err(err) = destroy_scheduled {
-            eprintln!("[eui-desktop] 调度空闲 WebView 销毁失败: {err}");
+            tracing::warn!("[eui-desktop] 调度空闲 WebView 销毁失败: {err}");
             if let Some(state) = app.try_state::<WindowState>() {
                 state.finish_hidden(generation);
             }
@@ -432,7 +434,7 @@ fn ensure_core_host(layout: &eui::Layout, base: &Path) -> Option<Child> {
     let mut child = match spawn_core_host(base) {
         Ok(child) => child,
         Err(e) => {
-            eprintln!("[eui-desktop] {e}; fallback to Process backend");
+            tracing::warn!("[eui-desktop] {e}; fallback to Process backend");
             return None;
         }
     };
@@ -442,13 +444,15 @@ fn ensure_core_host(layout: &eui::Layout, base: &Path) -> Option<Child> {
             return Some(child);
         }
         if let Ok(Some(status)) = child.try_wait() {
-            eprintln!(
+            tracing::warn!(
                 "[eui-desktop] --core-host exited early ({status}); fallback to Process backend"
             );
             return None;
         }
         if Instant::now() >= deadline {
-            eprintln!("[eui-desktop] --core-host endpoint not ready; fallback to Process backend");
+            tracing::warn!(
+                "[eui-desktop] --core-host endpoint not ready; fallback to Process backend"
+            );
             let _ = child.kill();
             let _ = child.wait();
             return None;
@@ -487,6 +491,9 @@ fn desktop_http_port() -> Result<u16, String> {
 
 /// 进程内启动 `eui` HTTP 服务（默认 127.0.0.1 随机端口；也可通过环境变量固定端口/监听地址）。
 fn start_local_server(layout: eui::Layout) -> Result<LocalServerStart, String> {
+    // 桌面 WebView 进程内服务固定纯 HTTP：`sys_info` 上报 HTTPS 不可用，
+    // `settings.restart_web` 仍可同端口重建 HTTP 监听（应用日志等配置）。
+    eui::serve::set_https_runtime_supported(false);
     let host = desktop_http_host();
     let port = desktop_http_port()?;
     let base_uri = eui::serve::DEFAULT_BASE_URI.to_string();
@@ -535,7 +542,7 @@ fn run_core_host_mode() -> ! {
     let code = match eui::core_host::run_core_host(&layout) {
         Ok(()) => 0,
         Err(e) => {
-            eprintln!("[eui-desktop] core-host: {e}");
+            tracing::error!("[eui-desktop] core-host: {e}");
             1
         }
     };
@@ -571,6 +578,7 @@ fn window_open(url: String) {
     if !is_safe_external_url(url) {
         return;
     }
+    tracing::info!("JS_API 浏览器打开地址: {url}");
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
@@ -637,9 +645,9 @@ fn show_main_window(app: &tauri::AppHandle) {
             match launch_url.parse::<tauri::Url>() {
                 Ok(url) => match w.navigate(url) {
                     Ok(()) => window_state.clear_idle_page(),
-                    Err(err) => eprintln!("[eui-desktop] 恢复页面失败: {err}"),
+                    Err(err) => tracing::warn!("[eui-desktop] 恢复页面失败: {err}"),
                 },
-                Err(err) => eprintln!("[eui-desktop] 启动 URL 无效: {err}"),
+                Err(err) => tracing::warn!("[eui-desktop] 启动 URL 无效: {err}"),
             }
         }
         let _ = w.show();
@@ -655,7 +663,7 @@ fn show_main_window(app: &tauri::AppHandle) {
             let _ = w.unminimize();
             let _ = w.set_focus();
         }
-        Err(err) => eprintln!("[eui-desktop] 重新创建主窗口失败: {err}"),
+        Err(err) => tracing::error!("[eui-desktop] 重新创建主窗口失败: {err}"),
     }
 }
 
@@ -829,7 +837,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
                     // 这里直接以当前状态作为目标状态，避免再次取反导致“点了没反应”。
                     let enabled = state.item.is_checked().unwrap_or(false);
                     if let Err(err) = set_autostart(enabled) {
-                        eprintln!("[eui-desktop] 设置开机自启动失败: {err}");
+                        tracing::warn!("[eui-desktop] 设置开机自启动失败: {err}");
                         let _ = state.item.set_checked(!enabled);
                     }
                 }
@@ -875,6 +883,7 @@ pub fn run() {
     if std::env::args().skip(1).any(|a| a == "--core-host") {
         run_core_host_mode();
     }
+    eui::serve::set_https_runtime_supported(false);
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app);
@@ -891,6 +900,7 @@ pub fn run() {
                     layout = layout.with_bundled_core_dir(bundled_core);
                 }
             }
+            eui::serve::init_logging_for_layout(&layout);
             let core_host = ensure_core_host(&layout, &base);
             let (server, url, addr, access_urls) = match start_local_server(layout) {
                 Ok(start) => (
@@ -900,7 +910,7 @@ pub fn run() {
                     start.access_urls,
                 ),
                 Err(e) => {
-                    eprintln!(
+                    tracing::error!(
                         "[eui-desktop] in-process server failed: {e}; fallback to http://127.0.0.1:5666/"
                     );
                     (
@@ -916,8 +926,8 @@ pub fn run() {
             app.manage(WindowState::new(url.clone(), &app_handle));
             let _window = create_main_window(&app_handle, &url)?;
             if !access_urls.is_empty() {
-                eprintln!("[eui-desktop] 本地 HTTP 服务已启动");
-                eprintln!("{}", eui::access::format_access_info(&access_urls));
+                tracing::info!("[eui-desktop] 本地 HTTP 服务已启动");
+                tracing::info!("{}", eui::access::format_access_info(&access_urls));
             }
 
             setup_tray(app)?;

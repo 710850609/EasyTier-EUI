@@ -11,12 +11,14 @@ pub fn sanitize_filename(name: &str) -> Result<(), CoreError> {
         return Err(CoreError::ProfileInvalid("empty filename".into()));
     }
     if name.contains('\r') || name.contains('\n') {
+        tracing::warn!("文件名包含换行符等危险字符，已拒绝: {name:?}");
         return Err(CoreError::ProfileInvalid(
             "filename contains newline".into(),
         ));
     }
     for pat in DANGEROUS {
         if name.contains(pat) {
+            tracing::warn!("文件名包含危险字符模式 '{pat}'，已拒绝: {name:?}");
             return Err(CoreError::ProfileInvalid(format!(
                 "dangerous pattern: {pat}"
             )));

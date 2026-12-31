@@ -77,9 +77,17 @@ impl ProcessAdapter {
 
     fn portal(&self, instance: &InstanceId) -> Result<String, CoreError> {
         let map = et_run::load(&self.layout.et_run_file())?;
-        map.get(instance.profile())
-            .and_then(|i| i.rpc_portal.clone())
-            .ok_or_else(|| CoreError::RpcNotReady(instance.profile().to_string()))
+        let Some(info) = map.get(instance.profile()) else {
+            tracing::debug!("未找到配置元数据：{}", instance.profile());
+            return Err(CoreError::RpcNotReady(instance.profile().to_string()));
+        };
+        info.rpc_portal
+            .clone()
+            .filter(|p| !p.is_empty())
+            .ok_or_else(|| {
+                tracing::debug!("元数据没有rpc信息：{}", instance.profile());
+                CoreError::RpcNotReady(instance.profile().to_string())
+            })
     }
 
     fn run(&self, argv: &[String]) -> Result<std::process::Output, CoreError> {
@@ -125,7 +133,10 @@ impl EtAdapter for ProcessAdapter {
                 return Ok(mark);
             }
         }
-        let out = self.run(&cmd::version_cmd(&self.core()))?;
+        let out = self.run(&cmd::version_cmd(&self.core())).map_err(|e| {
+            tracing::error!("获取ET版本失败: {e}");
+            e
+        })?;
         let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
         Ok(s.replace("easytier-core ", "v"))
     }
@@ -135,6 +146,7 @@ impl EtAdapter for ProcessAdapter {
             if self.service_status()? == ServiceStatus::NotInstalled {
                 return Err(CoreError::StartFailed("service.not_registered".into()));
             }
+            tracing::info!("启动 EasyTier 系统服务 (profile={})", instance.profile());
             self.start_service()?;
             return Ok(());
         }
@@ -158,6 +170,13 @@ impl EtAdapter for ProcessAdapter {
         );
         let args: Vec<&str> = argv[1..].iter().map(|s| s.as_str()).collect();
         let child_pid = spawn::spawn_detached(&argv[0], &args)?;
+        tracing::info!(
+            "启动 EasyTier 实例: profile={} pid={} portal={} log_level={}",
+            instance.profile(),
+            child_pid,
+            portal,
+            log_level
+        );
         let pf = self.layout.et_pid_file(Some(instance.profile()));
         pid::write_pid_file(&pf, child_pid)?;
         if let Ok(mut meta) = pid::ProcessMeta::capture(child_pid) {
@@ -180,6 +199,7 @@ impl EtAdapter for ProcessAdapter {
     fn stop_network(&self, instance: &InstanceId) -> Result<(), CoreError> {
         if self.use_system_service(instance.profile()) {
             if self.service_status()? != ServiceStatus::NotInstalled {
+                tracing::info!("停止 EasyTier 系统服务 (profile={})", instance.profile());
                 self.stop_service()?;
             }
             return Ok(());
@@ -187,6 +207,11 @@ impl EtAdapter for ProcessAdapter {
         let pf = self.layout.et_pid_file(Some(instance.profile()));
         let st = status::status_from_pid_file(&pf, None);
         if st.running {
+            tracing::info!(
+                "停止 EasyTier 实例: profile={} pid={:?}",
+                instance.profile(),
+                st.pid
+            );
             if let Some(p) = st.pid {
                 stop::stop_process(p)?;
             }
@@ -237,9 +262,12 @@ impl EtAdapter for ProcessAdapter {
         let s = String::from_utf8_lossy(&out.stdout).to_string();
         let mut views = mapping::peers_from_route_list(&s, &opts);
         if opts.proxy_info {
-            if let Ok(pout) = self.run(&cmd::proxy_query_cmd(&self.cli(), &portal)) {
-                let ps = String::from_utf8_lossy(&pout.stdout);
-                mapping::apply_proxy_map(&mut views, &mapping::group_proxy_map(&ps));
+            match self.run(&cmd::proxy_query_cmd(&self.cli(), &portal)) {
+                Ok(pout) => {
+                    let ps = String::from_utf8_lossy(&pout.stdout);
+                    mapping::apply_proxy_map(&mut views, &mapping::group_proxy_map(&ps));
+                }
+                Err(e) => tracing::debug!("获取proxy信息失败: {e}"),
             }
         }
         Ok(views)
@@ -268,8 +296,28 @@ impl EtAdapter for ProcessAdapter {
                 continue;
             }
             if let Some(portal) = &info.rpc_portal {
-                let argv = cmd::logger_set_cmd(&self.cli(), portal, level.to_core_level());
-                let _ = self.run(&argv)?;
+                let core_level = level.to_core_level();
+                let argv = cmd::logger_set_cmd(&self.cli(), portal, core_level);
+                tracing::info!("设置日志级别命令： {}", argv.join(" "));
+                match self.run(&argv) {
+                    Ok(out) if out.status.success() => {
+                        tracing::info!(
+                            "调整 EasyTier 实例日志级别: profile={profile} level={core_level}"
+                        );
+                    }
+                    Ok(out) => {
+                        tracing::warn!(
+                            "调整 EasyTier 实例日志级别失败: profile={profile} level={core_level}: {}",
+                            String::from_utf8_lossy(&out.stderr).trim()
+                        );
+                    }
+                    Err(e) => {
+                        tracing::warn!(
+                            "调整 EasyTier 实例日志级别失败: profile={profile} level={core_level}: {e}"
+                        );
+                        return Err(e);
+                    }
+                }
             }
         }
         Ok(())
