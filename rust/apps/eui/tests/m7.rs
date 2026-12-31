@@ -224,7 +224,7 @@ fn cgi_subcommand_writes_cgi_response() {
         String::from_utf8_lossy(&output.stderr)
     );
     let text = String::from_utf8_lossy(&output.stdout);
-    assert!(text.starts_with("Status: 200\r\n"), "{text}");
+    assert!(text.starts_with("Status: 200 OK\r\n"), "{text}");
     assert!(text.contains("Content-Type: application/json; charset=utf-8"));
     assert!(text.contains("\"build_version\""), "{text}");
     cleanup(&base);
