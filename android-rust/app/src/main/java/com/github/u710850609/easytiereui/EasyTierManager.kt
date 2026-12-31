@@ -139,6 +139,12 @@ class EasyTierManager(
 
     fun triggerAutoStart(): Boolean = startAutoNetworks()
 
+    fun stopVpnInterface() {
+        AppLogger.info(TAG, "stopVpnInterface: stopping VPN interface while keeping notification")
+        EasyTierVpnService.requestStopInterface()
+        currentInstanceNames.clear()
+    }
+
     /**
      * 统一的组网通知入口：由 Py 层各入口调用。
      * 若前台服务尚未创建则先创建（透传 title/text）；已创建则更新文案。

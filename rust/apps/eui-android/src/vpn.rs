@@ -19,6 +19,7 @@ pub struct InstanceMeta {
     pub accept_dns: bool,
     pub manual_routes: Vec<String>,
     pub mtu: u64,
+    pub no_tun: bool,
 }
 
 impl Default for InstanceMeta {
@@ -27,6 +28,7 @@ impl Default for InstanceMeta {
             accept_dns: false,
             manual_routes: Vec::new(),
             mtu: DEFAULT_ANDROID_MTU,
+            no_tun: false,
         }
     }
 }
@@ -40,6 +42,10 @@ impl InstanceMeta {
         if let Some(flags) = doc.get("flags").and_then(|item| item.as_table()) {
             meta.accept_dns = flags
                 .get("accept_dns")
+                .and_then(|item| item.as_bool())
+                .unwrap_or(false);
+            meta.no_tun = flags
+                .get("no_tun")
                 .and_then(|item| item.as_bool())
                 .unwrap_or(false);
             if let Some(mtu) = flags.get("mtu").and_then(|item| item.as_integer()) {
@@ -505,15 +511,17 @@ mod tests {
     fn parse_instance_meta_defaults_and_overrides() {
         let meta = InstanceMeta::from_toml("instance_name = \"a\"\n");
         assert!(!meta.accept_dns);
+        assert!(!meta.no_tun);
         assert!(meta.manual_routes.is_empty());
         assert_eq!(meta.mtu, 1300);
 
         let meta = InstanceMeta::from_toml(
             "instance_name = \"b\"\n\
              routes = [\"10.1.0.0/16\", \"192.168.0.0/24\"]\n\
-             [flags]\naccept_dns = true\nmtu = 1280\n",
+             [flags]\naccept_dns = true\nno_tun = true\nmtu = 1280\n",
         );
         assert!(meta.accept_dns);
+        assert!(meta.no_tun);
         assert_eq!(meta.manual_routes, vec!["10.1.0.0/16", "192.168.0.0/24"]);
         assert_eq!(meta.mtu, 1280);
     }
@@ -524,6 +532,7 @@ mod tests {
             accept_dns: true,
             manual_routes: vec!["10.1.0.0/16".into()],
             mtu: 1300,
+            no_tun: false,
         };
         let info = raw_info(7, json!("1048576"), json!("2097152"), "192.168.10.0/24");
         let route = route_info_for(&meta, &info);
@@ -559,6 +568,7 @@ mod tests {
                 accept_dns: true,
                 manual_routes: vec!["10.1.0.0/16".into()],
                 mtu: 1300,
+                no_tun: false,
             },
         );
         metas.insert(
@@ -567,6 +577,7 @@ mod tests {
                 accept_dns: true,
                 manual_routes: vec!["10.1.0.0/16".into()],
                 mtu: 1280,
+                no_tun: false,
             },
         );
         let mut raw = BTreeMap::new();

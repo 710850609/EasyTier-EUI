@@ -27,6 +27,8 @@ use crate::vpn::{
 pub trait VpnBridge: Send + Sync {
     fn start_vpn(&self, payload_json: &str);
     fn stop_vpn(&self, stop_network: bool);
+    /// 仅关闭 VPN 虚拟网卡，保留普通前台通知服务（例如仍有 no_tun 实例运行）。
+    fn stop_vpn_interface(&self);
     fn show_notification(&self, instance_name: &str, title: &str, text: &str);
     /// Kotlin `EasyTierManager.getDeviceName()`（配置 hostname 为空时覆盖）。
     fn get_device_name(&self) -> Option<String> {
@@ -104,6 +106,21 @@ impl AndroidState {
         Some(min.elapsed().as_secs())
     }
 
+    /// 过滤出需要 Android 共享虚拟网卡的实例（排除 `flags.no_tun = true`）。
+    fn tun_instances(&self, instances: &[String]) -> Vec<String> {
+        let metas = self.metas.lock().map(|m| m.clone()).unwrap_or_default();
+        instances
+            .iter()
+            .filter(|name| {
+                !metas
+                    .get(name.as_str())
+                    .map(|meta| meta.no_tun)
+                    .unwrap_or(false)
+            })
+            .cloned()
+            .collect()
+    }
+
     /// 聚合全部运行实例并重建 Android 共享虚拟网卡（对齐 `_kotlin_sync_vpn`）。
     fn sync_vpn(&self) {
         let Ok(_guard) = self.vpn_sync_lock.lock() else {
@@ -117,11 +134,28 @@ impl AndroidState {
             self.bridge.stop_vpn(false);
             return;
         }
+        let tun_instances = self.tun_instances(&instances);
+        if tun_instances.is_empty() {
+            tracing::debug!("vpn sync skipped: no_tun enabled for all instances {instances:?}");
+            let had_vpn = self
+                .last_signature
+                .lock()
+                .map(|mut sig| sig.take().is_some())
+                .unwrap_or(false);
+            if had_vpn {
+                self.bridge.stop_vpn_interface();
+                // 保留并刷新 no_tun 实例的前台通知。
+                let raw = self.inner.collect_network_infos_raw().unwrap_or_default();
+                let first = instances.first().cloned().unwrap_or_default();
+                self.notify(&first, &raw);
+            }
+            return;
+        }
         let metas = self.metas.lock().map(|m| m.clone()).unwrap_or_default();
         let raw = self.inner.collect_network_infos_raw().unwrap_or_default();
-        let agg = aggregate_vpn_info(&instances, &metas, &raw);
+        let agg = aggregate_vpn_info(&tun_instances, &metas, &raw);
         if agg.ipv4_list.is_empty() {
-            tracing::debug!("vpn sync skipped: no ipv4 ready for {instances:?}");
+            tracing::debug!("vpn sync skipped: no ipv4 ready for {tun_instances:?}");
             return;
         }
         let signature = serde_json::json!({
@@ -130,7 +164,7 @@ impl AndroidState {
             "routes": agg.routes,
             "dns": agg.dns_servers,
             "mtu": agg.mtu,
-            "instances": instances,
+            "instances": tun_instances,
         })
         .to_string();
         {
@@ -143,8 +177,9 @@ impl AndroidState {
             *last = Some(signature);
         }
         let is_chinese = self.bridge.is_chinese();
-        let uptime = self.min_uptime_seconds(&instances);
-        let (title, mut text) = build_aggregate_notification(&instances, &agg, uptime, is_chinese);
+        let uptime = self.min_uptime_seconds(&tun_instances);
+        let (title, mut text) =
+            build_aggregate_notification(&tun_instances, &agg, uptime, is_chinese);
         if !agg.conflicts.is_empty() {
             tracing::warn!("vpn sync with subnet conflicts: {:?}", agg.conflicts);
             let list = agg
@@ -160,11 +195,11 @@ impl AndroidState {
                 format!("{text} | {conflict_text}")
             };
         }
-        let payload = vpn_payload_json(&agg, &title, &text, &instances);
+        let payload = vpn_payload_json(&agg, &title, &text, &tun_instances);
         self.bridge.start_vpn(&payload);
         tracing::info!(
             "synced Android VPN for {} instances: ipv4={:?}",
-            instances.len(),
+            tun_instances.len(),
             agg.ipv4_list
         );
     }
@@ -195,6 +230,43 @@ impl AndroidState {
 /// FFI 适配器的 Android 包装（`EtFacade` 直接持有本类型）。
 pub struct AndroidFfiAdapter {
     state: Arc<AndroidState>,
+    tun: AndroidTunInjector,
+}
+
+/// 仅向非 `no_tun` 实例注入/解绑共享 TUN fd，避免污染 no_tun 实例。
+struct AndroidTunInjector {
+    state: Arc<AndroidState>,
+}
+
+impl TunFdInjection for AndroidTunInjector {
+    fn set_tun_fd_all(&self, fd: std::os::raw::c_int) -> Result<(), CoreError> {
+        let instances = self.state.tun_instances(&self.state.active_instances());
+        let mut errors: Vec<String> = Vec::new();
+        for name in instances {
+            if let Err(e) = self.state.inner.set_tun_fd(&name, fd) {
+                tracing::warn!("set_tun_fd_all failed for {name}: {e}");
+                errors.push(format!("{name}: {e}"));
+            }
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(CoreError::FfiCallFailed(format!(
+                "failed to bind shared TUN fd: {}",
+                errors.join("; ")
+            )))
+        }
+    }
+
+    fn detach_tun_fd_all(&self) -> Result<(), CoreError> {
+        let instances = self.state.tun_instances(&self.state.active_instances());
+        for name in instances {
+            if let Err(e) = self.state.inner.set_tun_fd(&name, 0) {
+                tracing::warn!("detach_tun_fd_all failed for {name}: {e}");
+            }
+        }
+        Ok(())
+    }
 }
 
 fn interruptible_sleep(total: Duration, stop: &AtomicBool) {
@@ -264,20 +336,24 @@ impl AndroidFfiAdapter {
         monitor_interval: Duration,
         notification_interval: Duration,
     ) -> Self {
+        let state = Arc::new(AndroidState {
+            inner: Arc::new(inner),
+            instances: Mutex::new(BTreeSet::new()),
+            metas: Mutex::new(BTreeMap::new()),
+            start_times: Mutex::new(BTreeMap::new()),
+            monitors: Mutex::new(BTreeMap::new()),
+            last_signature: Mutex::new(None),
+            vpn_sync_lock: Mutex::new(()),
+            bridge,
+            monitor_missing_wait,
+            monitor_interval,
+            notification_interval,
+        });
         Self {
-            state: Arc::new(AndroidState {
-                inner: Arc::new(inner),
-                instances: Mutex::new(BTreeSet::new()),
-                metas: Mutex::new(BTreeMap::new()),
-                start_times: Mutex::new(BTreeMap::new()),
-                monitors: Mutex::new(BTreeMap::new()),
-                last_signature: Mutex::new(None),
-                vpn_sync_lock: Mutex::new(()),
-                bridge,
-                monitor_missing_wait,
-                monitor_interval,
-                notification_interval,
-            }),
+            tun: AndroidTunInjector {
+                state: Arc::clone(&state),
+            },
+            state,
         }
     }
 
@@ -355,7 +431,7 @@ impl EtAdapter for AndroidFfiAdapter {
     }
 
     fn tun(&self) -> Option<&dyn TunFdInjection> {
-        Some(self.state.inner.as_ref() as &dyn TunFdInjection)
+        Some(&self.tun)
     }
 
     fn get_version(&self) -> Result<String, CoreError> {
@@ -507,6 +583,7 @@ mod tests {
         device_name_queries: AtomicUsize,
         start_vpns: Mutex<Vec<Value>>,
         stops: Mutex<Vec<bool>>,
+        vpn_interface_stops: AtomicUsize,
         notifications: Mutex<Vec<(String, String, String)>>,
     }
 
@@ -521,6 +598,9 @@ mod tests {
             if let Ok(mut list) = self.stops.lock() {
                 list.push(stop_network);
             }
+        }
+        fn stop_vpn_interface(&self) {
+            self.vpn_interface_stops.fetch_add(1, Ordering::SeqCst);
         }
         fn show_notification(&self, instance_name: &str, title: &str, text: &str) {
             if let Ok(mut list) = self.notifications.lock() {
@@ -738,6 +818,104 @@ mod tests {
         adapter.stop_network(&id_a).unwrap();
         assert!(start.elapsed() < Duration::from_secs(1));
         assert_eq!(adapter.monitor_count(), 0);
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn no_tun_only_instances_do_not_start_vpn_but_keep_notifications() {
+        let lib_path = ensure_mock_built();
+        let ffi = FfiAdapter::load(&lib_path).expect("load mock ffi");
+        let bridge = Arc::new(RecordingBridge::default());
+        bridge.chinese.store(true, Ordering::SeqCst);
+        let adapter = AndroidFfiAdapter::new_with_timing(
+            ffi,
+            bridge.clone(),
+            Duration::from_millis(20),
+            Duration::from_millis(20),
+            Duration::from_secs(60),
+        );
+        let dir = temp_root();
+        let toml = dir.join("no_tun.toml");
+        std::fs::write(
+            &toml,
+            "instance_name = \"no_tun.toml\"\n[flags]\nno_tun = true\n",
+        )
+        .unwrap();
+        let id = InstanceId::from_profile("no_tun.toml").unwrap();
+
+        adapter.start_network(&toml, &id).unwrap();
+        assert!(wait_until(Duration::from_secs(2), || {
+            bridge
+                .notifications
+                .lock()
+                .map(|list| list.iter().any(|(_, _, text)| text.contains("运行中")))
+                .unwrap_or(false)
+        }));
+        std::thread::sleep(Duration::from_millis(120));
+        assert!(bridge.start_vpns.lock().unwrap().is_empty());
+        assert_eq!(bridge.vpn_interface_stops.load(Ordering::SeqCst), 0);
+
+        adapter.stop_network(&id).unwrap();
+        assert_eq!(*bridge.stops.lock().unwrap(), vec![false]);
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn mixed_no_tun_instances_are_excluded_and_interface_stops_when_no_tun_remains() {
+        let lib_path = ensure_mock_built();
+        let ffi = FfiAdapter::load(&lib_path).expect("load mock ffi");
+        let bridge = Arc::new(RecordingBridge::default());
+        let adapter = AndroidFfiAdapter::new_with_timing(
+            ffi,
+            bridge.clone(),
+            Duration::from_millis(20),
+            Duration::from_millis(20),
+            Duration::from_secs(60),
+        );
+        let dir = temp_root();
+        let tun_toml = dir.join("tun.toml");
+        let no_tun_toml = dir.join("no_tun.toml");
+        std::fs::write(&tun_toml, "instance_name = \"tun.toml\"\n").unwrap();
+        std::fs::write(
+            &no_tun_toml,
+            "instance_name = \"no_tun.toml\"\n[flags]\nno_tun = true\n",
+        )
+        .unwrap();
+        let tun_id = InstanceId::from_profile("tun.toml").unwrap();
+        let no_tun_id = InstanceId::from_profile("no_tun.toml").unwrap();
+
+        adapter.start_network(&tun_toml, &tun_id).unwrap();
+        assert!(wait_until(Duration::from_secs(2), || {
+            bridge
+                .start_vpns
+                .lock()
+                .map(|list| !list.is_empty())
+                .unwrap_or(false)
+        }));
+        adapter.start_network(&no_tun_toml, &no_tun_id).unwrap();
+        std::thread::sleep(Duration::from_millis(120));
+        {
+            let starts = bridge.start_vpns.lock().unwrap();
+            for payload in starts.iter() {
+                assert_eq!(payload["instanceNames"], serde_json::json!(["tun.toml"]));
+            }
+        }
+
+        adapter.stop_network(&tun_id).unwrap();
+        assert!(wait_until(Duration::from_secs(2), || {
+            bridge.vpn_interface_stops.load(Ordering::SeqCst) == 1
+        }));
+        assert!(bridge.stops.lock().unwrap().is_empty());
+        std::thread::sleep(Duration::from_millis(120));
+        assert!(bridge
+            .start_vpns
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|payload| payload["instanceNames"] == serde_json::json!(["tun.toml"])));
+
+        adapter.stop_network(&no_tun_id).unwrap();
+        assert_eq!(*bridge.stops.lock().unwrap(), vec![false]);
         cleanup(&dir);
     }
 }

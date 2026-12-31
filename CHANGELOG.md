@@ -15,6 +15,7 @@
 - 变更：内置 EasyTier 内核升级至 2.7.2
 - 变更：移除设置页关闭易组网按钮及对应关闭接口
 - 修复：子网 CIDR 恢复选择预设或自定义输入
+- 修复：安卓开启无 TUN 模式后仍启动系统 VPN，导致其他 VPN 连接断开
 - 优化：版本更新检查与版本缓存刷新策略
 - 优化：桌面端固定端口被占用时自动回退随机端口
 - 优化：桌面端启动时减少主题闪烁
@@ -33,6 +34,7 @@
 - Changed: Built-in EasyTier core upgraded to 2.7.2
 - Changed: Removed the shutdown EasyTier-EUI button and its corresponding shutdown API from the settings page
 - Fixed: Subnet CIDR restored support for selecting presets or custom input
+- Fixed: Android still started the system VPN when no-TUN mode was enabled, disconnecting other VPN connections
 - Improved: Version update checks and version cache refresh strategy
 - Improved: Desktop automatically falls back to a random port when the fixed port is in use
 - Improved: Reduced theme flash during desktop startup

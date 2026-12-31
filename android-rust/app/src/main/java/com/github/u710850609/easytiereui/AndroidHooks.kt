@@ -76,6 +76,17 @@ object AndroidHooks {
     }
 
     @JvmStatic
+    fun stopVpnInterface() {
+        mainHandler.post {
+            try {
+                App.easyTierManager?.stopVpnInterface()
+            } catch (e: Exception) {
+                AppLogger.error(TAG, "stopVpnInterface failed: ${e.message}", e)
+            }
+        }
+    }
+
+    @JvmStatic
     fun showNotification(instanceName: String, title: String, text: String) {
         mainHandler.post {
             try {

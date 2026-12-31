@@ -104,12 +104,29 @@ fn call_static_bool_void(method: &str, enabled: bool) {
     }
 }
 
+fn call_static_void(method: &str) {
+    let ok = with_env(|env| {
+        let Some(class) = hooks_class() else {
+            return Ok(());
+        };
+        env.call_static_method(class, method, "()V", &[])?;
+        Ok(())
+    });
+    if !ok {
+        tracing::error!("调用 Android 钩子失败: {method}");
+    }
+}
+
 pub fn start_vpn(payload_json: &str) {
     call_static_string_void("startVpn", payload_json);
 }
 
 pub fn stop_vpn(stop_network: bool) {
     call_static_bool_void("stopVpn", stop_network);
+}
+
+pub fn stop_vpn_interface() {
+    call_static_void("stopVpnInterface");
 }
 
 pub fn show_notification(instance_name: &str, title: &str, text: &str) {
@@ -185,6 +202,10 @@ impl VpnBridge for JniAndroidBridge {
 
     fn stop_vpn(&self, stop_network: bool) {
         stop_vpn(stop_network);
+    }
+
+    fn stop_vpn_interface(&self) {
+        stop_vpn_interface();
     }
 
     fn show_notification(&self, instance_name: &str, title: &str, text: &str) {

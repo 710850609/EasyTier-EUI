@@ -25,6 +25,8 @@ class EasyTierVpnService : VpnService() {
     private var isRunning = false
     private var instanceNames: List<String> = emptyList()
     private val handler = Handler(Looper.getMainLooper())
+    @Volatile
+    private var vpnSessionId = 0L
 
     companion object {
         private const val TAG = "EasyTierVpnService"
@@ -102,22 +104,39 @@ class EasyTierVpnService : VpnService() {
         fun requestStop() {
             instance?.let { service ->
                 AppLogger.info(TAG, "requestStop: cleaning up and stopping")
-                service.isRunning = false
-                service.detachTunFdAll()
-                try {
-                    service.vpnInterface?.close()
-                } catch (e: Exception) {
-                    AppLogger.error(TAG, "requestStop: close vpnInterface failed: ${e.message}")
-                }
-                service.vpnInterface = null
-                try {
-                    service.stopForeground(STOP_FOREGROUND_REMOVE)
-                    AppLogger.info(TAG, "requestStop: stopForeground succeeded")
-                } catch (e: Exception) {
-                    AppLogger.error(TAG, "requestStop: stopForeground failed: ${e.message}")
-                }
-                service.stopSelf()
+                service.stopVpnInterface(keepNotification = false)
             } ?: AppLogger.warn(TAG, "requestStop: no active instance")
+        }
+
+        fun requestStopInterface() {
+            instance?.let { service ->
+                AppLogger.info(TAG, "requestStopInterface: cleaning up VPN interface and keeping notification")
+                service.stopVpnInterface(keepNotification = true)
+            } ?: AppLogger.warn(TAG, "requestStopInterface: no active instance")
+        }
+    }
+
+    private fun stopVpnInterface(keepNotification: Boolean) {
+        vpnSessionId += 1
+        isRunning = false
+        detachTunFdAll()
+        try {
+            vpnInterface?.close()
+        } catch (e: Exception) {
+            AppLogger.error(TAG, "stopVpnInterface: close vpnInterface failed: ${e.message}")
+        }
+        vpnInterface = null
+        instanceNames = emptyList()
+        if (!keepNotification) {
+            try {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                AppLogger.info(TAG, "stopVpnInterface: stopForeground succeeded")
+            } catch (e: Exception) {
+                AppLogger.error(TAG, "stopVpnInterface: stopForeground failed: ${e.message}")
+            }
+            stopSelf()
+        } else {
+            AppLogger.info(TAG, "stopVpnInterface: VPN interface stopped, foreground notification kept")
         }
     }
 
@@ -180,6 +199,8 @@ class EasyTierVpnService : VpnService() {
 
             val names = instanceNames
             val fd = pfd.fd
+            val sessionId = vpnSessionId + 1
+            vpnSessionId = sessionId
             thread {
                 try {
                     AppLogger.info(TAG, "Background thread: setting TUN fd=$fd for instances=$names")
@@ -193,12 +214,9 @@ class EasyTierVpnService : VpnService() {
                 } finally {
                     AppLogger.info(TAG, "VPN background thread ending, cleaning up")
                     handler.post {
-                        try {
-                            stopForeground(STOP_FOREGROUND_REMOVE)
-                        } catch (e: Exception) {
-                            AppLogger.error(TAG, "stopForeground in finally failed: ${e.message}")
+                        if (sessionId == vpnSessionId && vpnInterface != null) {
+                            stopVpnInterface(keepNotification = false)
                         }
-                        stopSelf()
                     }
                 }
             }
