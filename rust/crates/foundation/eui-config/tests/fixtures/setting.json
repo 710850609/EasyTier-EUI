@@ -1,0 +1,17 @@
+{
+    "log_level": "info",
+    "et_mode": "ffi2",
+    "peer_source": ["_eui"],
+    "enabled_start_recovery": false,
+    "et_version": null,
+    "system_tray_enabled": true,
+    "https_enabled": true,
+    "access_password_salt": null,
+    "access_password_hash": null,
+    "local_access_auth": false,
+    "access_token_ttl_seconds": 1800,
+    "update_notify_prerelease": true,
+    "update_notify_stable": true,
+    "update_notify_kernel": true,
+    "update_notify_app_level": "prerelease"
+}

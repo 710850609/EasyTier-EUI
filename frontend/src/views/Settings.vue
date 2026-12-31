@@ -303,7 +303,7 @@
     </var-paper>
 
     <!-- 安全访问 -->
-    <var-paper class="settings-section-panel" :elevation="0">
+    <var-paper v-if="platform && platform !== 'openwrt'" class="settings-section-panel" :elevation="0">
       <var-collapse v-model="expandedBlocks" class="settings-collapse-inner">
         <var-collapse-item name="security">
           <template #title>
@@ -599,7 +599,7 @@
       </var-collapse>
     </var-paper>
 
-    <var-button block type="danger" v-if="platform === 'linux' && !isDocker" @click="shutdown">
+    <var-button class="settings-shutdown-button" block type="danger" v-if="platform === 'linux' && !isDocker" @click="shutdown">
       <template #default>
         <var-icon name="power" size="20" /> {{ $t('common.shutdown') }} {{ $t('settings.about.appName') }}
       </template>
@@ -1260,10 +1260,12 @@ const addPeerSource = () => {
 }
 
 // 获取当前版本
-const getEtReleaseInfo = async (refresh = false, showTip = true) => {
+const getEtReleaseInfo = async (refresh, showTip = true) => {
   isFetchingVersionList.value = true
   try {
-    const resp = await api.etCore.getVersionList({'refresh': refresh})
+    const params = {}
+    if (refresh !== undefined && refresh !== null) params.refresh = refresh
+    const resp = await api.etCore.getVersionList(params)
     etVersionList.value = resp.data.versions || []
     etVersion.value.latest_version = etVersionList.value[0]?.version || ''
     if (etVersion.value.latest_version === 'Nightly') {
@@ -1602,15 +1604,17 @@ const scheduleEuiReleaseRetry = () => {
   euiReleaseRetryTimer = setTimeout(() => {
     euiReleaseRetryTimer = null
     if (isUnmounted) return
-    getEuiReleaseInfo(false, false)
+    getEuiReleaseInfo(undefined, false)
   }, delay)
 }
 
-const getEuiReleaseInfo = async (refresh = false, showTip = true) => {
+const getEuiReleaseInfo = async (refresh, showTip = true) => {
   if (refresh) clearEuiReleaseRetry()
   isFetchingEuiReleaseInfo.value = true
   try {
-    const { data } = await api.etEui.getReleaseInfo({ refresh, no_assets: true })
+    const params = { no_assets: true }
+    if (refresh !== undefined && refresh !== null) params.refresh = refresh
+    const { data } = await api.etEui.getReleaseInfo(params)
     euiReleaseInfo.value = data
     const hasRelease = !!(data?.latest_release?.version || data?.latest_prerelease?.version)
     if (hasRelease) {
@@ -1742,11 +1746,11 @@ onMounted(() => {
   }
 
   // 并行加载所有初始化数据（互不依赖，任一失败不影响其他）
-  // 版本列表/发布信息走缓存优先（refresh=false）：有缓存立即展示，过期由后端后台刷新；
-  // 手动点击「检查更新」/ 刷新按钮时才强制同步刷新 GitHub 数据
+  // 版本列表/发布信息进入页面不传 refresh，由后端按缓存 TTL 自动控制；
+  // 手动点击「检查更新」/ 刷新按钮时才传 refresh=true 强制同步刷新 GitHub 数据
   const initTasks = [
     getSysInfo(),
-    getEtReleaseInfo(false, false),
+    getEtReleaseInfo(undefined, false),
   ]
   // Layout 已经拉取过 release_info 时直接复用，缺失时才由设置页兜底请求
   const hasLayoutReleaseInfo = !!(
@@ -1754,7 +1758,7 @@ onMounted(() => {
     euiReleaseInfo.value?.latest_prerelease?.version
   )
   if (!hasLayoutReleaseInfo) {
-    initTasks.push(getEuiReleaseInfo(false, false))
+    initTasks.push(getEuiReleaseInfo(undefined, false))
   }
   Promise.allSettled(initTasks)
   loadRepoStats?.()
@@ -1792,6 +1796,10 @@ onUnmounted(() => {
 
 .settings-section-panel:first-of-type {
   margin-top: 0;
+}
+
+.settings-shutdown-button {
+  margin-top: var(--section-gap);
 }
 
 .settings-collapse-inner {

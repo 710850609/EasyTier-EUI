@@ -193,8 +193,20 @@ def extract_token(env=None) -> str:
 
 
 def _cookie_secure_flag() -> str:
-    """HTTPS 已启用时 Cookie 追加 Secure，防止令牌经明文 HTTP 泄露。"""
-    return '; Secure' if app_settings.get('https_enabled', False) else ''
+    """HTTPS 生效时 Cookie 追加 Secure，防止令牌经明文 HTTP 泄露。"""
+    if run_configs.is_fn_system():
+        https = False
+    elif run_configs.is_openwrt():
+        # OpenWrt 由 uhttpd 托管 HTTPS：以网关传入的 HTTPS/转发抬头为准。
+        proto = os.environ.get('HTTP_X_FORWARDED_PROTO', '').split(',')[0].strip().lower()
+        https = (
+            os.environ.get('HTTPS', '').lower() in ('on', '1', 'true')
+            or proto == 'https'
+            or os.environ.get('REQUEST_SCHEME', '').lower() == 'https'
+        )
+    else:
+        https = bool(app_settings.get('https_enabled', False))
+    return '; Secure' if https else ''
 
 
 def token_cookie_header(token: str) -> str:

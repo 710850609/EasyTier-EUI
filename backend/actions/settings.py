@@ -46,8 +46,16 @@ def sys_info(params=None, *args, **kwargs):
         keys = None
 
     def _platform():
-        platform = 'trim' if run_configs.is_fn_system() else sys.platform
-        return 'android' if run_configs.IS_ANDROID else platform
+        if run_configs.is_fn_system():
+            return 'trim'
+        if run_configs.IS_ANDROID:
+            return 'android'
+        if run_configs.is_openwrt():
+            return 'openwrt'
+        return sys.platform
+
+    def _https_supported():
+        return not run_configs.is_fn_system() and not run_configs.is_openwrt()
 
     def _install_path():
         return str(Path(run_configs.log_dir()).parent.resolve())
@@ -87,8 +95,8 @@ def sys_info(params=None, *args, **kwargs):
         'local_access_auth': auth.is_local_auth_enabled,
         'access_token_ttl': auth.get_token_ttl,
         'is_local': lambda: auth.is_local_ip(client_ip),
-        'https_available': lambda: not run_configs.is_fn_system(),
-        'https_enabled': lambda: (not run_configs.is_fn_system()) and app_settings.get('https_enabled', False),
+        'https_available': _https_supported,
+        'https_enabled': lambda: _https_supported() and app_settings.get('https_enabled', False),
     }
 
     # 重字段（需访问 GitHub，耗时且可能超时），仅在显式传入 keys 时才返回，避免拖慢默认请求
@@ -118,7 +126,7 @@ def github_mirrors(params:dict, *args, **kwargs):
         raise HttpException(get_message('settings.proxy_config_failed', error=str(e))) from e
 
 def release_eui_config(params=None, *args, **kwargs):
-    if run_configs.is_fn_system():
+    if run_configs.is_fn_system() or run_configs.is_openwrt():
         raise HttpException(get_message('settings.current_system_not_support'))
     eui_config_file = run_configs.EUI_CONFIG_FILE
     if os.path.exists(eui_config_file):
@@ -270,7 +278,7 @@ def set_ignore_ssl_errors(params=None, *args, **kwargs):
 def set_https_enabled(params=None, *args, **kwargs):
     params = params or {}
     enabled = params.get('enabled', False)
-    if run_configs.is_fn_system():
+    if run_configs.is_fn_system() or run_configs.is_openwrt():
         raise HttpException(get_message('settings.current_system_not_support'))
     # 先尝试生成证书，成功后再持久化开关，避免生成失败时留下不一致状态
     if enabled:
@@ -321,6 +329,9 @@ def restart_web(params=None, *args, **kwargs):
     import threading
     from http_dispatcher import http_server
     logging.info("Received restart web service request...")
+    if run_configs.is_openwrt():
+        # OpenWrt 由 uhttpd 托管，不存在进程内 TCP 服务可重启；安全 no-op。
+        return {"status": "success", "message": get_message('settings.restarting')}
 
     def do_restart():
         # 延迟片刻，确保重启响应已返回给客户端

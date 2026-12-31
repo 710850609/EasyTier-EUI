@@ -70,7 +70,7 @@ Docker 镜像支持多架构：
 |---------------|---------------------------------|---------------------------------------------------------------------------------------------------------------------------------|
 | FnOS / FygoOS | x86_64, aarch64                 | 正常版 (以 root 权限运行)</br> 用户版本 (为适配官方上架要求，非 root 应用)                                                                               |
 | Windows       | x86_64                          | Windows10及其以上版本                                                                                                                 |
-| Linux         | x86_64, aarch64, armv7, riscv64 | 支持有图形界面 (GUI) 和无图形界面 (Headless) <br> 支持 glibc >= 2.28 <br> 支持 musl Linux <br> 已验证支持最低版本：Ubuntu 20.04 / Debian 10 / UOS 20；</br> |
+| Linux         | 桌面版 x86_64；无头版 x86_64, aarch64, armv7, riscv64 | 桌面版（GUI）：glibc >= 2.35，需系统已有 GTK3 / WebKitGTK 4.1（>= 2.40）/ libsoup3（如 Ubuntu 22.04+、Debian 12+） <br> 无头版（Headless）：单一 musl 静态通用包，不依赖系统 glibc，浏览器访问页面 <br> Debian 10 等旧系统请使用无头版 |
 | MacOS         | Intel, arm64                    | 未验证                                                                                                                             |
 | Android       | arm64-v8a, armeabi-v7a          | Android 8.0+ (API 26+) <br> 基于 WebView + Chaquopy(Python) + FFI 实现 <br> 通过 Android VPN Service 创建 TUN 虚拟网卡                              |
 | Docker        | x86_64, aarch64, riscv64        | 支持标签 latest（正式版）/ edge（预发版）/ dev（开发版）                                                                                           |
@@ -199,6 +199,22 @@ Android 版本与桌面版采用不同的技术方案，但共享同一套 Pytho
 | 原生层  | -                                                                    | Kotlin 2.0.0 + Android VPN Service |
 
 ## 开发运行
+
+### 打包构建平台范围
+
+Rust 新版统一打包脚本（`tools/package/`）在各宿主平台上可构建的产物范围：
+
+| 构建宿主 | 可构建产物 | 说明 |
+|---|---|---|
+| **Linux / WSL** | Linux 无头 `tar.gz`：`musl` 静态 × `x86_64` / `aarch64` / `armv7` / `riscv64`（4 个）；Linux 桌面 `tar.gz`：`x86_64`（1 个） | 无头版为 musl 静态通用包；桌面版固定在 Ubuntu 22.04（glibc 2.35）镜像构建，需系统已有 GTK3 / WebKitGTK 4.1 / libsoup3 |
+| Linux / WSL | 飞牛 fnOS `.fpk`：`x86_64` / `aarch64` 标准版与用户版（4 个） | 需要 Linux + `fnpack` 签名 |
+| Linux / WSL | OpenWrt：`x86_64` / `aarch64_generic` 的 24.10 `.ipk`、25.12 `.apk`；MIPS `mips_24kc` / `mipsel_24kc` `.ipk` | 另有通用 `package-openwrt.py` 支持已有二进制的本地 ipk 打包 |
+| Linux / WSL | Android APK（默认 `arm64-v8a` / `x86_64`）+ Android FFI `.so` | 需 JDK 17、Android SDK/NDK、`cargo-ndk`、FFI `.so` |
+| **Windows** | Windows 桌面 `.zip`（`x86_64`） | 仅桌面壳，不生成 headless / NSIS / MSI；需 MSVC + Tauri CLI |
+| Windows | Android APK（默认 `arm64-v8a` / `x86_64`） | 通过 Android NDK/Gradle 交叉编译，需 JDK 17、SDK/NDK、`cargo-ndk` 与 FFI `.so` |
+| **不可直接构建** | Linux / fnOS / OpenWrt 包的 Windows 原生交叉编译；macOS 桌面包 | Linux 系列请使用 WSL/Linux；macOS 必须在 macOS 构建 |
+
+详细脚本、环境依赖与 CI 说明见 [`tools/package/README.md`](tools/package/README.md)。
 
 ### 环境要求
 

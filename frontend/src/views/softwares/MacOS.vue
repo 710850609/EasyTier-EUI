@@ -37,6 +37,7 @@
             </template>
           </var-button>
         </var-space>
+        <p class="download-note">{{ $t('software.macOSDirectDownloadNote') }}</p>
         <task-progress v-if="downloadTask" :task="downloadTask" />
       </div>
     </var-paper>
@@ -134,23 +135,6 @@
         </var-paper>
       </div>
     </var-paper>
-
-      <var-dialog v-model:show="showConfigSelectDialog" :title="$t('software.selectConfig')" @confirm="handleConfigConfirm">
-      <var-select
-        v-model="selectedConfig"
-        variant="outlined"
-        class="config-select"
-        size="small"
-      >
-        <var-option
-          v-for="config in configFiles"
-          :key="config.profile"
-          :label="config.name"
-          :value="config.profile"
-        >
-        </var-option>
-      </var-select>
-    </var-dialog>
   </div>
 </template>
 
@@ -199,43 +183,15 @@ const download = (type, arch, prerelease) => {
   })
 }
 
-const showConfigSelectDialog = ref(false)
-const configFiles = ref([])
-const selectedConfig = ref(null)
-const selectedPlatform = ref(null)
-const selectedArch = ref(null)
-
 const downloadEasyTierEui = async (platform, arch) => {
   if (downloadingKey.value) {
     toast.warning(t('software.currentlyDownloading', { key: downloadingKey.value }))
     return
   }
-  const configs = await api.configs.listConfigFiles().then(resp => resp.data).catch(error => toast.error(t('software.getConfigFailed'), error.message))
-  let profile = ''
-  selectedPlatform.value = platform
-  selectedArch.value = arch
-  if (configs.length === 0) {
-    toast.info(t('software.noConfigDownload'))
-  } else if (configs.length === 1) {
-    profile =  configs[0].profile
-  } else {
-    configFiles.value = configs 
-    selectedConfig.value = configs[0]?.profile
-    showConfigSelectDialog.value = true
-    return
-  }
-  startDownload(`${platform}-${arch}`, { platform, arch, profile }).catch(err => {
+  // macOS 直出 .app.zip，后端不会合并内置配置。
+  startDownload(`${platform}-${arch}`, { platform, arch, profile: '' }).catch(err => {
     console.error('下载失败:', err)
   })
-}
-
-const handleConfigConfirm = async () => {
-  if (selectedConfig.value) {
-    startDownload(`${selectedPlatform.value}-${selectedArch.value}`, { platform: selectedPlatform.value, arch: selectedArch.value, profile: selectedConfig.value || '' }).catch(err => {
-      console.error('下载失败:', err)
-    })
-  }
-  selectedConfig.value = null
 }
 
 const downloadSocoldkiller = async () => {
@@ -287,6 +243,13 @@ const downloadSocoldkiller = async () => {
   padding-top: 20px;
   border-top: 1px solid var(--color-outline-variant);
   font-size: 14px;
+  color: var(--color-on-surface-variant);
+}
+
+.download-note {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
   color: var(--color-on-surface-variant);
 }
 

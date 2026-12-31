@@ -1,0 +1,10 @@
+{
+  "source": "backend/http_dispatcher/auth.py (CPython 3.12 hashlib)",
+  "iterations": 120000,
+  "password": "legacy-Passw0rd!",
+  "salt_hex": "00112233445566778899aabbccddeeff",
+  "hash_hex": "2cf297b2382de73ee72a25c8433f1c16a5921eb68a7458956ebc35fc41f44d39",
+  "token_payload": "1893456000",
+  "token_sig_hex": "c16e4ecddb23949b91ffdc9e6d4d18f61b5e0779f2ba8212c4faf4fa42190322",
+  "token": "MTg5MzQ1NjAwMA.c16e4ecddb23949b91ffdc9e6d4d18f61b5e0779f2ba8212c4faf4fa42190322"
+}

@@ -1,0 +1,18 @@
+[
+  {
+    "dst": "10.10.0.2:11010",
+    "transport_type": "tcp"
+  },
+  {
+    "dst": "10.20.30.50:80",
+    "transport_type": "tcp"
+  },
+  {
+    "dst": "10.20.30.50:443",
+    "transport_type": "udp"
+  },
+  {
+    "dst": "10.20.30.51:80",
+    "transport_type": "tcp"
+  }
+]

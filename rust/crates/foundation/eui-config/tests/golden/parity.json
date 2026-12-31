@@ -1,0 +1,53 @@
+{
+  "config": {
+    "default.toml": {
+      "flags": {
+        "enable_ipv6": true,
+        "unknown_flag": "keep"
+      },
+      "instance_name": "default",
+      "network_name": "mynet",
+      "network_secret": "secret",
+      "peer": [
+        {
+          "uri": "tcp://1.2.3.4:11010"
+        }
+      ]
+    }
+  },
+  "et_run": {
+    "linbo-1.toml": {
+      "autostart": false,
+      "log_level": "error",
+      "profile": "linbo-1.toml",
+      "rpc_portal": "127.0.0.1:16888",
+      "use_system_service": false
+    },
+    "linbo.toml": {
+      "autostart": false,
+      "log_level": "error",
+      "profile": "linbo.toml",
+      "rpc_portal": "127.0.0.1:16888",
+      "use_system_service": false
+    }
+  },
+  "setting": {
+    "access_password_hash": null,
+    "access_password_salt": null,
+    "access_token_ttl_seconds": 1800,
+    "enabled_start_recovery": false,
+    "et_mode": "ffi2",
+    "et_version": null,
+    "https_enabled": true,
+    "local_access_auth": false,
+    "log_level": "info",
+    "peer_source": [
+      "_eui"
+    ],
+    "system_tray_enabled": true,
+    "update_notify_app_level": "prerelease",
+    "update_notify_kernel": true,
+    "update_notify_prerelease": true,
+    "update_notify_stable": true
+  }
+}

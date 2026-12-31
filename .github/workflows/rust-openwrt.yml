@@ -1,0 +1,412 @@
+name: Rust OpenWrt SDK packages (24.10 ipk / 25.12 apk)
+
+# 同一份 openwrt/ 包源码通过对应版本 OpenWrt SDK 构建：
+# - 24.10 SDK -> .ipk (opkg)
+# - 25.12 SDK -> .apk (apk)
+# 目标架构：x86_64 与 aarch64_generic（armsr/armv8）。
+# 外部环境未具备 SDK 下载条件时，rust-ci.yml 的 openwrt-static /
+# openwrt-package-smoke job 仍会执行静态校验与本地 ipk 结构/API 冒烟。
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: false
+        default: ""
+      et_version:
+        type: string
+        required: false
+        default: ""
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "应用版本号（留空读取 version.env）"
+        required: false
+        default: ""
+      et_version:
+        description: "EasyTier 版本（留空读取 version.env）"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  sdk-build:
+    name: ${{ matrix.sdk }} ${{ matrix.format }} ${{ matrix.arch }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - sdk: "24.10.8"
+            format: ipk
+            arch: x86_64
+            target_path: "x86/64"
+            rust_target: x86_64-unknown-linux-musl
+          - sdk: "24.10.8"
+            format: ipk
+            arch: aarch64_generic
+            target_path: "armsr/armv8"
+            rust_target: aarch64-unknown-linux-musl
+          - sdk: "25.12.7"
+            format: apk
+            arch: x86_64
+            target_path: "x86/64"
+            rust_target: x86_64-unknown-linux-musl
+          - sdk: "25.12.7"
+            format: apk
+            arch: aarch64_generic
+            target_path: "armsr/armv8"
+            rust_target: aarch64-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build frontend (embedded into eui)
+        working-directory: frontend
+        run: |
+          npm install
+          npm run build
+
+      - name: Resolve unified versions
+        id: version-info
+        env:
+          INPUT_VERSION: ${{ inputs.version || '' }}
+          INPUT_ET_VERSION: ${{ inputs.et_version || '' }}
+        run: |
+          set -euo pipefail
+          ARGS=(--github-output)
+          if [ -n "${INPUT_VERSION:-}" ]; then ARGS+=(--version "$INPUT_VERSION"); fi
+          if [ -n "${INPUT_ET_VERSION:-}" ]; then ARGS+=(--et-version "$INPUT_ET_VERSION"); fi
+          python3 tools/package/version_info.py "${ARGS[@]}"
+
+      - name: Prepare bundled EasyTier core
+        id: et-core
+        env:
+          ET_VERSION: ${{ steps.version-info.outputs.et_version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          CORE_WORK="$RUNNER_TEMP/eui-et-core-${ARCH}"
+          mkdir -p "$CORE_WORK"
+          python3 - "$ET_VERSION" "$ARCH" "$CORE_WORK" <<'PY'
+          import os
+          import sys
+          sys.path.insert(0, os.path.join(os.getcwd(), "tools", "package"))
+          from package_common import et_arch_for_arch, prepare_et_core
+          version, arch, work = sys.argv[1:4]
+          core_dir = prepare_et_core(
+              "rust-openwrt",
+              version,
+              et_arch_for_arch(arch),
+              "",
+              "",
+              work,
+              allow_download=True,
+              skip=False,
+              et_platform="linux",
+          )
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write("dir=%s\n" % core_dir)
+          PY
+          CORE_DIR="$(sed -n 's/^dir=//p' "$GITHUB_OUTPUT" | tail -n1)"
+          test -n "$CORE_DIR"
+          test -x "$CORE_DIR/easytier-core"
+          test -x "$CORE_DIR/easytier-cli"
+
+      - name: Install musl cross toolchain
+        env:
+          TARGET: ${{ matrix.rust_target }}
+        run: bash tools/ci/install-musl-cross.sh "$TARGET"
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          # Keep in sync with rust/rust-toolchain.toml
+          toolchain: "1.100.1"
+          target: ${{ matrix.rust_target }}
+          cache-workspaces: rust
+
+      - name: Build eui binary for SDK packaging
+        working-directory: rust
+        env:
+          TARGET: ${{ matrix.rust_target }}
+          EUI_BUILD_VERSION: ${{ steps.version-info.outputs.version }}
+          EUI_ET_VERSION: ${{ steps.version-info.outputs.et_version }}
+          EUI_FRONTEND_DIST: ${{ github.workspace }}/frontend/dist
+          EUI_REQUIRE_FRONTEND_EMBED: "1"
+        run: |
+          set -euo pipefail
+          cargo build --release --locked -p eui --no-default-features \
+            --features serve,cgi-proxy,embed-frontend --target "$TARGET"
+
+      - name: Install SDK host tools
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          APT_OPTS=(
+            -o Acquire::http::Timeout=30
+            -o Acquire::https::Timeout=30
+            -o Acquire::Retries=3
+          )
+          sudo env DEBIAN_FRONTEND=noninteractive timeout --kill-after=30s 600 apt-get "${APT_OPTS[@]}" update
+          sudo env DEBIAN_FRONTEND=noninteractive timeout --kill-after=30s 900 apt-get "${APT_OPTS[@]}" install -y \
+            build-essential clang flex bison g++ gawk gettext libncurses-dev \
+            libssl-dev python3 python3-dev python3-setuptools rsync swig \
+            unzip zlib1g-dev file wget zstd curl cmake
+
+      - name: Restore cached OpenWrt SDK
+        id: sdk-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/eui-openwrt-sdk
+          key: openwrt-sdk-v1-${{ matrix.sdk }}-${{ matrix.arch }}
+
+      - name: Download OpenWrt SDK
+        id: sdk
+        env:
+          SDK_VERSION: ${{ matrix.sdk }}
+          TARGET_PATH: ${{ matrix.target_path }}
+          SDK_CACHE_HIT: ${{ steps.sdk-cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          CACHE_DIR="$HOME/.cache/eui-openwrt-sdk"
+          CACHE_TAR="$CACHE_DIR/sdk.tar"
+          CACHE_META="$CACHE_DIR/file.txt"
+          mkdir -p "$CACHE_DIR"
+          # downloads.openwrt.org intermittently resets HTTP/2 streams with
+          # curl error 92 and can stall mid-transfer; prefer HTTP/1.1, use
+          # mirrors as fallback, resume partial files, and verify sha256sums.
+          BASES=(
+            "https://downloads.openwrt.org/releases/${SDK_VERSION}/targets/${TARGET_PATH}/"
+            "https://mirrors.tuna.tsinghua.edu.cn/openwrt/releases/${SDK_VERSION}/targets/${TARGET_PATH}/"
+            "https://mirror.nju.edu.cn/openwrt/releases/${SDK_VERSION}/targets/${TARGET_PATH}/"
+            "https://mirrors.cloud.tencent.com/openwrt/releases/${SDK_VERSION}/targets/${TARGET_PATH}/"
+          )
+          CURL_SMALL=(
+            curl --http1.1 -fSL
+            --connect-timeout 20
+            --max-time 60
+            --retry 3
+            --retry-delay 5
+            --retry-all-errors
+          )
+          CURL_DOWNLOAD=(
+            curl --http1.1 -fSL
+            --connect-timeout 30
+            --speed-time 60
+            --speed-limit 1024
+          )
+          FILE=""
+          if [ "${SDK_CACHE_HIT:-}" = "true" ] && [ -s "$CACHE_TAR" ] && [ -f "$CACHE_META" ]; then
+            FILE="$(cat "$CACHE_META")"
+            echo "Using cached OpenWrt SDK: $FILE"
+          else
+            rm -f "$CACHE_TAR" "$CACHE_META"
+            FILE=""
+            for base in "${BASES[@]}"; do
+              LISTING="$RUNNER_TEMP/sdk-index.html"
+              if "${CURL_SMALL[@]}" "$base" -o "$LISTING"; then
+                FILE="$(grep -oE 'openwrt-sdk-[^"<> ]+Linux-x86_64\.tar\.(zst|xz)' "$LISTING" | head -n1 || true)"
+                if [ -n "$FILE" ]; then
+                  break
+                fi
+              fi
+            done
+            if [ -z "$FILE" ]; then
+              echo "OpenWrt SDK tarball not found for ${SDK_VERSION}/${TARGET_PATH}" >&2
+              exit 1
+            fi
+            EXPECTED=""
+            for base in "${BASES[@]}"; do
+              SHA_FILE="$RUNNER_TEMP/sdk-sha256sums"
+              if "${CURL_SMALL[@]}" "${base}sha256sums" -o "$SHA_FILE"; then
+                EXPECTED="$(awk -v f="$FILE" '$2 == ("*" f) || $2 == f {print $1; exit}' "$SHA_FILE")"
+                if [ -n "$EXPECTED" ]; then
+                  break
+                fi
+              fi
+            done
+            if [ -z "$EXPECTED" ]; then
+              echo "Failed to resolve sha256sums for ${FILE}" >&2
+              exit 1
+            fi
+            hash_ok() {
+              [ -s "$CACHE_TAR" ] && printf '%s  %s\n' "$EXPECTED" "$CACHE_TAR" | sha256sum -c --status -
+            }
+            download_ok=0
+            attempts=0
+            while [ "$attempts" -lt 24 ]; do
+              for base in "${BASES[@]}"; do
+                if [ "$attempts" -ge 24 ]; then
+                  break
+                fi
+                attempts=$((attempts + 1))
+                have=0
+                if [ -f "$CACHE_TAR" ]; then
+                  have="$(stat -c%s "$CACHE_TAR" 2>/dev/null || echo 0)"
+                fi
+                echo "Download attempt ${attempts}: ${base}${FILE} (have ${have} bytes)"
+                set +e
+                "${CURL_DOWNLOAD[@]}" -C - "${base}${FILE}" -o "$CACHE_TAR"
+                rc=$?
+                set -e
+                if [ "$rc" -ne 0 ]; then
+                  echo "curl exited with code ${rc}"
+                fi
+                if hash_ok; then
+                  download_ok=1
+                  break
+                fi
+                if [ "$rc" -eq 0 ] || [ "$rc" -eq 33 ]; then
+                  echo "SDK checksum mismatch or completed range error; restarting download"
+                  rm -f "$CACHE_TAR"
+                fi
+                sleep 5
+              done
+              if [ "$download_ok" -eq 1 ]; then
+                break
+              fi
+            done
+            if [ "$download_ok" -ne 1 ] || ! hash_ok; then
+              echo "Failed to download and verify OpenWrt SDK after ${attempts} attempts" >&2
+              exit 1
+            fi
+            printf '%s\n' "$FILE" > "$CACHE_META"
+          fi
+          test -s "$CACHE_TAR"
+          mkdir -p "$RUNNER_TEMP/sdk"
+          case "$FILE" in
+            *.zst) tar --zstd -xf "$CACHE_TAR" -C "$RUNNER_TEMP/sdk" --strip-components=1 ;;
+            *.xz) tar -xJf "$CACHE_TAR" -C "$RUNNER_TEMP/sdk" --strip-components=1 ;;
+            *) echo "unsupported SDK archive: $FILE" >&2; exit 1 ;;
+          esac
+          echo "dir=$RUNNER_TEMP/sdk" >> "$GITHUB_OUTPUT"
+
+      - name: Save OpenWrt SDK cache
+        if: ${{ steps.sdk-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/eui-openwrt-sdk
+          key: openwrt-sdk-v1-${{ matrix.sdk }}-${{ matrix.arch }}
+
+      - name: Prepare feeds and package sources
+        working-directory: ${{ steps.sdk.outputs.dir }}
+        env:
+          WORKSPACE: ${{ github.workspace }}
+          # Must match the Build step: make defconfig caches package
+          # dependencies in tmp/.packagedeps, so EUI_PREBUILT_EUI has to be
+          # visible here too or eui will retain a rust/host build dependency.
+          EUI_PREBUILT_EUI: ${{ github.workspace }}/rust/target/${{ matrix.rust_target }}/release/eui
+          EUI_BUNDLE_CORE: "1"
+          EUI_ET_CORE_DIR: ${{ steps.et-core.outputs.dir }}
+        run: |
+          set -euo pipefail
+          ./scripts/feeds update packages luci
+          ./scripts/feeds install -a -p packages
+          ./scripts/feeds install -a -p luci
+          mkdir -p package/easytier-eui
+          cp -a "$WORKSPACE/openwrt/." package/easytier-eui/
+          make defconfig
+
+      - name: Build eui + LuCI JS view + iStore meta
+        working-directory: ${{ steps.sdk.outputs.dir }}
+        env:
+          WORKSPACE: ${{ github.workspace }}
+          ET_VERSION: ${{ steps.version-info.outputs.et_version }}
+          BUILD_VERSION: ${{ steps.version-info.outputs.version }}
+          EUI_BUNDLE_CORE: "1"
+          EUI_ET_CORE_DIR: ${{ steps.et-core.outputs.dir }}
+        run: |
+          set -euo pipefail
+          PKG_VERSION="${BUILD_VERSION%-*}"
+          PKG_RELEASE="${BUILD_VERSION##*-}"
+          if [ "$PKG_VERSION" = "$BUILD_VERSION" ] || [ -z "$PKG_RELEASE" ]; then
+            PKG_VERSION="$BUILD_VERSION"
+            PKG_RELEASE="1"
+          fi
+          # Use package-scoped EUI_PKG_* overrides: passing PKG_VERSION /
+          # PKG_RELEASE globally would also rewrite feeds packages (rust/host).
+          # Bootstrapping rust/host from source inside an SDK is prohibitively
+          # slow, so the workflow passes the eui binary prebuilt with the same
+          # Rust source/toolchain; the standard package path is unchanged.
+          EUI_BIN="$WORKSPACE/rust/target/${{ matrix.rust_target }}/release/eui"
+          test -x "$EUI_BIN"
+          # Export instead of passing as make command-line variables:
+          # OpenWrt's top-level make overrides MAKEFLAGS, so command-line
+          # assignments are not forwarded to package sub-makes. Environment
+          # variables are inherited and still override the Makefile defaults.
+          export EUI_PKG_VERSION="$PKG_VERSION"
+          export EUI_PKG_RELEASE="$PKG_RELEASE"
+          export EUI_PREBUILT_EUI="$EUI_BIN"
+          export EUI_LOCAL_SOURCE_DIR="$WORKSPACE"
+          export EUI_FRONTEND_DIST="$WORKSPACE/frontend/dist"
+          export EUI_ET_VERSION="$ET_VERSION"
+          export EUI_BUNDLE_CORE="${EUI_BUNDLE_CORE:-1}"
+          export EUI_ET_CORE_DIR="${EUI_ET_CORE_DIR:-}"
+          # Compiling a package in OpenWrt normally recurses into all runtime
+          # dependency package sources. The SDK only carries toolchain/base
+          # headers, not the base feed sources, so recursing into luci-base
+          # fails on unavailable base dev libraries. Disable dependency
+          # recursion; the three own packages are built explicitly below and
+          # the needed LuCI host tools (jsmin/csstidy) are built explicitly.
+          export NO_DEPS=1
+          make -j"$(nproc)" package/feeds/luci/luci-base/host/compile V=s
+          make -j"$(nproc)" package/feeds/luci/csstidy/host/compile V=s
+          for pkg in eui luci-app-easytier-eui istore/app-meta-easytier-eui; do
+            make -j"$(nproc)" "package/easytier-eui/${pkg}/compile" V=s
+          done
+
+      - name: Collect packages
+        working-directory: ${{ steps.sdk.outputs.dir }}
+        env:
+          FORMAT: ${{ matrix.format }}
+          SDK_VERSION: ${{ matrix.sdk }}
+          ARCH: ${{ matrix.arch }}
+          VERSION: ${{ steps.version-info.outputs.version }}
+          ET_VERSION: ${{ steps.version-info.outputs.et_version }}
+        run: |
+          set -euo pipefail
+          OUT="$GITHUB_WORKSPACE/artifacts/EasyTier-EUI-openwrt-${SDK_VERSION}-${ARCH}"
+          mkdir -p "$OUT"
+          # Keep original OpenWrt package filenames (eui/luci-app/app-meta);
+          # release bundling uses BUILD_INFO + artifact directory for arch/sdk.
+          while IFS= read -r -d '' pkg; do
+            base="$(basename "$pkg")"
+            cp -v "$pkg" "$OUT/$base"
+          done < <(find bin/packages -type f -name "*.${FORMAT}" -print0)
+          test -n "$(find "$OUT" -type f -name "*.${FORMAT}" -print -quit)"
+          {
+            echo "version=${VERSION}"
+            echo "et_version=${ET_VERSION}"
+            echo "sdk=${SDK_VERSION}"
+            echo "format=${FORMAT}"
+            echo "arch=${ARCH}"
+            echo "features=serve,cgi-proxy,embed-frontend"
+            echo "frontend_embed=true"
+            echo "eui_core=bundled"
+          } > "$OUT/BUILD_INFO.txt"
+          ls -la "$OUT"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: EasyTier-EUI-openwrt-${{ matrix.sdk }}-${{ matrix.arch }}
+          path: artifacts/EasyTier-EUI-openwrt-${{ matrix.sdk }}-${{ matrix.arch }}
+          if-no-files-found: error

@@ -58,10 +58,10 @@
                 <var-icon name="download"/>
                 {{ $t('software.arm64Version') }}
               </var-button>
-<!--              <var-button type="primary" size="normal" @click="downloadEasyTierEui('linux-musl', 'armv7')" :loading="downloadingKey === 'linux-musl-armv7'">-->
-<!--                <var-icon name="download"/>-->
-<!--                {{ $t('software.armv7Version') }}-->
-<!--              </var-button>-->
+              <var-button type="primary" size="normal" @click="downloadEasyTierEui('linux-musl', 'armv7')" :loading="downloadingKey === 'linux-musl-armv7'">
+                <var-icon name="download"/>
+                {{ $t('software.armv7Version') }}
+              </var-button>
               <var-button type="primary" size="normal" @click="downloadEasyTierEui('linux-musl', 'riscv64')" :loading="downloadingKey === 'linux-musl-riscv64'">
                 <var-icon name="download"/>
                 {{ $t('software.riscv64Version') }}

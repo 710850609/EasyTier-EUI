@@ -7,16 +7,15 @@ import AutoImport from 'unplugin-auto-import/vite'
 import { VarletUIResolver } from 'unplugin-vue-components/resolvers'
 import { createHtmlPlugin } from 'vite-plugin-html'
 
-// 生产环境配置
-const DEFAULT_BASE_URI = '/cgi/ThirdParty/EasyTier-EUI/index.cgi'
+// 开发代理使用的飞牛令牌（仅 dev server 本地代理，不进入生产构建）
 const fnosToken = 'k/8Qbvscxmlur9xYlceJUssSS7ho0AM7CN4r/qM6p9U='
 
 export default defineConfig(({ mode }) => {
-  const isProduction = mode === 'production'
-  const BASE = process.env.BASE_URI?.trim() || DEFAULT_BASE_URI?.trim()
-  const API_BASE = BASE + '/api'
   return ({
-    base: isProduction ? BASE : './',
+    // 生产构建统一使用相对资源路径：同一份 dist 可挂在任意 base_uri 下，
+    // 运行时 API 前缀由 src/utils/api.js 根据当前 index.html 路径推导。
+    // 开发模式通过 server.proxy 代理 /api 与 /cgi。
+    base: './',
     plugins: [
       basicSsl(),
       vue(),
@@ -41,8 +40,8 @@ export default defineConfig(({ mode }) => {
       })
     ],
     define: {
-      // 注入 API 基础路径（统一使用生产路径）
-      __API_BASE__: JSON.stringify(API_BASE)
+      // 兼容旧代码可能引用 __API_BASE__；api.js 运行时按 index.html 路径推导。
+      __API_BASE__: JSON.stringify('/api')
     },
     resolve: {
       alias: {
@@ -92,9 +91,13 @@ export default defineConfig(({ mode }) => {
         interval: 1000
       },
       proxy: {
+        '/api': {
+          target: 'http://localhost:5666/cgi/ThirdParty/EasyTier-EUI/index.cgi',
+          changeOrigin: true,
+          secure: false,
+        },
         '/cgi': {
-          target: 'https://10.10.76.215:5666/',
-          // target: 'http://localhost:5666',
+          target: 'http://localhost:5666/cgi/ThirdParty/EasyTier-EUI/index.cgi',
           changeOrigin: true,
           secure: false,
           configure: (proxy, options) => {

@@ -1,0 +1,8 @@
+{
+    "task_id": "abc123",
+    "total_progress": 100,
+    "current_progress": 50,
+    "description": "downloading",
+    "status": 0,
+    "install_id": "abc123"
+}

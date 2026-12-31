@@ -1,0 +1,472 @@
+name: Rust build (release)
+
+# 统一发布构建入口：版本号与 EasyTier 版本读取仓库根目录 version.env，
+# 也可通过 workflow_dispatch 的 app_version / et_version / prerelease 覆盖。
+on:
+  workflow_dispatch:
+    inputs:
+      app_version:
+        description: "应用主版本号 X.Y（留空读取 version.env 的 EUI_APP_VERSION）"
+        required: false
+        default: ""
+      et_version:
+        description: "EasyTier 版本（留空读取 version.env 的 EUI_ET_VERSION）"
+        required: false
+        default: ""
+      prerelease:
+        description: "是否预发布 true/false（留空读取 version.env 的 EUI_PRERELEASE）"
+        required: false
+        default: ""
+      publish_release:
+        description: "Publish GitHub Release on manual dispatch (tag push always publishes)"
+        type: boolean
+        default: false
+      draft_release:
+        description: "Create release as draft on manual dispatch (ignored on tag push)"
+        type: boolean
+        default: false
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version-info:
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      app_version: ${{ steps.resolve.outputs.app_version }}
+      et_version: ${{ steps.resolve.outputs.et_version }}
+      prerelease: ${{ steps.resolve.outputs.prerelease }}
+      android_version_code: ${{ steps.resolve.outputs.android_version_code }}
+      publish_release: ${{ steps.resolve.outputs.publish_release }}
+      draft_release: ${{ steps.resolve.outputs.draft_release }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Resolve unified versions
+        id: resolve
+        env:
+          INPUT_APP_VERSION: ${{ github.event.inputs.app_version || '' }}
+          INPUT_ET_VERSION: ${{ github.event.inputs.et_version || '' }}
+          INPUT_PRERELEASE: ${{ github.event.inputs.prerelease || '' }}
+          PUBLISH_RELEASE: ${{ github.event_name == 'push' || github.event.inputs.publish_release == 'true' }}
+          DRAFT_RELEASE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.draft_release == 'true' }}
+        run: |
+          set -euo pipefail
+          ARGS=()
+          if [ -n "${INPUT_APP_VERSION:-}" ]; then ARGS+=(--app-version "$INPUT_APP_VERSION"); fi
+          if [ -n "${INPUT_ET_VERSION:-}" ]; then ARGS+=(--et-version "$INPUT_ET_VERSION"); fi
+          if [ -n "${INPUT_PRERELEASE:-}" ]; then ARGS+=(--prerelease "$INPUT_PRERELEASE"); fi
+          # 只解析一次，避免分钟级预发布时间戳跨分钟导致 SUMMARY / OUTPUT 不一致；
+          # 同一 step 内不能通过 ${{ steps.resolve.outputs.* }} 读取自身输出（会为空）。
+          VERSION_INFO="$(python3 tools/package/version_info.py "${ARGS[@]}")"
+          echo "$VERSION_INFO" >> "$GITHUB_OUTPUT"
+          echo "publish_release=$PUBLISH_RELEASE" >> "$GITHUB_OUTPUT"
+          echo "draft_release=$DRAFT_RELEASE" >> "$GITHUB_OUTPUT"
+          echo "Resolved version info:"
+          echo "$VERSION_INFO"
+          echo "publish_release=$PUBLISH_RELEASE"
+          echo "draft_release=$DRAFT_RELEASE"
+          # 统一在 Build info 中输出（即使 release job 未执行/失败也可看到）。
+          {
+            echo "## Build info"
+            while IFS='=' read -r key value; do
+              [ -n "${key:-}" ] || continue
+              echo "- ${key}: ${value}"
+            done <<< "$VERSION_INFO"
+            echo "- publish_release: $PUBLISH_RELEASE"
+            echo "- draft_release: $DRAFT_RELEASE"
+            echo "- commit: ${{ github.sha }}"
+            echo "- ref: ${{ github.ref }}"
+            echo "- event: ${{ github.event_name }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build-frontend:
+    needs: [version-info]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm install
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+      - name: Upload frontend artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          if-no-files-found: error
+
+  build-eui:
+    name: ${{ matrix.name }}
+    needs: [version-info, build-frontend]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: EasyTier-EUI-linux-headless-x86_64
+            os: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+            artifact: EasyTier-EUI-linux-headless-x86_64-*.tar.gz
+            kind: linux
+            arch: x86_64
+          - name: EasyTier-EUI-linux-headless-aarch64
+            os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            artifact: EasyTier-EUI-linux-headless-aarch64-*.tar.gz
+            kind: linux
+            arch: aarch64
+          - name: EasyTier-EUI-linux-headless-armv7
+            os: ubuntu-24.04
+            target: armv7-unknown-linux-musleabihf
+            artifact: EasyTier-EUI-linux-headless-armv7-*.tar.gz
+            kind: linux
+            arch: armv7
+          - name: EasyTier-EUI-linux-headless-riscv64
+            os: ubuntu-24.04
+            target: riscv64gc-unknown-linux-musl
+            artifact: EasyTier-EUI-linux-headless-riscv64-*.tar.gz
+            kind: linux
+            arch: riscv64
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download frontend artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: frontend/dist
+
+      - name: Install musl tools and binary check tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools file binutils
+
+      - name: Install musl cross toolchains (armv7 / riscv64)
+        if: matrix.target == 'armv7-unknown-linux-musleabihf' || matrix.target == 'riscv64gc-unknown-linux-musl'
+        env:
+          TARGET: ${{ matrix.target }}
+        run: bash tools/ci/install-musl-cross.sh "$TARGET"
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          # Keep in sync with rust/rust-toolchain.toml
+          toolchain: "1.100.1"
+          target: ${{ matrix.target }}
+          cache-workspaces: rust
+
+      - name: Package Linux headless (unified script)
+        env:
+          VERSION: ${{ needs.version-info.outputs.version }}
+          ET_VERSION: ${{ needs.version-info.outputs.et_version }}
+        run: |
+          set -euo pipefail
+          bash tools/package/package-linux.sh \
+            --arch "${{ matrix.arch }}" \
+            --target "${{ matrix.target }}" \
+            --version "$VERSION" \
+            --et-version "$ET_VERSION" \
+            --out-dir "artifacts/${{ matrix.name }}"
+
+      - name: Smoke test Linux headless eui (x86_64)
+        if: matrix.arch == 'x86_64'
+        run: |
+          set -euo pipefail
+          bash tools/ci/smoke-linux-eui.sh \
+            "rust/target/${{ matrix.target }}/release/eui"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            artifacts/${{ matrix.name }}/${{ matrix.artifact }}
+            artifacts/${{ matrix.name }}/BUILD_INFO.txt
+            artifacts/${{ matrix.name }}/checksums.txt
+            artifacts/${{ matrix.name }}/artifact-sizes.json
+          if-no-files-found: error
+
+  build-desktop:
+    name: ${{ matrix.name }}
+    needs: [version-info, build-frontend]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: EasyTier-EUI-windows-x86_64
+            os: windows-2022
+            target: x86_64-pc-windows-msvc
+            artifact: EasyTier-EUI-windows-x86_64-*.zip
+          - name: EasyTier-EUI-macos-x64
+            os: macos-26-intel
+            target: x86_64-apple-darwin
+            artifact: EasyTier-EUI-macos-x64-*.zip
+          - name: EasyTier-EUI-macos-arm64
+            os: macos-26
+            target: aarch64-apple-darwin
+            artifact: EasyTier-EUI-macos-arm64-*.zip
+          - name: EasyTier-EUI-linux-x86_64
+            os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            artifact: EasyTier-EUI-linux-x86_64-*.tar.gz
+            linux_desktop: true
+          - name: EasyTier-EUI-linux-aarch64
+            os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            artifact: EasyTier-EUI-linux-aarch64-*.tar.gz
+            linux_desktop: true
+          - name: EasyTier-EUI-linux-riscv64
+            os: ubuntu-24.04
+            target: riscv64gc-unknown-linux-gnu
+            artifact: EasyTier-EUI-linux-riscv64-*.tar.gz
+            linux_desktop: true
+            linux_desktop_riscv64: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download frontend artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: frontend/dist
+
+      - name: Setup Node.js
+        if: ${{ !matrix.linux_desktop }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Setup Python
+        if: ${{ !matrix.linux_desktop }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: "1.100.1"
+          target: ${{ matrix.target }}
+          # Desktop Tauri target dirs are ~1-2 GB per platform; only share the
+          # Cargo registry/git cache to stay within the 10 GB repository cache budget.
+          cache-targets: false
+          cache-workspaces: |
+            rust
+            rust/apps/eui-desktop/src-tauri
+
+      - name: Install Tauri CLI
+        if: ${{ !matrix.linux_desktop }}
+        run: npm install -g @tauri-apps/cli@^2
+
+      - name: Set up QEMU for RISC-V sysroot build
+        if: ${{ matrix.linux_desktop_riscv64 }}
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: riscv64
+
+      - name: Build fixed Linux desktop image (Ubuntu 22.04, glibc 2.35)
+        if: ${{ matrix.linux_desktop && !matrix.linux_desktop_riscv64 }}
+        run: |
+          set -euo pipefail
+          docker build \
+            --file .github/docker/rust-linux-desktop-2204.Dockerfile \
+            --tag rust-linux-desktop-2204:local \
+            .github/docker
+
+      - name: Build fixed Linux desktop cross image for riscv64 (glibc 2.35 sysroot)
+        if: ${{ matrix.linux_desktop_riscv64 }}
+        env:
+          DOCKER_BUILDKIT: "1"
+        run: |
+          set -euo pipefail
+          docker build \
+            --file .github/docker/rust-linux-desktop-riscv64.Dockerfile \
+            --tag rust-linux-desktop-riscv64:local \
+            .github/docker
+
+      - name: Package Windows/macOS desktop (Tauri bundler, unified script)
+        if: ${{ !matrix.linux_desktop }}
+        env:
+          VERSION: ${{ needs.version-info.outputs.version }}
+          ET_VERSION: ${{ needs.version-info.outputs.et_version }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAURI_WINDOWS_CERTIFICATE_THUMBPRINT: ${{ secrets.TAURI_WINDOWS_CERTIFICATE_THUMBPRINT }}
+        run: |
+          set -euo pipefail
+          bash tools/package/package-desktop.sh \
+            --target "${{ matrix.target }}" \
+            --version "$VERSION" \
+            --et-version "$ET_VERSION" \
+            --out-dir "artifacts/${{ matrix.name }}"
+
+      - name: Package Linux desktop in fixed Ubuntu 22.04 image
+        if: ${{ matrix.linux_desktop }}
+        env:
+          VERSION: ${{ needs.version-info.outputs.version }}
+          ET_VERSION: ${{ needs.version-info.outputs.et_version }}
+        run: |
+          set -euo pipefail
+          bash tools/ci/run-linux-desktop-2204.sh \
+            --target "${{ matrix.target }}" \
+            --version "$VERSION" \
+            --et-version "$ET_VERSION" \
+            --out-dir "artifacts/${{ matrix.name }}"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            artifacts/${{ matrix.name }}/${{ matrix.artifact }}
+            artifacts/${{ matrix.name }}/BUILD_INFO.txt
+            artifacts/${{ matrix.name }}/checksums.txt
+            artifacts/${{ matrix.name }}/artifact-sizes.json
+          if-no-files-found: error
+
+  call-mips:
+    needs: [version-info]
+    uses: ./.github/workflows/rust-mips.yml
+    with:
+      version: ${{ needs.version-info.outputs.version }}
+      et_version: ${{ needs.version-info.outputs.et_version }}
+
+  call-openwrt:
+    needs: [version-info]
+    uses: ./.github/workflows/rust-openwrt.yml
+    with:
+      version: ${{ needs.version-info.outputs.version }}
+      et_version: ${{ needs.version-info.outputs.et_version }}
+
+  call-fnos:
+    needs: [version-info]
+    uses: ./.github/workflows/rust-fnos.yml
+    with:
+      version: ${{ needs.version-info.outputs.version }}
+      et_version: ${{ needs.version-info.outputs.et_version }}
+    secrets: inherit
+
+  call-android:
+    needs: [version-info]
+    uses: ./.github/workflows/rust-android.yml
+    with:
+      version: ${{ needs.version-info.outputs.version }}
+      et_version: ${{ needs.version-info.outputs.et_version }}
+      android_version_code: ${{ needs.version-info.outputs.android_version_code }}
+      build_type: release
+    secrets: inherit
+
+  release:
+    name: Publish GitHub Release
+    needs:
+      - version-info
+      - build-eui
+      - build-desktop
+      - call-mips
+      - call-openwrt
+      - call-fnos
+      - call-android
+    runs-on: ubuntu-22.04
+    # Keep building/uploading artifacts on every run; only create the Release
+    # (and Push FnDepot) when publishing is explicitly requested.
+    if: ${{ always() && !failure() && !cancelled() }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+
+      - name: Bundle OpenWrt release packages
+        env:
+          VERSION: ${{ needs.version-info.outputs.version }}
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/openwrt-sdk-map.json" <<'EOF'
+          {
+            "EasyTier-EUI-openwrt-24.10.8-x86_64": "24.10.8",
+            "EasyTier-EUI-openwrt-24.10.8-aarch64_generic": "24.10.8",
+            "EasyTier-EUI-openwrt-25.12.7-x86_64": "25.12.7",
+            "EasyTier-EUI-openwrt-25.12.7-aarch64_generic": "25.12.7",
+            "EasyTier-EUI-mips_24kc": "24.10.8",
+            "EasyTier-EUI-mipsel_24kc": "24.10.8"
+          }
+          EOF
+          python3 tools/ci/bundle-openwrt.py \
+            --input-root dist \
+            --out-dir dist/openwrt-bundles \
+            --version "$VERSION" \
+            --sdk-map "$RUNNER_TEMP/openwrt-sdk-map.json"
+          ls -lh dist/openwrt-bundles
+
+      - name: Collect release assets
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          shopt -s nullglob
+          for dir in dist/EasyTier-EUI-linux-* dist/EasyTier-EUI-windows-* dist/EasyTier-EUI-macos-* dist/EasyTier-EUI-fnos-* dist/EasyTier-EUI-*-android dist/openwrt-bundles; do
+            [ -d "$dir" ] || continue
+            find "$dir" -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.fpk' -o -name '*.apk' \) -exec cp -v {} release/ \;
+          done
+          test -n "$(find release -type f -print -quit)"
+          (cd release && sha256sum * > checksums.txt)
+          ls -lh release
+
+      - name: Publish GitHub Release
+        if: ${{ needs.version-info.outputs.publish_release == 'true' }}
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || format('v{0}', needs.version-info.outputs.version) }}
+          name: ${{ needs.version-info.outputs.version }}
+          prerelease: ${{ needs.version-info.outputs.prerelease == 'true' }}
+          draft: ${{ needs.version-info.outputs.draft_release == 'true' }}
+          body: |
+            EasyTier-EUI ${{ needs.version-info.outputs.version }} (EasyTier ${{ needs.version-info.outputs.et_version }})
+          files: release/*
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+
+      - name: Push FnDepot
+        if: ${{ needs.version-info.outputs.publish_release == 'true' && needs.version-info.outputs.prerelease == 'false' && needs.version-info.outputs.draft_release == 'false' }}
+        env:
+          GH_TOKEN: ${{ secrets.FNDEPOT_TOKEN }}
+          NEW_VERSION: ${{ needs.version-info.outputs.version }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          gh workflow run update-version.yml \
+            --repo "710850609/FnDepot" \
+            -f app_name="EasyTier-EUI" \
+            -f new_version="$NEW_VERSION" \
+            -f download_url_amd64="https://github.com/710850609/EasyTier-EUI/releases/download/$NEW_VERSION/EasyTier-EUI-fnos-x86_64-$NEW_VERSION.fpk" \
+            -f download_url_aarch64="https://github.com/710850609/EasyTier-EUI/releases/download/$NEW_VERSION/EasyTier-EUI-fnos-aarch64-$NEW_VERSION.fpk" \
+            -f changelog="EasyTier-EUI $NEW_VERSION"

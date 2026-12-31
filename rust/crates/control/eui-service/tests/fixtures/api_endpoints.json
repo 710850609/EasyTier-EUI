@@ -1,0 +1,310 @@
+{
+  "source": "api.js",
+  "count": 76,
+  "endpoints": [
+    {
+      "method": "GET",
+      "path": "/auth/get_download_token"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/login"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/reset_password"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/set_local_access_auth"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/set_password"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/set_token_ttl"
+    },
+    {
+      "method": "POST",
+      "path": "/configs/delete"
+    },
+    {
+      "method": "GET",
+      "path": "/configs/download_share_config"
+    },
+    {
+      "method": "GET",
+      "path": "/configs/get"
+    },
+    {
+      "method": "GET",
+      "path": "/configs/get_share_config_str"
+    },
+    {
+      "method": "GET",
+      "path": "/configs/get_toml"
+    },
+    {
+      "method": "GET",
+      "path": "/configs/list_config_files"
+    },
+    {
+      "method": "GET",
+      "path": "/configs/list_config_status"
+    },
+    {
+      "method": "GET",
+      "path": "/configs/list_lan_ips"
+    },
+    {
+      "method": "POST",
+      "path": "/configs/parse_toml"
+    },
+    {
+      "method": "POST",
+      "path": "/configs/rename"
+    },
+    {
+      "method": "POST",
+      "path": "/configs/save"
+    },
+    {
+      "method": "POST",
+      "path": "/configs/save_toml"
+    },
+    {
+      "method": "GET",
+      "path": "/et_app/get_app_info"
+    },
+    {
+      "method": "GET",
+      "path": "/et_app/get_download_url"
+    },
+    {
+      "method": "GET",
+      "path": "/et_core/get_install_progress"
+    },
+    {
+      "method": "GET",
+      "path": "/et_core/get_log_level"
+    },
+    {
+      "method": "POST",
+      "path": "/et_core/install"
+    },
+    {
+      "method": "POST",
+      "path": "/et_core/set_log_level"
+    },
+    {
+      "method": "GET",
+      "path": "/et_core/version_changelog"
+    },
+    {
+      "method": "GET",
+      "path": "/et_core/version_list"
+    },
+    {
+      "method": "GET",
+      "path": "/et_eui/download_easytier_eui"
+    },
+    {
+      "method": "POST",
+      "path": "/et_eui/download_easytier_eui"
+    },
+    {
+      "method": "GET",
+      "path": "/et_eui/download_result"
+    },
+    {
+      "method": "GET",
+      "path": "/et_eui/get_download_progress"
+    },
+    {
+      "method": "GET",
+      "path": "/et_eui/get_release_info"
+    },
+    {
+      "method": "GET",
+      "path": "/et_eui/get_update_progress"
+    },
+    {
+      "method": "POST",
+      "path": "/et_eui/update"
+    },
+    {
+      "method": "GET",
+      "path": "/monitor/get_logs"
+    },
+    {
+      "method": "GET",
+      "path": "/monitor/list"
+    },
+    {
+      "method": "GET",
+      "path": "/peers/check_peers"
+    },
+    {
+      "method": "POST",
+      "path": "/peers/get_eui_peer_source"
+    },
+    {
+      "method": "GET",
+      "path": "/peers/public_peers"
+    },
+    {
+      "method": "POST",
+      "path": "/peers/set_eui_peer_source"
+    },
+    {
+      "method": "POST",
+      "path": "/peers/set_peer_source"
+    },
+    {
+      "method": "POST",
+      "path": "/services/auto_start"
+    },
+    {
+      "method": "POST",
+      "path": "/services/restart"
+    },
+    {
+      "method": "POST",
+      "path": "/services/start"
+    },
+    {
+      "method": "GET",
+      "path": "/services/status"
+    },
+    {
+      "method": "POST",
+      "path": "/services/stop"
+    },
+    {
+      "method": "POST",
+      "path": "/services/system_service"
+    },
+    {
+      "method": "POST",
+      "path": "/settings/delete_cache"
+    },
+    {
+      "method": "POST",
+      "path": "/settings/delete_log"
+    },
+    {
+      "method": "GET",
+      "path": "/settings/download_log"
+    },
+    {
+      "method": "GET",
+      "path": "/settings/get_log_level"
+    },
+    {
+      "method": "GET",
+      "path": "/settings/get_logs"
+    },
+    {
+      "method": "GET",
+      "path": "/settings/github_mirrors"
+    },
+    {
+      "method": "POST",
+      "path": "/settings/release_eui_config"
+    },
+    {
+      "method": "POST",
+      "path": "/settings/restart_web"
+    },
+    {
+      "method": "POST",
+      "path": "/settings/set_https_enabled"
+    },
+    {
+      "method": "POST",
+      "path": "/settings/set_ignore_ssl_errors"
+    },
+    {
+      "method": "POST",
+      "path": "/settings/set_log_level"
+    },
+    {
+      "method": "POST",
+      "path": "/settings/set_system_tray_enabled"
+    },
+    {
+      "method": "POST",
+      "path": "/settings/set_update_notify_app_level"
+    },
+    {
+      "method": "POST",
+      "path": "/settings/set_update_notify_kernel"
+    },
+    {
+      "method": "POST",
+      "path": "/settings/set_webview_debug"
+    },
+    {
+      "method": "POST",
+      "path": "/settings/shutdown"
+    },
+    {
+      "method": "GET",
+      "path": "/settings/sys_info"
+    },
+    {
+      "method": "POST",
+      "path": "/stun/delete_stun"
+    },
+    {
+      "method": "GET",
+      "path": "/stun/list_stun"
+    },
+    {
+      "method": "GET",
+      "path": "/stun/nat_check"
+    },
+    {
+      "method": "POST",
+      "path": "/stun/natmap_install"
+    },
+    {
+      "method": "GET",
+      "path": "/stun/natmap_version"
+    },
+    {
+      "method": "POST",
+      "path": "/stun/save_stun"
+    },
+    {
+      "method": "POST",
+      "path": "/stun/start_stun"
+    },
+    {
+      "method": "POST",
+      "path": "/stun/stop_stun"
+    },
+    {
+      "method": "POST",
+      "path": "/stun/test_push_txt"
+    },
+    {
+      "method": "GET",
+      "path": "/windows/download_mgr_pro"
+    },
+    {
+      "method": "POST",
+      "path": "/windows/download_mgr_pro"
+    },
+    {
+      "method": "GET",
+      "path": "/windows/download_mgr_pro_result"
+    },
+    {
+      "method": "GET",
+      "path": "/windows/get_download_mgr_pro_progress"
+    }
+  ]
+}

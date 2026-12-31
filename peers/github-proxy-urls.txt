@@ -1,6 +1,8 @@
 # 支持api
-https://gh.felicity.ac.cn
+http://gh-proxy.com
 https://gh-proxy.org
+https://ghfile.geekertao.top
+# https://gh.felicity.ac.cn
 https://github.dpik.top
 https://gh.dpik.top
 # 不支持api

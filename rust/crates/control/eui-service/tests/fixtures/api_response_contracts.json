@@ -1,0 +1,1120 @@
+{
+  "source": "api.js",
+  "count": 76,
+  "offline_network": true,
+  "cases": [
+    {
+      "method": "GET",
+      "path": "/auth/get_download_token",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "token": "string"
+        },
+        "non_empty_fields": ["token"]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/login",
+      "body": {"password": "secret1"},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "expires_in": "number",
+          "message": "string"
+        },
+        "non_empty_fields": ["message"],
+        "required_headers": ["Set-Cookie"]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/reset_password",
+      "body": {},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "password_file": "string"
+        },
+        "non_empty_fields": ["password_file"]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/set_local_access_auth",
+      "body": {"enabled": false},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "enabled": "bool"
+        },
+        "field_values": {
+          "enabled": false
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/set_password",
+      "body": {"password": "secret2"},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "enabled": "bool",
+          "message": "string"
+        },
+        "field_values": {
+          "enabled": true
+        },
+        "non_empty_fields": ["message"],
+        "required_headers": ["Set-Cookie"]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/set_token_ttl",
+      "body": {"seconds": 1800},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "token_ttl": "number"
+        },
+        "field_values": {
+          "token_ttl": 1800
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/configs/list_config_files",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "array",
+        "array_item_fields": {
+          "name": "string",
+          "profile": "string",
+          "autostart": "bool"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/configs/list_config_status",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "array",
+        "array_item_fields": {
+          "name": "string",
+          "profile": "string",
+          "autostart": "bool",
+          "running": "bool"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/configs/get",
+      "query": "profile=a.toml",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "instance_name": "string",
+          "network_identity": "object"
+        },
+        "field_values": {
+          "instance_name": "a.toml",
+          "network_identity.network_name": "n"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/configs/get_toml",
+      "query": "profile=a.toml",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "string",
+        "data_non_empty": true
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/configs/get_share_config_str",
+      "query": "profile=a.toml",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "string",
+        "data_non_empty": true
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/configs/download_share_config",
+      "query": "profile=a.toml",
+      "expect": {
+        "status": 200,
+        "kind": "file",
+        "download_name": "config.toml"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/configs/list_lan_ips",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "array"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/configs/parse_toml",
+      "body": {"toml": "[network_identity]\nnetwork_name = \"x\"\nnetwork_secret = \"s\"\n"},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "network_identity": "object"
+        },
+        "field_values": {
+          "network_identity.network_name": "x"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/configs/save",
+      "body": {
+        "_profile": "c1",
+        "_new_config": true,
+        "network_identity": {"network_name": "n1", "network_secret": "s1"}
+      },
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "profile": "string"
+        },
+        "field_values": {
+          "profile": "c1.toml"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/configs/save_toml",
+      "body": {
+        "_profile": "c2.toml",
+        "toml": "[network_identity]\nnetwork_name = \"n2\"\nnetwork_secret = \"s2\"\n"
+      },
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "null"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/configs/rename",
+      "body": {"oldProfile": "c2.toml", "newProfile": "c3.toml"},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "name": "string",
+          "profile": "string"
+        },
+        "field_values": {
+          "name": "c3",
+          "profile": "c3.toml"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/configs/delete",
+      "body": {"profile": "c3.toml"},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "null"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/et_app/get_app_info",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "release": "object",
+          "prerelease": "object",
+          "release.version": "string",
+          "prerelease.version": "string"
+        },
+        "non_empty_fields": ["release.version", "prerelease.version"]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/et_app/get_download_url",
+      "query": "arch=windows&type=x86_64&prerelease=false",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "string",
+        "data_non_empty": true
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/et_core/get_install_progress",
+      "query": "install_id=seed-install",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "task_id": "string",
+          "total_progress": "number",
+          "current_progress": "number",
+          "description": "string",
+          "status": "number",
+          "install_id": "string"
+        },
+        "field_values": {
+          "status": 1
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/et_core/get_log_level",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "string",
+        "data_non_empty": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/et_core/install",
+      "body": {},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 1,
+        "data_type": "string",
+        "data_non_empty": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/et_core/set_log_level",
+      "body": {"level": "info"},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "null"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/et_core/version_changelog",
+      "query": "version=v2.7.0",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "string",
+        "data_equals": "stable changelog"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/et_core/version_list",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "update_time": "number",
+          "total_download": "number",
+          "versions": "array"
+        },
+        "non_empty_fields": ["versions"]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/et_eui/download_easytier_eui",
+      "expect": {
+        "status": 500,
+        "kind": "json",
+        "code": 1,
+        "data_type": "string",
+        "data_non_empty": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/et_eui/download_easytier_eui",
+      "body": {},
+      "expect": {
+        "status": 500,
+        "kind": "json",
+        "code": 1,
+        "data_type": "string",
+        "data_non_empty": true
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/et_eui/download_result",
+      "query": "download_id=seed-done",
+      "expect": {
+        "status": 200,
+        "kind": "file",
+        "download_name": "result.apk"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/et_eui/get_download_progress",
+      "query": "download_id=seed-done",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "task_id": "string",
+          "download_id": "string",
+          "description": "string",
+          "status": "number",
+          "file_name": "string"
+        },
+        "field_values": {
+          "status": 1
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/et_eui/get_release_info",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "update_time": "number",
+          "total_download": "number",
+          "stars": "number",
+          "latest_release": "object",
+          "latest_release.version": "string",
+          "latest_release.assets": "object",
+          "latest_prerelease": "object",
+          "latest_prerelease.version": "string"
+        },
+        "non_empty_fields": ["latest_release.version", "latest_prerelease.version"]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/et_eui/get_update_progress",
+      "query": "update_id=seed-update",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "task_id": "string",
+          "update_id": "string",
+          "update_version": "string",
+          "description": "string",
+          "status": "number"
+        },
+        "field_values": {
+          "status": 1
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/et_eui/update",
+      "body": {"ver_tag": "invalid"},
+      "expect": {
+        "status": 500,
+        "kind": "json",
+        "code": 1,
+        "data_type": "string",
+        "data_non_empty": true
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/monitor/get_logs",
+      "query": "lines=5&offset=0",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "lines": "string",
+          "offset": "number",
+          "appending": "bool"
+        },
+        "field_values": {
+          "offset": 0,
+          "appending": false
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/monitor/list",
+      "query": "profile=a.toml",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "array"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/peers/public_peers",
+      "query": "profile=a.toml",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "array",
+        "array_item_fields": {
+          "uri": "string",
+          "src_uri": "string",
+          "status": "number",
+          "latency": "number",
+          "owner": "string"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/peers/check_peers",
+      "query": "profile=a.toml",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "array",
+        "array_item_fields": {
+          "uri": "string",
+          "status": "number",
+          "latency": "number",
+          "hostname": "string"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/peers/get_eui_peer_source",
+      "body": {},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "source": "string"
+        },
+        "field_values": {
+          "source": ""
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/peers/set_peer_source",
+      "body": {"peer_source": ["tcp://9.9.9.9:11010"]},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "null"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/peers/set_eui_peer_source",
+      "body": {"source": "test"},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "null"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/services/status",
+      "query": "profile=a.toml",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "bool"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/services/start",
+      "body": {"profile": "a.toml"},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "null"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/services/restart",
+      "body": {"profile": "a.toml"},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "success": "bool",
+          "rollback": "bool",
+          "error": "string"
+        },
+        "field_values": {
+          "success": true,
+          "rollback": false,
+          "error": ""
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/services/auto_start",
+      "body": {"profile": "a.toml", "enabled": true},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "null"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/services/stop",
+      "body": {"profile": "a.toml"},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "null"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/services/system_service",
+      "body": {},
+      "expect": {
+        "status": 404,
+        "kind": "json",
+        "code": 1,
+        "data_type": "string",
+        "data_non_empty": true
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/settings/get_log_level",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "string",
+        "data_non_empty": true
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/settings/get_logs",
+      "query": "lines=5&offset=0",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "lines": "string",
+          "offset": "number",
+          "appending": "bool"
+        },
+        "field_values": {
+          "offset": 0,
+          "appending": false
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/settings/sys_info",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "build_version": "string",
+          "install_path": "string",
+          "platform": "string",
+          "for_user": "bool",
+          "is_docker": "bool",
+          "log_level": "string",
+          "et_version": "string",
+          "et_log_level": "string",
+          "peer_source_list": "array",
+          "webview_debug": "bool",
+          "ignore_ssl_errors": "bool",
+          "system_tray_enabled": "bool",
+          "update_notify_kernel": "bool",
+          "update_notify_app_level": "string",
+          "access_password_enabled": "bool",
+          "local_access_auth": "bool",
+          "access_token_ttl": "number",
+          "is_local": "bool",
+          "https_available": "bool",
+          "https_enabled": "bool"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/settings/github_mirrors",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "array",
+        "array_item_fields": {
+          "url": "string",
+          "label": "string",
+          "status": "string",
+          "delay": "number"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/settings/set_log_level",
+      "body": {"log_level": "info"},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "null"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/settings/set_webview_debug",
+      "body": {"enabled": true},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "null"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/settings/set_ignore_ssl_errors",
+      "body": {"enabled": true},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "null"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/settings/set_https_enabled",
+      "body": {"enabled": false},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "enabled": "bool"
+        },
+        "field_values": {
+          "enabled": false
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/settings/set_system_tray_enabled",
+      "body": {"enabled": true},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "null"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/settings/set_update_notify_kernel",
+      "body": {"enabled": true},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "null"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/settings/set_update_notify_app_level",
+      "body": {"level": "stable"},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "null"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/settings/release_eui_config",
+      "body": {},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "string",
+        "data_non_empty": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/settings/shutdown",
+      "body": {},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "status": "string",
+          "message": "string"
+        },
+        "field_values": {
+          "status": "success"
+        },
+        "non_empty_fields": ["message"]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/settings/restart_web",
+      "body": {},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "status": "string",
+          "message": "string"
+        },
+        "field_values": {
+          "status": "success"
+        },
+        "non_empty_fields": ["message"]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/settings/download_log",
+      "expect": {
+        "status": 200,
+        "kind": "file",
+        "download_name_prefix": "easytier_eui_logs_",
+        "download_name_suffix": ".zip"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/settings/delete_log",
+      "body": {},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "string",
+        "data_non_empty": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/stun/save_stun",
+      "body": {
+        "id": "stun-contract",
+        "config": {
+          "stunConfig": {"listenProtocol": "ws", "listenPort": 18080}
+        }
+      },
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "id": "string"
+        },
+        "field_values": {
+          "id": "stun-contract"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/stun/list_stun",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "array",
+        "array_item_fields": {
+          "id": "string",
+          "running": "bool"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/stun/stop_stun",
+      "body": {"id": "stun-contract"},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "null"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/stun/start_stun",
+      "body": {"id": "stun-contract"},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 1,
+        "data_type": "string",
+        "data_non_empty": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/stun/delete_stun",
+      "body": {"id": "stun-contract"},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "success": "bool"
+        },
+        "field_values": {
+          "success": true
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/stun/natmap_version",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "data_equals": {
+          "exists_natmap": false,
+          "current_version": null
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/stun/nat_check",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "data_equals": {
+          "tcp": "unknown",
+          "udp": "unknown"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/stun/natmap_install",
+      "body": {},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 1,
+        "data_type": "string",
+        "data_non_empty": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/stun/test_push_txt",
+      "body": {},
+      "expect": {
+        "status": 404,
+        "kind": "json",
+        "code": 1,
+        "data_type": "string",
+        "data_non_empty": true
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/windows/download_mgr_pro_result",
+      "query": "download_id=seed-done",
+      "expect": {
+        "status": 200,
+        "kind": "file",
+        "download_name": "result.apk"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/windows/get_download_mgr_pro_progress",
+      "query": "download_id=seed-done",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "task_id": "string",
+          "download_id": "string",
+          "description": "string",
+          "status": "number"
+        },
+        "field_values": {
+          "status": 1
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/settings/delete_cache",
+      "body": {},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "string",
+        "data_non_empty": true
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/windows/download_mgr_pro",
+      "query": "profile=a.toml",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "download_id": "string"
+        },
+        "non_empty_fields": ["download_id"]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/windows/download_mgr_pro",
+      "body": {"profile": "a.toml"},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "download_id": "string"
+        },
+        "non_empty_fields": ["download_id"]
+      }
+    }
+  ]
+}

@@ -1,0 +1,151 @@
+name: Rust fnOS (CGI 包)
+
+# 飞牛默认 CGI 部署：`eui cgi,embed-frontend` 编译为 CGI 应用 + `index.cgi` 包装入口；
+# 标准版 + 用户版 EasyTier-EUI.User 两个 .fpk，共享同一份相对路径前端并内嵌，不再外置 frontend/。
+# 统一打包脚本：tools/package/package-fnos.py（本地 package-fnos.sh 与 CI 共用）。
+# 发布版本由仓库根目录 version.env 统一指定，也可通过输入覆盖。
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: false
+        default: ""
+      et_version:
+        type: string
+        required: false
+        default: ""
+      sign_mode:
+        type: string
+        required: false
+        default: "auto"
+      change_notes:
+        type: string
+        required: false
+        default: ""
+    secrets:
+      FN_DEVELOPER_KEY_BASE64:
+        required: false
+      FN_DEVELOPER_CRT_BASE64:
+        required: false
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "应用版本号（留空读取 version.env）"
+        required: false
+        default: ""
+      et_version:
+        description: "EasyTier 版本（留空读取 version.env）"
+        required: false
+        default: ""
+      change_notes:
+        description: "manifest changelog 覆盖文案（可选）"
+        required: false
+        default: ""
+      sign_mode:
+        description: "fpk 签名模式"
+        type: choice
+        default: auto
+        options:
+          - auto
+          - sign
+          - unsigned
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  fnos:
+    name: ${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            target: x86_64-unknown-linux-musl
+            os: ubuntu-22.04
+          - arch: aarch64
+            target: aarch64-unknown-linux-musl
+            # fnpack (signing container builder) only ships an amd64 binary,
+            # so cross-compile aarch64 from an x86_64 runner.
+            os: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm install
+          npm run build
+
+      - name: Install musl tools (x86_64)
+        if: matrix.arch == 'x86_64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+
+      - name: Install musl cross toolchain (aarch64)
+        if: matrix.arch == 'aarch64'
+        run: bash tools/ci/install-musl-cross.sh "${{ matrix.target }}"
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: "1.100.1"
+          target: ${{ matrix.target }}
+          cache-workspaces: rust
+
+      - name: Package fpk (standard + user, unified script)
+        env:
+          INPUT_VERSION: ${{ inputs.version || '' }}
+          INPUT_ET_VERSION: ${{ inputs.et_version || '' }}
+          INPUT_SIGN_MODE: ${{ inputs.sign_mode || 'auto' }}
+          FN_DEVELOPER_KEY_BASE64: ${{ secrets.FN_DEVELOPER_KEY_BASE64 }}
+          FN_DEVELOPER_CRT_BASE64: ${{ secrets.FN_DEVELOPER_CRT_BASE64 }}
+          CHANGE_NOTES: ${{ inputs.change_notes || '' }}
+        run: |
+          set -euo pipefail
+          ARGS=(
+            --appname both
+            --frontend-dist frontend/dist
+            --arch "${{ matrix.arch }}"
+            --target "${{ matrix.target }}"
+            --out-dir "artifacts/EasyTier-EUI-fnos-${{ matrix.arch }}"
+            --sign-mode "${INPUT_SIGN_MODE:-auto}"
+          )
+          if [ -n "${INPUT_VERSION:-}" ]; then ARGS+=(--version "$INPUT_VERSION"); fi
+          if [ -n "${INPUT_ET_VERSION:-}" ]; then ARGS+=(--et-version "$INPUT_ET_VERSION"); fi
+          bash tools/package/package-fnos.sh "${ARGS[@]}"
+
+      - name: Smoke test fnOS fpk (x86_64)
+        if: matrix.arch == 'x86_64'
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          fpks=(artifacts/EasyTier-EUI-fnos-${{ matrix.arch }}/*.fpk)
+          test "${#fpks[@]}" -gt 0
+          for fpk in "${fpks[@]}"; do
+            bash tools/ci/smoke-fnos-fpk.sh "$fpk"
+          done
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: EasyTier-EUI-fnos-${{ matrix.arch }}
+          path: artifacts/EasyTier-EUI-fnos-${{ matrix.arch }}
+          if-no-files-found: error

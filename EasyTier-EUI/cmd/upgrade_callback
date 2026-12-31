@@ -1,5 +1,9 @@
 #!/bin/bash
 
 ### This script is called after the user upgrades the application.
+set -e
+
+source /var/apps/${TRIM_APPNAME}/cmd/common.sh
+ensure_runtime_dirs
 
 exit 0
