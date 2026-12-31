@@ -299,52 +299,6 @@ jobs:
           cache-from: type=gha,scope=rust-docker-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=rust-docker-${{ matrix.arch }}
 
-  merge-docker-manifest:
-    name: Merge Docker multi-arch manifest
-    needs: [version-info, build-docker]
-    runs-on: ubuntu-22.04
-    if: ${{ needs.version-info.outputs.publish_release == 'true' && needs.build-docker.result == 'success' }}
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Login to GHCR
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Create and push multi-arch manifest
-        env:
-          VERSION: ${{ needs.version-info.outputs.version }}
-          PRERELEASE: ${{ needs.version-info.outputs.prerelease }}
-          DRAFT_RELEASE: ${{ needs.version-info.outputs.draft_release }}
-          REPOSITORY_OWNER: ${{ github.repository_owner }}
-        run: |
-          set -euo pipefail
-          REPO="ghcr.io/${REPOSITORY_OWNER}/easytier-eui"
-          if [ "${DRAFT_RELEASE}" = "true" ]; then
-            CHANNEL="dev"
-          elif [ "${PRERELEASE}" = "true" ]; then
-            CHANNEL="edge"
-          else
-            CHANNEL="latest"
-          fi
-          echo "push docker version: ${VERSION}"
-          echo "push docker channel: ${CHANNEL}"
-          docker buildx imagetools create -t "${REPO}:${VERSION}" \
-            "${REPO}:amd64-${VERSION}" \
-            "${REPO}:arm64-${VERSION}" \
-            "${REPO}:riscv64-${VERSION}"
-          docker buildx imagetools create -t "${REPO}:${CHANNEL}" \
-            "${REPO}:amd64-latest" \
-            "${REPO}:arm64-latest" \
-            "${REPO}:riscv64-latest"
-
   build-desktop:
     name: ${{ matrix.name }}
     needs: [version-info, build-frontend]
@@ -528,6 +482,7 @@ jobs:
       - version-info
       - build-eui
       - build-desktop
+      - build-docker
       - call-mips
       - call-openwrt
       - call-fnos
@@ -538,6 +493,7 @@ jobs:
     if: ${{ always() && !failure() && !cancelled() }}
     permissions:
       contents: write
+      packages: write
     steps:
       - uses: actions/checkout@v7
 
@@ -580,6 +536,46 @@ jobs:
           test -n "$(find release -type f -print -quit)"
           (cd release && sha256sum * > checksums.txt)
           ls -lh release
+
+      - name: Set up Docker Buildx
+        if: ${{ needs.version-info.outputs.publish_release == 'true' }}
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to GHCR
+        if: ${{ needs.version-info.outputs.publish_release == 'true' }}
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create and push multi-arch manifest
+        if: ${{ needs.version-info.outputs.publish_release == 'true' }}
+        env:
+          VERSION: ${{ needs.version-info.outputs.version }}
+          PRERELEASE: ${{ needs.version-info.outputs.prerelease }}
+          DRAFT_RELEASE: ${{ needs.version-info.outputs.draft_release }}
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          REPO="ghcr.io/${REPOSITORY_OWNER}/easytier-eui"
+          if [ "${DRAFT_RELEASE}" = "true" ]; then
+            CHANNEL="dev"
+          elif [ "${PRERELEASE}" = "true" ]; then
+            CHANNEL="edge"
+          else
+            CHANNEL="latest"
+          fi
+          echo "push docker version: ${VERSION}"
+          echo "push docker channel: ${CHANNEL}"
+          docker buildx imagetools create -t "${REPO}:${VERSION}" \
+            "${REPO}:amd64-${VERSION}" \
+            "${REPO}:arm64-${VERSION}" \
+            "${REPO}:riscv64-${VERSION}"
+          docker buildx imagetools create -t "${REPO}:${CHANNEL}" \
+            "${REPO}:amd64-latest" \
+            "${REPO}:arm64-latest" \
+            "${REPO}:riscv64-latest"
 
       - name: Publish GitHub Release
         if: ${{ needs.version-info.outputs.publish_release == 'true' }}
