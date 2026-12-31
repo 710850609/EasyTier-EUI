@@ -68,7 +68,7 @@ cd rust/apps/eui-desktop/src-tauri
 cargo tauri build                          # 产出安装器（bundler 目标在 tauri.conf.json）
 ```
 
-- Windows：需 WebView2 Runtime（Win10/11 自带或引导安装）。
+- Windows：需 WebView2 Runtime（Win10/11 自带或引导安装）；若 WebView2 缺失或 WebView 创建失败，桌面壳会自动保留托盘并改用系统默认浏览器打开界面（也可设置 `EUI_DESKTOP_BROWSER_FALLBACK=1` 强制使用浏览器模式）。
 - macOS：需 Xcode Command Line Tools；签名/公证见 `09-testing-ci.md` §5.3 secret 清单。
 - Linux：需 GTK3、WebKitGTK 4.1（>= 2.40）、libsoup3；本地桌面构建请在固定 Ubuntu 22.04（glibc 2.35）镜像中执行：
   `bash tools/ci/run-linux-desktop-2204.sh --target x86_64-unknown-linux-gnu ...`、
@@ -78,7 +78,8 @@ cargo tauri build                          # 产出安装器（bundler 目标在
 ## 已完成
 
 - [x] 进程内 `eui` HTTP 服务（`eui::serve::start_http_server`，默认 127.0.0.1:5666、固定端口冲突回退随机端口、内嵌前端）；WebView 加载进程内地址；`RunEvent::Exit` 停止服务并回收资源。
-- [x] 关闭窗口隐藏到托盘；托盘菜单（显示窗口 / 停止组网并退出 / 开机自启动 / 退出 UI）+ 左键显示窗口。
+- [x] 关闭窗口隐藏到托盘；托盘菜单（打开界面 / 停止组网并退出 / 开机自启动 / 退出 UI）+ 左键打开界面。
+- [x] WebView2 缺失或 WebView 窗口创建失败时自动回退为系统托盘 + 默认浏览器模式，托盘“打开界面”会重新打开浏览器；支持 `EUI_DESKTOP_BROWSER_FALLBACK=1` 强制浏览器模式。
 - [x] 开机自启动（Windows `HKCU\...\Run` 注册表 / macOS LaunchAgent / Linux `.desktop`）。
 - [x] `window.pywebview.api.window_open(url)` 桥通过 WebView 初始化脚本注入（校验 http/https 后打开系统浏览器）。
 - [x] 图标：`icon.ico`（16–256 9 尺寸）、`icon.icns`（16–1024 含 Retina/icp4-6/ic07-14）、PNG 与 macOS 单色模板托盘图标；生成脚本 `assets/generate_icons.py`。

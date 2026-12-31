@@ -161,6 +161,7 @@ struct IdleState {
 struct WindowState {
     launch_url: String,
     idle: Arc<(Mutex<IdleState>, Condvar)>,
+    browser_fallback: AtomicBool,
 }
 
 impl WindowState {
@@ -174,7 +175,19 @@ impl WindowState {
         {
             tracing::warn!("[eui-desktop] 启动空闲回收线程失败: {err}");
         }
-        Self { launch_url, idle }
+        Self {
+            launch_url,
+            idle,
+            browser_fallback: AtomicBool::new(false),
+        }
+    }
+
+    fn set_browser_fallback(&self) {
+        self.browser_fallback.store(true, Ordering::SeqCst);
+    }
+
+    fn browser_fallback_enabled(&self) -> bool {
+        self.browser_fallback.load(Ordering::SeqCst)
     }
 
     fn mark_hidden(&self) {
@@ -637,6 +650,92 @@ fn is_safe_external_url(url: &str) -> bool {
         && !u.chars().any(|c| c.is_control() || c == '"')
 }
 
+fn parse_env_flag(value: Option<&str>) -> bool {
+    value
+        .map(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        })
+        .unwrap_or(false)
+}
+
+fn force_browser_fallback() -> bool {
+    std::env::var("EUI_DESKTOP_BROWSER_FALLBACK")
+        .ok()
+        .map(|value| parse_env_flag(Some(value.as_str())))
+        .unwrap_or(false)
+}
+
+#[cfg(target_os = "windows")]
+fn webview_runtime_available() -> Result<(), String> {
+    match tauri::webview_version() {
+        Ok(version) => {
+            tracing::info!("[eui-desktop] WebView2 Runtime 版本: {version}");
+            Ok(())
+        }
+        Err(err) => Err(format!("WebView2 Runtime 不可用: {err}")),
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn webview_runtime_available() -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn open_system_browser_command(url: &str) -> bool {
+    use std::os::windows::process::CommandExt;
+    let mut cmd = Command::new("cmd");
+    cmd.args(["/C", "start", "", url])
+        .creation_flags(0x0800_0000);
+    match cmd.spawn() {
+        Ok(_) => true,
+        Err(err) => {
+            tracing::warn!("[eui-desktop] 打开系统浏览器失败: {err}");
+            false
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn open_system_browser_command(url: &str) -> bool {
+    match Command::new("open").arg(url).spawn() {
+        Ok(_) => true,
+        Err(err) => {
+            tracing::warn!("[eui-desktop] 打开系统浏览器失败: {err}");
+            false
+        }
+    }
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn open_system_browser_command(url: &str) -> bool {
+    match Command::new("xdg-open").arg(url).spawn() {
+        Ok(_) => true,
+        Err(err) => {
+            tracing::warn!("[eui-desktop] 打开系统浏览器失败: {err}");
+            false
+        }
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
+fn open_system_browser_command(_url: &str) -> bool {
+    false
+}
+
+/// 使用系统默认浏览器打开 http/https 地址（桌面窗口回退模式与 JS 桥共用）。
+fn open_system_browser(url: &str) -> bool {
+    let url = url.trim();
+    if !is_safe_external_url(url) {
+        return false;
+    }
+    tracing::info!("[eui-desktop] 打开系统浏览器: {url}");
+    open_system_browser_command(url)
+}
+
 /// JS 桥：`window.pywebview.api.window_open(url)` 兼容垫片 → 打开系统浏览器。
 #[tauri::command]
 fn window_open(url: String) {
@@ -645,22 +744,7 @@ fn window_open(url: String) {
         return;
     }
     tracing::info!("JS_API 浏览器打开地址: {url}");
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        let mut cmd = Command::new("cmd");
-        cmd.args(["/C", "start", "", url])
-            .creation_flags(0x0800_0000);
-        let _ = cmd.spawn();
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let _ = Command::new("open").arg(url).spawn();
-    }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        let _ = Command::new("xdg-open").arg(url).spawn();
-    }
+    let _ = open_system_browser(url);
 }
 
 #[cfg(windows)]
@@ -758,10 +842,33 @@ fn create_main_window(
     Ok(window)
 }
 
+fn enable_browser_fallback(app: &tauri::AppHandle, reason: &str) {
+    tracing::warn!("[eui-desktop] WebView 不可用，切换为系统浏览器 + 托盘模式: {reason}");
+    let Some(state) = app.try_state::<WindowState>() else {
+        return;
+    };
+    state.set_browser_fallback();
+    if !open_system_browser(&state.launch_url) {
+        tracing::error!(
+            "[eui-desktop] 无法自动打开浏览器，请手动访问 {}",
+            state.launch_url
+        );
+    }
+}
+
 fn show_main_window(app: &tauri::AppHandle) {
     let Some(window_state) = app.try_state::<WindowState>() else {
         return;
     };
+    if window_state.browser_fallback_enabled() {
+        if !open_system_browser(&window_state.launch_url) {
+            tracing::warn!(
+                "[eui-desktop] 重新打开系统浏览器失败: {}",
+                window_state.launch_url
+            );
+        }
+        return;
+    }
     let idle_page = window_state.mark_shown();
     let launch_url = window_state.launch_url.clone();
 
@@ -789,7 +896,7 @@ fn show_main_window(app: &tauri::AppHandle) {
             let _ = w.unminimize();
             let _ = w.set_focus();
         }
-        Err(err) => tracing::error!("[eui-desktop] 重新创建主窗口失败: {err}"),
+        Err(err) => enable_browser_fallback(app, &err),
     }
 }
 
@@ -926,7 +1033,7 @@ fn set_autostart(enabled: bool) -> std::io::Result<()> {
 }
 
 fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
-    let show = MenuItem::with_id(app, "show", "显示窗口", true, None::<&str>)?;
+    let show = MenuItem::with_id(app, "show", "打开界面", true, None::<&str>)?;
     let stop_exit = MenuItem::with_id(app, "stop_exit", "停止组网并退出", true, None::<&str>)?;
     let autostart = CheckMenuItem::with_id(
         app,
@@ -1077,13 +1184,21 @@ pub fn run() {
             app.manage(ServerState::new(server, core_host, addr));
             let app_handle = app.handle().clone();
             app.manage(WindowState::new(url.clone(), &app_handle));
-            let _window = create_main_window(&app_handle, &url)?;
+            setup_tray(app)?;
+            if force_browser_fallback() {
+                enable_browser_fallback(&app_handle, "EUI_DESKTOP_BROWSER_FALLBACK 已启用");
+            } else {
+                let window_result = webview_runtime_available()
+                    .and_then(|()| create_main_window(&app_handle, &url).map(|_| ()));
+                if let Err(err) = window_result {
+                    enable_browser_fallback(&app_handle, &err);
+                }
+            }
             if !access_urls.is_empty() {
                 tracing::info!("[eui-desktop] 本地 HTTP 服务已启动");
                 tracing::info!("{}", eui::access::format_access_info(&access_urls));
             }
 
-            setup_tray(app)?;
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -1235,5 +1350,17 @@ mod tests {
         assert!(!is_safe_external_url("https://example.com/\" & calc"));
         assert!(!is_safe_external_url("https://example.com/\ncalc"));
         assert!(!is_safe_external_url("javascript:alert(1)"));
+    }
+
+    #[test]
+    fn parses_browser_fallback_env_flag() {
+        assert!(parse_env_flag(Some("1")));
+        assert!(parse_env_flag(Some("true")));
+        assert!(parse_env_flag(Some(" YES ")));
+        assert!(parse_env_flag(Some("On")));
+        assert!(!parse_env_flag(Some("0")));
+        assert!(!parse_env_flag(Some("false")));
+        assert!(!parse_env_flag(Some("")));
+        assert!(!parse_env_flag(None));
     }
 }
