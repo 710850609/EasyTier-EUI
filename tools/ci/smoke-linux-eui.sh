@@ -60,7 +60,7 @@ if [ "${EUI_SMOKE_API_ONLY:-0}" = "1" ]; then
   exit 0
 fi
 
-curl -fsS --max-time 2 "${BASE}" -o "$WORK/index.html"
+curl -fsS --max-time 2 "${BASE}/" -o "$WORK/index.html"
 grep -qi '<div id="app"' "$WORK/index.html"
 grep -q './assets/' "$WORK/index.html"
 JS_PATH="$(grep -o './assets/index-[^\"]*\.js' "$WORK/index.html" | head -n1 || true)"

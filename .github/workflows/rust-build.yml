@@ -44,6 +44,7 @@ jobs:
     runs-on: ubuntu-22.04
     outputs:
       version: ${{ steps.resolve.outputs.version }}
+      app_version: ${{ steps.resolve.outputs.app_version }}
       et_version: ${{ steps.resolve.outputs.et_version }}
       prerelease: ${{ steps.resolve.outputs.prerelease }}
       android_version_code: ${{ steps.resolve.outputs.android_version_code }}
@@ -57,24 +58,26 @@ jobs:
           INPUT_PRERELEASE: ${{ github.event.inputs.prerelease || '' }}
         run: |
           set -euo pipefail
-          ARGS=(--github-output)
+          ARGS=()
           if [ -n "${INPUT_APP_VERSION:-}" ]; then ARGS+=(--app-version "$INPUT_APP_VERSION"); fi
           if [ -n "${INPUT_ET_VERSION:-}" ]; then ARGS+=(--et-version "$INPUT_ET_VERSION"); fi
           if [ -n "${INPUT_PRERELEASE:-}" ]; then ARGS+=(--prerelease "$INPUT_PRERELEASE"); fi
-          python3 tools/package/version_info.py "${ARGS[@]}"
+          # 只解析一次，避免分钟级预发布时间戳跨分钟导致 SUMMARY / OUTPUT 不一致；
+          # 同一 step 内不能通过 ${{ steps.resolve.outputs.* }} 读取自身输出（会为空）。
+          VERSION_INFO="$(python3 tools/package/version_info.py "${ARGS[@]}")"
+          echo "$VERSION_INFO" >> "$GITHUB_OUTPUT"
+          echo "Resolved version info:"
+          echo "$VERSION_INFO"
           {
             echo "## Build info"
-            echo "- app_version: ${{ steps.resolve.outputs.app_version }}"
-            echo "- version: ${{ steps.resolve.outputs.version }}"
-            echo "- et_version: ${{ steps.resolve.outputs.et_version }}"
-            echo "- prerelease: ${{ steps.resolve.outputs.prerelease }}"
-            echo "- android_version_code: ${{ steps.resolve.outputs.android_version_code }}"
+            while IFS='=' read -r key value; do
+              [ -n "${key:-}" ] || continue
+              echo "- ${key}: ${value}"
+            done <<< "$VERSION_INFO"
             echo "- commit: ${{ github.sha }}"
             echo "- ref: ${{ github.ref }}"
             echo "- event: ${{ github.event_name }}"
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "Resolved version info:"
-          cat "$GITHUB_OUTPUT"
 
   build-frontend:
     needs: [version-info]
