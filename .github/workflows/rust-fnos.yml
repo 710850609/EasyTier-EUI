@@ -78,10 +78,10 @@ jobs:
             # so cross-compile aarch64 from an x86_64 runner.
             os: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'npm'
@@ -105,7 +105,7 @@ jobs:
         run: bash tools/ci/install-musl-cross.sh "${{ matrix.target }}"
 
       - name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+        uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           toolchain: "1.100.1"
           target: ${{ matrix.target }}
@@ -146,7 +146,7 @@ jobs:
           done
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: EasyTier-EUI-fnos-${{ matrix.arch }}
           path: artifacts/EasyTier-EUI-fnos-${{ matrix.arch }}

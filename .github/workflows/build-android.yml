@@ -55,7 +55,7 @@ jobs:
       easytier_ref: ${{ steps.release-info.outputs.easytier_ref }}
       build_version: ${{ steps.release-info.outputs.build_version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Get Release Version And Notes
         id: release-info
         env:
@@ -125,22 +125,22 @@ jobs:
     steps:
       # ==================== 源码拉取 ====================
       - name: Checkout  # 拉取 EasyTier-EUI 源码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # ==================== 构建环境 ====================
       - name: Setup JDK 17  # 安装 Java 17（Temurin 发行版）
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           java-version: '17'
           distribution: 'temurin'
 
       - name: Setup Python 3.12  # 安装 Python 3.12（Chaquopy 依赖）
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
       - name: Setup Android SDK + NDK  # 安装 Android SDK 34 + NDK 26
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           packages: 'platforms;android-35 build-tools;35.0.0 ndk;26.1.10909125'
 
@@ -174,7 +174,7 @@ jobs:
 
       - name: Cache easytier-ffi build  # 按 EasyTier 版本直接缓存编译好的 .so 文件
         id: ffi-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: easytier-ffi-cache/libeasytier_ffi.so
           key: easytier-kernel-ffi-${{ steps.easytier-info.outputs.version }}-ndk26-${{ matrix.arch }}
@@ -188,7 +188,7 @@ jobs:
 
       - name: Setup Rust + Android target  # 安装 Rust 1.95 + Android 交叉编译目标
         if: steps.ffi-cache.outputs.cache-hit != 'true'
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+        uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           toolchain: "1.95"
           target: ${{ matrix.rust_target }}
@@ -230,7 +230,7 @@ jobs:
       # ==================== 前端编译 ====================
       - name: Setup Node.js  # 安装 Node.js 24，启用 npm 缓存
         if: ${{ inputs.reuse_frontend != 'true' }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'npm'
@@ -245,7 +245,7 @@ jobs:
 
       - name: Download Frontend  # 复用主流程已构建的前端产物
         if: ${{ inputs.reuse_frontend == 'true' }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: frontend-dist
           path: frontend/dist
@@ -302,7 +302,7 @@ jobs:
           fi
 
       - name: Setup Gradle  # 安装 Gradle 8.11.1 并启用构建缓存
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.11.1"
 
@@ -331,7 +331,7 @@ jobs:
           done
 
       - name: Upload APK  # 上传 APK 到 GitHub Actions Artifact（保留 30 天）
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-${{ matrix.arch }}
           path: android/app/build/outputs/apk/${{ inputs.build_type || 'debug' }}/*.apk

@@ -69,10 +69,10 @@ jobs:
             target_path: "armsr/armv8"
             rust_target: aarch64-unknown-linux-musl
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'npm'
@@ -136,7 +136,7 @@ jobs:
         run: bash tools/ci/install-musl-cross.sh "$TARGET"
 
       - name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+        uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           # Keep in sync with rust/rust-toolchain.toml
           toolchain: "1.100.1"
@@ -173,7 +173,7 @@ jobs:
 
       - name: Restore cached OpenWrt SDK
         id: sdk-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/eui-openwrt-sdk
           key: openwrt-sdk-v1-${{ matrix.sdk }}-${{ matrix.arch }}
@@ -301,7 +301,7 @@ jobs:
 
       - name: Save OpenWrt SDK cache
         if: ${{ steps.sdk-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ~/.cache/eui-openwrt-sdk
           key: openwrt-sdk-v1-${{ matrix.sdk }}-${{ matrix.arch }}
@@ -408,7 +408,7 @@ jobs:
           ls -la "$OUT"
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: EasyTier-EUI-openwrt-${{ matrix.sdk }}-${{ matrix.arch }}
           path: artifacts/EasyTier-EUI-openwrt-${{ matrix.sdk }}-${{ matrix.arch }}

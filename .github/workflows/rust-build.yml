@@ -48,7 +48,7 @@ jobs:
       prerelease: ${{ steps.resolve.outputs.prerelease }}
       android_version_code: ${{ steps.resolve.outputs.android_version_code }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Resolve unified versions
         id: resolve
         env:
@@ -67,9 +67,9 @@ jobs:
     needs: [version-info]
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'npm'
@@ -81,7 +81,7 @@ jobs:
         working-directory: frontend
         run: npm run build
       - name: Upload frontend artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: frontend-dist
           path: frontend/dist
@@ -120,10 +120,10 @@ jobs:
             kind: linux
             arch: riscv64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Download frontend artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: frontend-dist
           path: frontend/dist
@@ -140,7 +140,7 @@ jobs:
         run: bash tools/ci/install-musl-cross.sh "$TARGET"
 
       - name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+        uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           # Keep in sync with rust/rust-toolchain.toml
           toolchain: "1.100.1"
@@ -168,7 +168,7 @@ jobs:
             "rust/target/${{ matrix.target }}/release/eui"
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
           path: |
@@ -195,7 +195,7 @@ jobs:
             target: x86_64-apple-darwin
             artifact: EasyTier-EUI-macos-x64-*.zip
           - name: EasyTier-EUI-macos-arm64
-            os: macos-15
+            os: macos-26
             target: aarch64-apple-darwin
             artifact: EasyTier-EUI-macos-arm64-*.zip
           - name: EasyTier-EUI-linux-x86_64
@@ -215,17 +215,17 @@ jobs:
             linux_desktop: true
             linux_desktop_riscv64: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Download frontend artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: frontend-dist
           path: frontend/dist
 
       - name: Setup Node.js
         if: ${{ !matrix.linux_desktop }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'npm'
@@ -233,12 +233,12 @@ jobs:
 
       - name: Setup Python
         if: ${{ !matrix.linux_desktop }}
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
       - name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+        uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           toolchain: "1.100.1"
           target: ${{ matrix.target }}
@@ -255,7 +255,7 @@ jobs:
 
       - name: Set up QEMU for RISC-V sysroot build
         if: ${{ matrix.linux_desktop_riscv64 }}
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@v4
         with:
           platforms: riscv64
 
@@ -313,7 +313,7 @@ jobs:
             --out-dir "artifacts/${{ matrix.name }}"
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
           path: |
@@ -371,7 +371,7 @@ jobs:
       contents: write
     steps:
       - name: Download all artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: dist
 
@@ -389,7 +389,7 @@ jobs:
           ls -lh release
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.event_name == 'push' && github.ref_name || format('v{0}', needs.version-info.outputs.version) }}
           name: ${{ needs.version-info.outputs.version }}

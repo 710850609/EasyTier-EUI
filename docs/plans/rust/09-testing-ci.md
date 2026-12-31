@@ -205,7 +205,7 @@
   - 所有需要 npm 的构建 job 保留/补齐 `actions/setup-node` 的 `cache: 'npm'`（含 `rust-build.yml` 桌面 Windows/macOS job；`frontend/package-lock.json` 作为依赖路径）。
   - Rust 缓存统一显式指定 `cache-workspaces`（否则根目录无 Cargo 工作区，缓存长期为空）：轻量 job（Linux 无头 4 架构、MIPS 2 架构、fnOS 2 架构、OpenWrt 4 个 SDK job、`rust-ci` 门禁/冒烟 job）启用目标目录缓存并指向 `rust`；重型 Tauri 桌面与 Android job 仅共享 Cargo registry/git 缓存（`cache-targets: false`，桌面额外声明 `rust/apps/eui-desktop/src-tauri` 独立 workspace），避免每个平台 1–2 GB 的 `target` 目录占满 10 GB；`build-ffi.yml` 保持 `cache: false`，由 FFI 产物缓存直接跳过构建。
 - **macOS runner 与最低系统版本**：
-  - `rust-build.yml` macOS x64 改为 `macos-26-intel`，arm64 保持 `macos-15`，避免两个架构同时争抢 arm64 runner 池导致排队取消。
+  - `rust-build.yml` macOS x64 改为 `macos-26-intel`、arm64 统一改为 `macos-26`，保持两个架构均使用 macOS 26 版 runner 镜像构建；不再混用 `macos-15` 与 `macos-26`。
   - `tauri.conf.json` 显式设置 `bundle.macOS.minimumSystemVersion = "15.0"`；`package-desktop.py` 读取该配置注入 `MACOSX_DEPLOYMENT_TARGET=15.0`，并在 `verify_macos_app` 中校验 `Info.plist` 的 `LSMinimumSystemVersion == 15.0`（原始包及 zip 回环解压后都校验）。
 - **Android FFI 产物缓存（按 EasyTier 版本）**：
   - `build-ffi.yml` 缓存的是 **EasyTier 内核 FFI**（`libeasytier_ffi.so`，由 EasyTier 源码 `easytier-contrib/easytier-ffi` 编译，不是 eui 的 CDylib）。在解析 `et_version` 后使用 `actions/cache@v4` 直接缓存单个 `ffi-cache/libeasytier_ffi.so`，key 为 `easytier-kernel-ffi-<et_version>-ndk26-<artifact>`（只含 ET 版本 + ABI + NDK，不含 EUI 应用版本/缓存格式前缀）；命中时跳过 Linux 依赖、JDK、Android SDK/NDK、cargo-ndk、protoc、Rust、EasyTier 源码 clone/版本校验/编译，仅把单个 `.so` 重新封装为上传用的 `easytier-ffi-<artifact>.tar.gz`（附 `BUILD_INFO.txt` 标注 `cached=true`）；未命中编译后保存单个 `.so` 并封装上传包。
