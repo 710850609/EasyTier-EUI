@@ -93,12 +93,14 @@ jobs:
           echo "et_version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Resolved EasyTier FFI source_ref=$REF et_version=$VERSION"
 
-      - name: Cache compiled EasyTier FFI by ET version
+      - name: Cache compiled EasyTier kernel FFI by ET version
         id: ffi-cache
         uses: actions/cache@v4
         with:
-          path: ffi-cache/easytier-ffi-${{ matrix.artifact_name }}.tar.gz
-          key: easytier-ffi-v1-${{ steps.version-info.outputs.et_version }}-ndk26-${{ matrix.artifact_name }}
+          # Cache only the EasyTier kernel FFI library, keyed by ET version + ABI
+          # (no EUI app version in the key).
+          path: ffi-cache/${{ matrix.ffi_lib }}
+          key: easytier-ffi-v2-${{ steps.version-info.outputs.et_version }}-ndk26-${{ matrix.artifact_name }}
 
       - name: Install Linux build dependencies
         if: ${{ runner.os == 'Linux' && steps.ffi-cache.outputs.cache-hit != 'true' }}
@@ -181,26 +183,36 @@ jobs:
           cargo ndk -t ${{ matrix.ndk_target }} build --release
 
       - name: Package artifact
-        if: steps.ffi-cache.outputs.cache-hit != 'true'
-        working-directory: ${{ env.EASYTIER_DIR }}
         env:
           FFI_ARTIFACT: easytier-ffi-${{ matrix.artifact_name }}
+          FFI_LIB: ${{ matrix.ffi_lib }}
+          CACHE_HIT: ${{ steps.ffi-cache.outputs.cache-hit }}
         run: |
           set -euo pipefail
+          mkdir -p ffi-cache
+          if [ "${CACHE_HIT}" != "true" ]; then
+            BUILD_DIR="easytier-src/target/${{ matrix.target }}/release"
+            cp "$BUILD_DIR/$FFI_LIB" "ffi-cache/$FFI_LIB"
+          fi
+          test -s "ffi-cache/$FFI_LIB"
           OUT_DIR="$RUNNER_TEMP/$FFI_ARTIFACT"
           rm -rf "$OUT_DIR"
-          mkdir -p "$OUT_DIR" "$GITHUB_WORKSPACE/ffi-cache"
-          BUILD_DIR="target/${{ matrix.target }}/release"
-          cp "$BUILD_DIR/${{ matrix.ffi_lib }}" "$OUT_DIR/"
+          mkdir -p "$OUT_DIR"
+          cp "ffi-cache/$FFI_LIB" "$OUT_DIR/$FFI_LIB"
           {
             echo "source_repo=$EASYTIER_REPO"
             echo "source_ref=${{ steps.version-info.outputs.source_ref }}"
             echo "et_version=${{ steps.version-info.outputs.et_version }}"
-            echo "source_version=${{ steps.source-info.outputs.source_version }}"
-            echo "source_commit=${{ steps.source-info.outputs.source_commit }}"
+            if [ "${CACHE_HIT}" = "true" ]; then
+              echo "cached=true"
+            else
+              echo "cached=false"
+              echo "source_version=${{ steps.source-info.outputs.source_version }}"
+              echo "source_commit=${{ steps.source-info.outputs.source_commit }}"
+            fi
             echo "target=${{ matrix.target }}"
           } > "$OUT_DIR/BUILD_INFO.txt"
-          tar -czf "$GITHUB_WORKSPACE/ffi-cache/${FFI_ARTIFACT}.tar.gz" -C "$RUNNER_TEMP" "$FFI_ARTIFACT"
+          tar -czf "ffi-cache/${FFI_ARTIFACT}.tar.gz" -C "$RUNNER_TEMP" "$FFI_ARTIFACT"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

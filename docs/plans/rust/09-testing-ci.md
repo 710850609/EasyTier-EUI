@@ -208,6 +208,6 @@
   - `rust-build.yml` macOS x64 改为 `macos-26-intel`，arm64 改为 `macos-26`，避免两个架构同时争抢 arm64 runner 池导致排队取消。
   - `tauri.conf.json` 显式设置 `bundle.macOS.minimumSystemVersion = "15.0"`；`package-desktop.py` 读取该配置注入 `MACOSX_DEPLOYMENT_TARGET=15.0`，并在 `verify_macos_app` 中校验 `Info.plist` 的 `LSMinimumSystemVersion == 15.0`（原始包及 zip 回环解压后都校验）。
 - **Android FFI 产物缓存（按 EasyTier 版本）**：
-  - `build-ffi.yml` 在解析 `et_version` 后使用 `actions/cache@v4` 缓存 `ffi-cache/easytier-ffi-<artifact>.tar.gz`，key 为 `easytier-ffi-v1-<et_version>-ndk26-<artifact>`；命中时跳过 Linux 依赖、JDK、Android SDK/NDK、cargo-ndk、protoc、Rust、EasyTier 源码 clone/版本校验/编译/打包，直接上传缓存的 FFI 包；未命中构建打包后由 post step 保存。
+  - `build-ffi.yml` 缓存的是 **EasyTier 内核 FFI**（`libeasytier_ffi.so`，由 EasyTier 源码 `easytier-contrib/easytier-ffi` 编译，不是 eui 的 CDylib）。在解析 `et_version` 后使用 `actions/cache@v4` 直接缓存单个 `ffi-cache/libeasytier_ffi.so`，key 为 `easytier-ffi-v2-<et_version>-ndk26-<artifact>`（只含 ET 版本 + ABI + NDK，不含 EUI 应用版本）；命中时跳过 Linux 依赖、JDK、Android SDK/NDK、cargo-ndk、protoc、Rust、EasyTier 源码 clone/版本校验/编译，仅把单个 `.so` 重新封装为上传用的 `easytier-ffi-<artifact>.tar.gz`（附 `BUILD_INFO.txt` 标注 `cached=true`）；未命中编译后保存单个 `.so` 并封装上传包。
   - 旧 `build-android.yml` 同步将 `.so` 缓存 key 改为按 ET 版本 `easytier-ffi-v1-<version>-ndk26-<arch>`（去掉 commit 短哈希维度）。
   - 仍遵循 GitHub Actions Cache 约束：key 不可变、未使用约 7 天失效、总上限 10 GB，超出时按 LRU 淘汰旧缓存；ET 版本升级会生成新 key。

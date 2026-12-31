@@ -176,7 +176,7 @@ jobs:
         id: ffi-cache
         uses: actions/cache@v4
         with:
-          path: easytier-ffi-cache
+          path: easytier-ffi-cache/libeasytier_ffi.so
           key: easytier-ffi-v1-${{ steps.easytier-info.outputs.version }}-ndk26-${{ matrix.arch }}
 
       - name: Setup protoc  # 安装 protobuf 编译器（Rust 编译依赖）
