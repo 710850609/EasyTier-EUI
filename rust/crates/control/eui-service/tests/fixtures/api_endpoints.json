@@ -1,6 +1,6 @@
 {
   "source": "api.js",
-  "count": 76,
+  "count": 75,
   "endpoints": [
     {
       "method": "GET",
@@ -245,10 +245,6 @@
     {
       "method": "POST",
       "path": "/settings/set_webview_debug"
-    },
-    {
-      "method": "POST",
-      "path": "/settings/shutdown"
     },
     {
       "method": "GET",

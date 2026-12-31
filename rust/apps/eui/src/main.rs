@@ -8,7 +8,7 @@ fn core_host_arg() -> Option<String> {
 }
 
 fn print_usage() {
-    eprintln!("usage: eui [serve|cgi|cgi-proxy|fn-service|core-host|--version]");
+    eprintln!("usage: eui [serve|stop|cgi|cgi-proxy|fn-service|core-host|--version]");
     eprintln!(
         "  env: EUI_HOME/EUI_BASE_DIR, EUI_HOST, EUI_PORT, EUI_BASE_URI, EUI_HTTPS, EUI_SOCKET,"
     );
@@ -32,6 +32,17 @@ fn main() -> ExitCode {
             #[cfg(feature = "serve")]
             {
                 eui::serve::run_serve_cli()
+            }
+            #[cfg(not(feature = "serve"))]
+            {
+                eprintln!("serve feature not compiled");
+                ExitCode::FAILURE
+            }
+        }
+        "stop" => {
+            #[cfg(feature = "serve")]
+            {
+                eui::serve::run_stop_cli()
             }
             #[cfg(not(feature = "serve"))]
             {

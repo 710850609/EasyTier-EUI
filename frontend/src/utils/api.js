@@ -336,7 +336,6 @@ export const api = {
   },
   // 设置相关
   settings: {
-    shutdown: () => post('/settings/shutdown'),
     getSysInfo: (params = {}, otherOptions = {}) => get('/settings/sys_info', params, { toastError: false, ...otherOptions }),
     getGithubMirrors: (params = {}, otherOptions = {}) => get('/settings/github_mirrors', params, otherOptions),
     deleteCache: () => post('/settings/delete_cache'),

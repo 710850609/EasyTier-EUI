@@ -199,6 +199,69 @@ fn serve_single_instance_tcp_and_graceful_exit() {
     cleanup(&base);
 }
 
+#[cfg(feature = "serve")]
+#[test]
+fn stop_subcommand_stops_serve_and_is_idempotent() {
+    let base = temp_base("stop");
+    std::fs::create_dir_all(base.join("data/frontend")).unwrap();
+    std::fs::write(base.join("data/frontend/index.html"), "<html>m7</html>").unwrap();
+
+    let mut cmd = Command::new(eui_bin());
+    cmd.arg("serve")
+        .env("EUI_HOME", &base)
+        .env("EUI_HOST", "127.0.0.1")
+        .env("EUI_PORT", "0")
+        .env("EUI_BASE_URI", "/")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = ChildGuard::new(cmd.spawn().expect("spawn eui serve"));
+    let stdout = child.0.stdout.take().unwrap();
+    let mut reader = BufReader::new(stdout);
+    let mut line = String::new();
+    reader.read_line(&mut line).expect("read serve stdout");
+    assert!(
+        line.trim().starts_with("eui serve listening on "),
+        "unexpected serve output: {line:?}"
+    );
+
+    // 运行中：eui stop 应停止进程并成功退出。
+    let stop = Command::new(eui_bin())
+        .arg("stop")
+        .env("EUI_HOME", &base)
+        .output()
+        .expect("run eui stop");
+    assert!(
+        stop.status.success(),
+        "eui stop failed: status={} stdout={} stderr={}",
+        stop.status,
+        String::from_utf8_lossy(&stop.stdout),
+        String::from_utf8_lossy(&stop.stderr)
+    );
+    let status = wait_exit_with_timeout(&mut child.0, Duration::from_secs(5))
+        .expect("serve should exit after eui stop");
+    assert!(status.success(), "serve exit status: {status}");
+    assert!(
+        !base.join("data/server.pid.meta.json").exists(),
+        "server pid metadata should be cleaned up"
+    );
+
+    // 未运行：幂等返回成功。
+    let stop_again = Command::new(eui_bin())
+        .arg("stop")
+        .env("EUI_HOME", &base)
+        .output()
+        .expect("run eui stop again");
+    assert!(
+        stop_again.status.success(),
+        "idempotent eui stop failed: {}",
+        String::from_utf8_lossy(&stop_again.stderr)
+    );
+    let text = String::from_utf8_lossy(&stop_again.stdout);
+    assert!(text.contains("未运行"), "unexpected stdout: {text}");
+
+    cleanup(&base);
+}
+
 #[cfg(feature = "cgi")]
 #[test]
 fn cgi_subcommand_writes_cgi_response() {

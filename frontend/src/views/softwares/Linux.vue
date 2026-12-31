@@ -85,20 +85,13 @@
             <tbody>
               <tr>
                 <td align="center">{{ $t('software.startCommand') }}</td>
-                <td colspan="2" align="center"><code>./start.sh</code></td>
+                <td align="center"><code>./eui-desktop</code></td>
+                <td align="center"><code>./eui serve</code></td>
               </tr>
               <tr>
                 <td align="center">{{ $t('software.stopCommand') }}</td>
-                <td colspan="2" align="center"><code>./stop.sh</code></td>
-              </tr>
-              <tr>
-                <td align="center">{{ $t('software.startAction') }}</td>
-                <td align="center">{{ $t('software.runApp') }}<code>EasyTier-EUI</code></td>
-                <td align="center">❌{{ $t('software.notSupported') }}</td>
-              </tr>
-              <tr>
-                <td align="center">{{ $t('software.stopAction') }}</td>
-                <td colspan="2" align="center">{{ $t('software.stopActionDesc') }} <var-button type="danger" size="mini">{{ $t('software.shutdownBtn') }}</var-button>{{ $t('software.button') }}</td>
+                <td align="center"><code>./eui-desktop stop</code></td>
+                <td align="center"><code>./eui stop</code></td>
               </tr>
             </tbody>
           </var-table>

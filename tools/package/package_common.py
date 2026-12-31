@@ -842,8 +842,11 @@ base_uri = "/cgi/ThirdParty/EasyTier-EUI/index.cgi"
         """EasyTier-EUI %s (%s)
 
 用法:
-  cd %s && ./eui serve
+  启动: cd %s && ./eui serve
+  停止: ./eui stop（仅停止 HTTP 服务，不停止已有组网实例）；或 Ctrl+C / kill -TERM <pid>
+  后台: nohup ./eui serve > eui.log 2>&1 &
   浏览器访问: http://127.0.0.1:5666/
+  配置: cp eui.toml.example eui.toml 后按需修改
   前端已内嵌到 eui 可执行文件；EUI_FRONTEND_DIR 可显式覆盖为外部目录
 环境变量: EUI_HOST / EUI_PORT / EUI_BASE_URI / EUI_HOME / EUI_FRONTEND_DIR
 %s

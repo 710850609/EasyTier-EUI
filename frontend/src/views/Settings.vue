@@ -599,12 +599,6 @@
       </var-collapse>
     </var-paper>
 
-    <var-button class="settings-shutdown-button" block type="danger" v-if="platform === 'linux' && !isDocker" @click="shutdown">
-      <template #default>
-        <var-icon name="power" size="20" /> {{ $t('common.shutdown') }} {{ $t('settings.about.appName') }}
-      </template>
-    </var-button>
-
     <!-- GitHub辅助下载 -->
     <var-dialog v-model:show="showGithubUrlPopup" :title="$t('settings.githubDownload')" :confirm-button-text="$t('settings.githubDownloadReadClipboard')" safe-area="false" @confirm="confirmGithubDownload" @cancel="showGithubUrlPopup = false">
       <p>{{ $t('settings.githubDownloadDesc') }}</p>
@@ -1541,19 +1535,6 @@ const waitForRestart = (targetVersion) => {
   })
 }
 
-const shutdown = async () => {
-  try {
-    await api.settings.shutdown()
-    toast.success(t('settings.shuttingDown'))
-    setTimeout(() => {
-      window.location.reload()
-    }, 1000)
-  } catch (e) {
-    console.error('关闭易组网失败:', e)
-    toast.error(t('settings.shutdownFailed'))
-  }
-}
-
 const setEtLogLevel = async (level) => {
   const loadingToast = toast.loading(t('settings.settingLogLevel'))
   try {
@@ -1796,10 +1777,6 @@ onUnmounted(() => {
 
 .settings-section-panel:first-of-type {
   margin-top: 0;
-}
-
-.settings-shutdown-button {
-  margin-top: var(--section-gap);
 }
 
 .settings-collapse-inner {

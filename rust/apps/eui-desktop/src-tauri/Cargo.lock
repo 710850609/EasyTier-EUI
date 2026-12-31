@@ -944,6 +944,7 @@ dependencies = [
  "eui-et-process",
  "eui-http",
  "eui-platform",
+ "eui-process",
  "eui-service",
  "toml_edit 0.22.27",
  "tracing",

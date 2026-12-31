@@ -22,6 +22,7 @@ eui-et = { path = "../../crates/et/eui-et" }
 eui-et-process = { path = "../../crates/et/eui-et-process" }
 eui-et-ffi = { path = "../../crates/et/eui-et-ffi", optional = true }
 eui-core-host = { path = "../../crates/et/eui-core-host", optional = true }
+eui-process = { path = "../../crates/foundation/eui-process" }
 eui-http = { path = "../../crates/control/eui-http", default-features = false, optional = true }
 eui-service = { path = "../../crates/control/eui-service", optional = true }
 toml_edit.workspace = true

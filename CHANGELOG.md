@@ -1,6 +1,8 @@
 ## 4.1
 
-### 2026-12-31 预发布
+### 2026-12-31
+
+#### 中文
 - 变更：Rust 重写大版本，与 3.0 及之前版本不兼容；3.0 及之前版本无法通过应用内更新升级到 4.x，请手动下载安装新版本
   - 全平台统一发布产物与命名；Windows 改为绿色压缩包，macOS 为包含 EasyTier-EUI.app 的 zip 包，不再提供旧安装器，Linux 分为无头 musl 包与桌面 glibc 包
   - Linux 桌面版支持 x86_64 / aarch64 / riscv64，无头版支持 x86_64 / aarch64 / armv7 / riscv64
@@ -12,11 +14,27 @@
   - Windows、macOS、Linux 桌面版关闭窗口后，兼顾后台运行与重新打开体验，逐级回收内存
 - 变更：内置 EasyTier 内核升级至 2.7.2
 - 修复：子网 CIDR 恢复选择预设或自定义输入
-- 修复：Windows 启动子进程时隐藏控制台窗口
 - 优化：版本更新检查与版本缓存刷新策略
 - 优化：桌面端固定端口被占用时自动回退随机端口
 - 优化：桌面端启动时减少主题闪烁
 - 优化：Android 支持同端口切换 HTTP/HTTPS，重启失败时自动回滚
+
+#### English
+- Changed: Major Rust rewrite, incompatible with 3.0 and earlier versions; versions 3.0 and earlier cannot be upgraded to 4.x through in-app updates. Please download and install the new version manually
+  - Unified release artifacts and naming across platforms; Windows now uses a portable zip, macOS uses a zip containing EasyTier-EUI.app, legacy installers are no longer provided, and Linux is split into headless musl packages and desktop glibc packages
+  - Linux desktop supports x86_64 / aarch64 / riscv64; headless supports x86_64 / aarch64 / armv7 / riscv64
+  - Rust backend, Tauri desktop app, Android Rust FFI/JNI, and unified cross-platform packaging
+  - In-app updates are supported on Windows, Linux, macOS, fnOS, and Android, with unified release asset recognition and self-update paths
+  - Added support for OpenWrt / iStoreOS, supporting 24.10 ipk / 25.12 apk and covering x86_64 / aarch64_generic / mips / mipsel
+  - OpenWrt / iStoreOS uses UDS-only listening (no longer listens on TCP 15666), same-origin embedded pages, and LuCI fullscreen display, authenticated by LuCI login and uhttpd Basic Auth; the security access section is hidden in settings, and a minimal error hint is shown when the service is not running
+  - fnOS lifecycle is handled by Rust fn-service and no longer depends on Python
+  - After closing the window, Windows, macOS, and Linux desktop apps keep background operation and reopen experience while gradually reclaiming memory
+- Changed: Built-in EasyTier core upgraded to 2.7.2
+- Fixed: Subnet CIDR restored support for selecting presets or custom input
+- Improved: Version update checks and version cache refresh strategy
+- Improved: Desktop automatically falls back to a random port when the fixed port is in use
+- Improved: Reduced theme flash during desktop startup
+- Improved: Android supports switching between HTTP/HTTPS on the same port and automatically rolls back on restart failure
 
 ## 3.0
 - 新增：新增配置项：自动获取公网IPv6、共享公网IPv6子网、公网IPv6子网前缀

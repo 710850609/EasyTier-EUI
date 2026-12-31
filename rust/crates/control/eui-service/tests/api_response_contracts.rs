@@ -513,9 +513,9 @@ fn response_contracts_cover_api_manifest_exactly() {
 
     let endpoints = manifest["endpoints"].as_array().unwrap();
     let cases = contracts["cases"].as_array().unwrap();
-    assert_eq!(manifest["count"].as_u64(), Some(76));
+    assert_eq!(manifest["count"].as_u64(), Some(75));
     assert_eq!(contracts["count"].as_u64(), Some(cases.len() as u64));
-    assert_eq!(cases.len(), 76);
+    assert_eq!(cases.len(), 75);
 
     let endpoint_set: BTreeSet<(String, String)> = endpoints
         .iter()

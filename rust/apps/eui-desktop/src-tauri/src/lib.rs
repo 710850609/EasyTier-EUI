@@ -1004,14 +1004,41 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
+fn args_has_stop(args: &[String]) -> bool {
+    args.iter().any(|arg| arg == "stop")
+}
+
 /// 入口：隐藏 `--core-host` 子命令 / 单实例 + 进程内 HTTP + WebView 窗口 + 托盘。
 pub fn run() {
-    if std::env::args().skip(1).any(|a| a == "--core-host") {
+    let args: Vec<String> = std::env::args().collect();
+    if args.iter().skip(1).any(|a| a == "--core-host") {
         run_core_host_mode();
+    }
+    if args_has_stop(&args) {
+        let base = resolve_desktop_base_dir();
+        let layout = eui::layout::layout_for_base(base);
+        let pid_file = layout.desktop_pid_file();
+        if eui::instance::verified_pid(&pid_file).is_none() {
+            eui::instance::cleanup_pid_files(&pid_file);
+            println!("EasyTier-EUI 桌面端未运行");
+            return;
+        }
     }
     eui::serve::set_https_runtime_supported(false);
     let app = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if args_has_stop(&args) {
+                tracing::info!("[eui-desktop] 收到 stop 命令，退出桌面 UI");
+                if let Some(state) = app.try_state::<ServerState>() {
+                    state.exiting.store(true, Ordering::SeqCst);
+                    state.stop_runtime();
+                }
+                if let Some(state) = app.try_state::<WindowState>() {
+                    state.cancel();
+                }
+                app.exit(0);
+                return;
+            }
             show_main_window(app);
         }))
         .invoke_handler(tauri::generate_handler![window_open])
@@ -1026,6 +1053,11 @@ pub fn run() {
                     layout = layout.with_bundled_core_dir(bundled_core);
                 }
             }
+            let pid_guard = eui::instance::PidFilesGuard::create(&layout.desktop_pid_file())
+                .map_err(|e| {
+                    std::io::Error::other(format!("write desktop pid metadata: {e}"))
+                })?;
+            app.manage(pid_guard);
             eui::serve::init_logging_for_layout(&layout);
             let core_host = ensure_core_host(&layout, &base);
             let (server, url, addr, access_urls) = match start_local_server(layout) {
@@ -1076,6 +1108,9 @@ pub fn run() {
             if let Some(state) = app_handle.try_state::<ServerState>() {
                 state.stop_runtime();
             }
+            if let Some(guard) = app_handle.try_state::<eui::instance::PidFilesGuard>() {
+                guard.cleanup();
+            }
         }
         _ => {}
     });
@@ -1084,6 +1119,21 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detects_stop_argument() {
+        assert!(args_has_stop(&["eui-desktop".into(), "stop".into()]));
+        assert!(args_has_stop(&[
+            "eui-desktop".into(),
+            "--foo".into(),
+            "stop".into()
+        ]));
+        assert!(!args_has_stop(&["eui-desktop".into()]));
+        assert!(!args_has_stop(&[
+            "eui-desktop".into(),
+            "--core-host".into()
+        ]));
+    }
 
     #[test]
     fn detects_idle_page_url() {

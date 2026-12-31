@@ -68,7 +68,7 @@ def extract_release_notes(text, version_line, prerelease):
                 break
         if block_start is None:
             raise ReleaseNotesError(
-                "预发布版本缺少 `### YYYY-MM-DD 预发布` 小节: ## %s" % version_line
+                "预发布版本缺少 `### YYYY-MM-DD` 小节: ## %s" % version_line
             )
         block_end = len(section)
         for idx in range(block_start + 1, len(section)):

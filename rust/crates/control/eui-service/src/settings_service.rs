@@ -453,14 +453,6 @@ impl<'a> SettingsService<'a> {
         Ok(json!({ "enabled": enabled }))
     }
 
-    pub fn shutdown(&self, lang: Lang) -> Value {
-        tracing::info!("收到应用关闭请求");
-        json!({
-            "status": "success",
-            "message": message(lang, "settings.shutting_down", &[]),
-        })
-    }
-
     pub fn restart_web(&self, lang: Lang) -> Value {
         tracing::info!("收到重启 Web 服务请求");
         json!({

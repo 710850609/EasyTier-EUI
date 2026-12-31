@@ -188,6 +188,7 @@ dependencies = [
  "eui-et-process",
  "eui-http",
  "eui-platform",
+ "eui-process",
  "eui-service",
  "libc",
  "serde_json",

@@ -542,7 +542,6 @@ impl ActionRouter {
                 let data = settings.set_update_notify_app_level(&req.params)?;
                 Ok(ok(data))
             }
-            "shutdown" => Ok(ok(settings.shutdown(req.lang))),
             "restart_web" => {
                 let data = settings.restart_web(req.lang);
                 if let Some(hook) = self.restart_hook.as_ref() {

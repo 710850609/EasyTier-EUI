@@ -334,10 +334,16 @@ fn bind_with_retry(
 }
 
 #[cfg(feature = "serve")]
+struct ServeLockGuard {
+    _meta: crate::instance::MetaGuard,
+    _lock: eui_platform::single_instance::SingleInstanceGuard,
+}
+
+#[cfg(feature = "serve")]
 pub struct RunningServer {
     pub addr: std::net::SocketAddr,
     runtime: Arc<ServerRuntime>,
-    _lock: Option<eui_platform::single_instance::SingleInstanceGuard>,
+    _lock: Option<ServeLockGuard>,
 }
 
 #[cfg(feature = "serve")]
@@ -370,15 +376,21 @@ fn prepare_runtime(
     layout: &Layout,
     acquire_lock: bool,
     recover_tasks: bool,
-) -> Result<Option<eui_platform::single_instance::SingleInstanceGuard>, String> {
+) -> Result<Option<ServeLockGuard>, String> {
     std::fs::create_dir_all(layout.data_dir())
         .map_err(|e| format!("serve prepare data dir error: {e}"))?;
     let lock = if acquire_lock {
-        match eui_platform::single_instance::SingleInstanceGuard::acquire_in(&layout.data_dir()) {
-            Ok(Some(guard)) => Some(guard),
+        let pid_file = layout.server_pid_file();
+        let guard = match eui_platform::single_instance::SingleInstanceGuard::acquire(&pid_file) {
+            Ok(Some(guard)) => guard,
             Ok(None) => return Err("another instance is already running".to_string()),
             Err(e) => return Err(format!("serve lock error: {e}")),
-        }
+        };
+        let meta = crate::instance::MetaGuard::create(&pid_file)?;
+        Some(ServeLockGuard {
+            _meta: meta,
+            _lock: guard,
+        })
     } else {
         None
     };
@@ -386,6 +398,40 @@ fn prepare_runtime(
         let _ = eui_service::download::recover_interrupted_tasks(layout);
     }
     Ok(lock)
+}
+
+/// `eui stop`：仅停止当前 base 目录下的 `eui serve` HTTP 服务进程，不停止组网实例。
+#[cfg(feature = "serve")]
+pub fn run_stop_cli() -> ExitCode {
+    let layout = layout_from_env();
+    let pid_file = layout.server_pid_file();
+    let Some(pid) = crate::instance::verified_pid(&pid_file) else {
+        crate::instance::cleanup_pid_files(&pid_file);
+        println!("EasyTier-EUI 服务未运行");
+        return ExitCode::SUCCESS;
+    };
+
+    if let Err(err) = eui_platform::signal::terminate_process(pid) {
+        if !eui_process::pid::is_alive(pid) {
+            crate::instance::cleanup_pid_files(&pid_file);
+            println!("EasyTier-EUI 服务已停止");
+            return ExitCode::SUCCESS;
+        }
+        eprintln!("停止 EasyTier-EUI 服务失败: {err}");
+        return ExitCode::FAILURE;
+    }
+
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while std::time::Instant::now() < deadline {
+        if crate::instance::verified_pid(&pid_file).is_none() {
+            crate::instance::cleanup_pid_files(&pid_file);
+            println!("EasyTier-EUI 服务已停止");
+            return ExitCode::SUCCESS;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    eprintln!("停止 EasyTier-EUI 服务超时");
+    ExitCode::FAILURE
 }
 
 /// 启动受管 HTTP/HTTPS 服务（进程内，可停止/重启）。`port = 0` 时返回系统分配的随机端口。

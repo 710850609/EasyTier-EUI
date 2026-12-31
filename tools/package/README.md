@@ -303,6 +303,8 @@ bash tools/ci/run-linux-desktop-2204.sh --target riscv64gc-unknown-linux-gnu --o
 - 无头 `eui serve` 启动后会在日志输出访问地址与终端二维码；默认监听 `127.0.0.1:5666`（端口被占用直接失败退出，需随机端口时显式设置 `EUI_PORT=0`），需要手机等局域网设备扫码访问时配置
   `EUI_HOST=0.0.0.0`（或 `eui.toml [server].host`）并注意访问密码与防火墙。桌面版默认监听 `127.0.0.1:5666`，
   固定端口被占用自动回退随机端口，并可用 `EUI_DESKTOP_HTTP_PORT` / `EUI_DESKTOP_HTTP_HOST` 覆盖。
+- 停止：无头 `./eui stop`（仅停止 HTTP 服务进程，不停止已运行组网实例；未运行幂等返回成功）；
+  桌面 `./eui-desktop stop`（仅退出桌面 UI，不停止组网）；也可使用 `Ctrl+C` / 系统进程管理或 `kill -TERM`。
 - `package-linux.py` 默认调用 `tools/ci/check_linux_binary.py <eui>`（musl 模式）：必须静态链接且无动态
   `NEEDED`、禁止 GTK/WebKit/glibc 等依赖；非 Linux 环境缺少 `file`/`readelf` 时需显式
   `--skip-binary-check`（不建议）。

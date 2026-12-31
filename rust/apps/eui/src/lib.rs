@@ -11,6 +11,7 @@ pub mod config;
 pub mod core_host;
 #[cfg(feature = "fn-service")]
 pub mod fn_service;
+pub mod instance;
 pub mod layout;
 #[cfg(any(feature = "serve", feature = "cgi"))]
 pub mod serve;

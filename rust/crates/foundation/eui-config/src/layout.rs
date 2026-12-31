@@ -179,6 +179,16 @@ impl Layout {
         self.data_dir().join("attempt_guard.json")
     }
 
+    /// HTTP 服务单实例/PID 文件（与旧版 `data/server.pid` 保持一致）。
+    pub fn server_pid_file(&self) -> PathBuf {
+        self.data_dir().join("server.pid")
+    }
+
+    /// 桌面端 UI 进程 PID 文件。
+    pub fn desktop_pid_file(&self) -> PathBuf {
+        self.data_dir().join("desktop.pid")
+    }
+
     pub fn et_pid_file(&self, profile: Option<&str>) -> PathBuf {
         let name = profile
             .map(|p| format!("{}.pid", p.strip_suffix(".toml").unwrap_or(p)))
