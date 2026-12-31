@@ -385,14 +385,11 @@ jobs:
           set -euo pipefail
           OUT="$GITHUB_WORKSPACE/artifacts/EasyTier-EUI-openwrt-${SDK_VERSION}-${ARCH}"
           mkdir -p "$OUT"
+          # Keep original OpenWrt package filenames (eui/luci-app/app-meta);
+          # release bundling uses BUILD_INFO + artifact directory for arch/sdk.
           while IFS= read -r -d '' pkg; do
             base="$(basename "$pkg")"
-            case "$base" in
-              EasyTier-EUI*) dest="$base" ;;
-              eui_*|eui-*) dest="EasyTier-EUI${base#eui}" ;;
-              *) dest="EasyTier-EUI-${base}" ;;
-            esac
-            cp -v "$pkg" "$OUT/$dest"
+            cp -v "$pkg" "$OUT/$base"
           done < <(find bin/packages -type f -name "*.${FORMAT}" -print0)
           test -n "$(find "$OUT" -type f -name "*.${FORMAT}" -print -quit)"
           {

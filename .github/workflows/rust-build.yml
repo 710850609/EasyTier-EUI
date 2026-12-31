@@ -48,6 +48,8 @@ jobs:
       et_version: ${{ steps.resolve.outputs.et_version }}
       prerelease: ${{ steps.resolve.outputs.prerelease }}
       android_version_code: ${{ steps.resolve.outputs.android_version_code }}
+      publish_release: ${{ steps.resolve.outputs.publish_release }}
+      draft_release: ${{ steps.resolve.outputs.draft_release }}
     steps:
       - uses: actions/checkout@v7
       - name: Resolve unified versions
@@ -56,6 +58,8 @@ jobs:
           INPUT_APP_VERSION: ${{ github.event.inputs.app_version || '' }}
           INPUT_ET_VERSION: ${{ github.event.inputs.et_version || '' }}
           INPUT_PRERELEASE: ${{ github.event.inputs.prerelease || '' }}
+          PUBLISH_RELEASE: ${{ github.event_name == 'push' || github.event.inputs.publish_release == 'true' }}
+          DRAFT_RELEASE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.draft_release == 'true' }}
         run: |
           set -euo pipefail
           ARGS=()
@@ -66,14 +70,21 @@ jobs:
           # 同一 step 内不能通过 ${{ steps.resolve.outputs.* }} 读取自身输出（会为空）。
           VERSION_INFO="$(python3 tools/package/version_info.py "${ARGS[@]}")"
           echo "$VERSION_INFO" >> "$GITHUB_OUTPUT"
+          echo "publish_release=$PUBLISH_RELEASE" >> "$GITHUB_OUTPUT"
+          echo "draft_release=$DRAFT_RELEASE" >> "$GITHUB_OUTPUT"
           echo "Resolved version info:"
           echo "$VERSION_INFO"
+          echo "publish_release=$PUBLISH_RELEASE"
+          echo "draft_release=$DRAFT_RELEASE"
+          # 统一在 Build info 中输出（即使 release job 未执行/失败也可看到）。
           {
             echo "## Build info"
             while IFS='=' read -r key value; do
               [ -n "${key:-}" ] || continue
               echo "- ${key}: ${value}"
             done <<< "$VERSION_INFO"
+            echo "- publish_release: $PUBLISH_RELEASE"
+            echo "- draft_release: $DRAFT_RELEASE"
             echo "- commit: ${{ github.sha }}"
             echo "- ref: ${{ github.ref }}"
             echo "- event: ${{ github.event_name }}"
@@ -388,61 +399,54 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Collect build info
-        id: build-info
-        env:
-          VERSION: ${{ needs.version-info.outputs.version }}
-          ET_VERSION: ${{ needs.version-info.outputs.et_version }}
-          PRERELEASE: ${{ needs.version-info.outputs.prerelease }}
-          ANDROID_VERSION_CODE: ${{ needs.version-info.outputs.android_version_code }}
-          PUBLISH_RELEASE: ${{ github.event_name == 'push' || github.event.inputs.publish_release == 'true' }}
-          DRAFT_RELEASE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.draft_release == 'true' }}
-        run: |
-          set -euo pipefail
-          {
-            echo "## EasyTier-EUI build info"
-            echo "- version: $VERSION"
-            echo "- et_version: $ET_VERSION"
-            echo "- prerelease: $PRERELEASE"
-            echo "- android_version_code: $ANDROID_VERSION_CODE"
-            echo "- publish_release: $PUBLISH_RELEASE"
-            echo "- draft_release: $DRAFT_RELEASE"
-            echo "- commit: ${{ github.sha }}"
-            echo "- ref: ${{ github.ref }}"
-            echo "- event: ${{ github.event_name }}"
-          } >> "$GITHUB_STEP_SUMMARY"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "et_version=$ET_VERSION" >> "$GITHUB_OUTPUT"
-          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
-          echo "publish_release=$PUBLISH_RELEASE" >> "$GITHUB_OUTPUT"
-          echo "draft_release=$DRAFT_RELEASE" >> "$GITHUB_OUTPUT"
-
       - name: Download all artifacts
         uses: actions/download-artifact@v8
         with:
           path: dist
+
+      - name: Bundle OpenWrt release packages
+        env:
+          VERSION: ${{ needs.version-info.outputs.version }}
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/openwrt-sdk-map.json" <<'EOF'
+          {
+            "EasyTier-EUI-openwrt-24.10.8-x86_64": "24.10.8",
+            "EasyTier-EUI-openwrt-24.10.8-aarch64_generic": "24.10.8",
+            "EasyTier-EUI-openwrt-25.12.7-x86_64": "25.12.7",
+            "EasyTier-EUI-openwrt-25.12.7-aarch64_generic": "25.12.7",
+            "EasyTier-EUI-mips_24kc": "24.10.8",
+            "EasyTier-EUI-mipsel_24kc": "24.10.8"
+          }
+          EOF
+          python3 tools/ci/bundle-openwrt.py \
+            --input-root dist \
+            --out-dir dist/openwrt-bundles \
+            --version "$VERSION" \
+            --sdk-map "$RUNNER_TEMP/openwrt-sdk-map.json"
+          ls -lh dist/openwrt-bundles
 
       - name: Collect release assets
         run: |
           set -euo pipefail
           mkdir -p release
           shopt -s nullglob
-          for dir in dist/EasyTier-EUI-linux-* dist/EasyTier-EUI-windows-* dist/EasyTier-EUI-macos-* dist/EasyTier-EUI-mips_24kc dist/EasyTier-EUI-mipsel_24kc dist/EasyTier-EUI-fnos-* dist/EasyTier-EUI-openwrt-* dist/EasyTier-EUI-*-android; do
+          for dir in dist/EasyTier-EUI-linux-* dist/EasyTier-EUI-windows-* dist/EasyTier-EUI-macos-* dist/EasyTier-EUI-fnos-* dist/EasyTier-EUI-*-android dist/openwrt-bundles; do
             [ -d "$dir" ] || continue
-            find "$dir" -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.fpk' -o -name '*.apk' -o -name '*.ipk' \) -exec cp -v {} release/ \;
+            find "$dir" -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.fpk' -o -name '*.apk' \) -exec cp -v {} release/ \;
           done
           test -n "$(find release -type f -print -quit)"
           (cd release && sha256sum * > checksums.txt)
           ls -lh release
 
       - name: Publish GitHub Release
-        if: ${{ steps.build-info.outputs.publish_release == 'true' }}
+        if: ${{ needs.version-info.outputs.publish_release == 'true' }}
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.event_name == 'push' && github.ref_name || format('v{0}', needs.version-info.outputs.version) }}
           name: ${{ needs.version-info.outputs.version }}
           prerelease: ${{ needs.version-info.outputs.prerelease == 'true' }}
-          draft: ${{ steps.build-info.outputs.draft_release == 'true' }}
+          draft: ${{ needs.version-info.outputs.draft_release == 'true' }}
           body: |
             EasyTier-EUI ${{ needs.version-info.outputs.version }} (EasyTier ${{ needs.version-info.outputs.et_version }})
           files: release/*
@@ -450,7 +454,7 @@ jobs:
           generate_release_notes: true
 
       - name: Push FnDepot
-        if: ${{ steps.build-info.outputs.publish_release == 'true' && steps.build-info.outputs.prerelease == 'false' && steps.build-info.outputs.draft_release == 'false' }}
+        if: ${{ needs.version-info.outputs.publish_release == 'true' && needs.version-info.outputs.prerelease == 'false' && needs.version-info.outputs.draft_release == 'false' }}
         env:
           GH_TOKEN: ${{ secrets.FNDEPOT_TOKEN }}
           NEW_VERSION: ${{ needs.version-info.outputs.version }}
