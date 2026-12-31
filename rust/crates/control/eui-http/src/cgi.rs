@@ -8,6 +8,7 @@ use std::io::{Read, Write};
 use crate::auth::Env;
 use crate::dispatcher::{Dispatcher, CORS_HEADERS};
 use crate::download::{content_disposition, mime_for};
+use crate::http_wire::status_reason;
 use crate::response::{Body, Response};
 
 pub struct CgiHandler {
@@ -136,7 +137,12 @@ fn finalize_headers(response: &Response) -> Vec<(String, String)> {
 /// `Status: {code}\r\n` + 头 + 空行 + 正文（文件按 64KB 分块流式写出）。
 pub fn write_cgi(response: &Response, out: &mut dyn Write) -> std::io::Result<()> {
     let headers = finalize_headers(response);
-    write!(out, "Status: {}\r\n", response.status)?;
+    write!(
+        out,
+        "Status: {} {}\r\n",
+        response.status,
+        status_reason(response.status)
+    )?;
     for (k, v) in &headers {
         write!(out, "{k}: {v}\r\n")?;
     }
@@ -206,7 +212,7 @@ mod tests {
         let mut out = Vec::new();
         write_cgi(&resp, &mut out).unwrap();
         let text = String::from_utf8(out).unwrap();
-        assert!(text.starts_with("Status: 200\r\n"));
+        assert!(text.starts_with("Status: 200 OK\r\n"));
         assert!(text.contains("Access-Control-Allow-Methods"));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -261,7 +267,7 @@ mod tests {
         let mut out = Vec::new();
         write_cgi(&resp, &mut out).unwrap();
         let text = String::from_utf8(out).unwrap();
-        assert!(text.starts_with("Status: 200\r\n"));
+        assert!(text.starts_with("Status: 200 OK\r\n"));
         assert!(text.contains("Content-Type: text/plain; charset=utf-8"));
         assert!(text.contains("Content-Length: 11"));
         assert!(text.contains("Cache-Control: no-cache"));
