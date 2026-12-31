@@ -690,7 +690,8 @@ fn set_executable(_path: &Path) {
 }
 
 fn natmap_version_of(bin: &Path) -> Option<String> {
-    let out = std::process::Command::new(bin)
+    // 隐藏控制台窗口：Windows 桌面壳无控制台，直接派生 natmap.exe 会闪黑窗
+    let out = eui_process::command::hidden_command(bin)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .output()

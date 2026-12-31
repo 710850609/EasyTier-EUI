@@ -582,7 +582,7 @@ fn do_update(layout: &Layout, task: &UpdateTask, ver_tag: &str, lang: Lang) -> R
                 97,
                 Some(&message(lang, "update.starting_upgrade_script", &[])),
             );
-            let mut cmd = std::process::Command::new("cmd");
+            let mut cmd = eui_process::command::hidden_command(Path::new("cmd"));
             cmd.args(["/C"])
                 .arg(&script_path)
                 .current_dir(&app_path)
@@ -1534,7 +1534,7 @@ fn merge_lite_tar_gz(
     if let Some(parent) = output_file.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    let mut cmd = std::process::Command::new("tar");
+    let mut cmd = eui_process::command::hidden_command(Path::new("tar"));
     cmd.arg("-czf").arg(output_file).arg("-C").arg(&temp_dir);
     for entry in &entries {
         cmd.arg(entry);
@@ -1579,7 +1579,7 @@ fn merge_lite_package(
 
 fn extract_tar_gz(archive: &Path, dest: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dest).map_err(|e| e.to_string())?;
-    let status = std::process::Command::new("tar")
+    let status = eui_process::command::hidden_command(Path::new("tar"))
         .arg("-xzf")
         .arg(archive)
         .arg("-C")

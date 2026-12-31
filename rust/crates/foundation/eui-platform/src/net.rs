@@ -73,7 +73,9 @@ pub fn default_gateway() -> Option<Ipv4Addr> {
     }
     #[cfg(windows)]
     {
-        let out = std::process::Command::new("route")
+        // 隐藏控制台窗口：Windows 桌面壳无控制台，直接派生 route.exe 会闪黑窗
+        use std::path::Path;
+        let out = eui_process::command::hidden_command(Path::new("route"))
             .args(["print", "-4", "0.0.0.0"])
             .output()
             .ok()?;
@@ -82,7 +84,8 @@ pub fn default_gateway() -> Option<Ipv4Addr> {
     }
     #[cfg(target_os = "macos")]
     {
-        let out = std::process::Command::new("route")
+        use std::path::Path;
+        let out = eui_process::command::hidden_command(Path::new("route"))
             .args(["-n", "get", "default"])
             .output()
             .ok()?;

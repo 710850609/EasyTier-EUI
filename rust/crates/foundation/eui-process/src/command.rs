@@ -1,19 +1,27 @@
 //! 命令执行（直接传 argv，不经过 shell，对齐 `backend/utils/common_util.run_cmd`）。
 
 use std::io;
+use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-fn base_command(program: &str, args: &[&str]) -> Command {
+/// 构建隐藏控制台窗口的命令：Windows 加 `CREATE_NO_WINDOW`，避免 GUI 进程
+/// （如 eui-desktop，无控制台）派生控制台子进程时闪出黑窗；其他平台原样返回。
+pub fn hidden_command(program: &Path) -> Command {
     let mut cmd = Command::new(program);
-    cmd.args(args);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
+    cmd
+}
+
+fn base_command(program: &str, args: &[&str]) -> Command {
+    let mut cmd = hidden_command(Path::new(program));
+    cmd.args(args);
     cmd
 }
 
