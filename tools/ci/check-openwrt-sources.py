@@ -129,9 +129,9 @@ def main():
 
     if js_path.is_file():
         js = read(js_path)
-        for token in ("'require view'", "'require ui'", "'require fs'", "'require poll'",
-                      "view.extend", "poll.add", "/etc/config/easytier-eui",
-                      "/etc/init.d/easytier-eui", "E('iframe'", "'/cgi-bin/easytier-eui/'"):
+        for token in ("'require view'", "'require ui'", "'require fs'",
+                      "view.extend", "window.open", "/etc/config/easytier-eui",
+                      "E('iframe'", "'/cgi-bin/easytier-eui/'"):
             check(token in js, "LuCI JS view missing: %s" % token)
         for forbidden in ("luci-compat", "luci.dispatcher", "<%", "template("):
             check(forbidden not in js, "LuCI JS view contains forbidden token: %s" % forbidden)

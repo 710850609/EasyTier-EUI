@@ -2,101 +2,56 @@
 'require view';
 'require ui';
 'require fs';
-'require poll';
 
 function parseUciConfig(text) {
 	var cfg = {
-		enabled: '1',
-		host: '0.0.0.0',
-		port: '15666',
-		log_level: 'warn'
+		port: '15666'
 	};
 	String(text || '').split(/\r?\n/).forEach(function(line) {
-		var m = line.match(/^\s*option\s+(enabled|host|port|log_level)\s+['"]?([^'"\s]+)['"]?/);
+		var m = line.match(/^\s*option\s+port\s+['"]?([^'"\s]+)['"]?/);
 		if (m)
-			cfg[m[1]] = m[2];
+			cfg.port = m[1];
 	});
 	return cfg;
 }
 
-function serviceRunning(res) {
-	return !!(res && res.code === 0);
-}
-
-function formatStatusText(running) {
-	return running ? _('Running') : _('Stopped');
-}
-
 return view.extend({
 	load: function() {
-		return Promise.all([
-			fs.read('/etc/config/easytier-eui').catch(function() { return ''; }),
-			fs.exec('/etc/init.d/easytier-eui', ['running']).catch(function() {
-				return { code: 1, stdout: '', stderr: '' };
-			})
-		]);
+		return fs.read('/etc/config/easytier-eui').catch(function() { return ''; });
 	},
 
 	render: function(data) {
-		var cfg = parseUciConfig(data[0]);
-		var running = serviceRunning(data[1]);
-		var statusEl = E('span', {}, formatStatusText(running));
+		var cfg = parseUciConfig(data);
 		var port = String(cfg.port || '15666');
-		var url = 'http://' + window.location.hostname + ':' + port + '/';
+		var extUrl = 'http://' + window.location.hostname + ':' + port + '/';
 		var cgiUrl = '/cgi-bin/easytier-eui/';
 
-		poll.add(function() {
-			return fs.exec('/etc/init.d/easytier-eui', ['running']).then(function(res) {
-				statusEl.textContent = formatStatusText(serviceRunning(res));
-			}).catch(function() {
-				statusEl.textContent = formatStatusText(false);
-			});
-		}, 5);
+		var openBtn = E('button', {
+			'class': 'btn cbi-button cbi-button-apply',
+			'type': 'button',
+			'title': extUrl,
+			'click': function(ev) {
+				ev.preventDefault();
+				window.open(extUrl, '_blank', 'noopener');
+			}
+		}, _('Open in new tab'));
 
 		var iframeEl = E('iframe', {
 			'class': 'eui-embedded-frame',
 			'src': cgiUrl,
 			'title': _('EasyTier-EUI'),
-			'style': 'width: 100%; height: 75vh; border: 0; display: block;'
+			'style': 'width: 100%; height: calc(100vh - 150px); min-height: 520px; border: 0; display: block;'
 		});
 
 		return E('div', { 'class': 'cbi-map' }, [
-			E('h2', {}, _('EasyTier-EUI')),
-			E('div', { 'class': 'cbi-map-descr' },
-				_('EasyTier-EUI is managed by the procd service and an embedded web UI; this page embeds it via same-origin CGI and opens the standalone UI in a new tab.')),
-			E('div', { 'class': 'cbi-section' }, [
-				E('table', { 'class': 'table' }, [
-					E('tr', { 'class': 'tr' }, [
-						E('td', { 'class': 'td left', 'width': '33%' }, _('Service status')),
-						E('td', { 'class': 'td left' }, statusEl)
-					]),
-					E('tr', { 'class': 'tr' }, [
-						E('td', { 'class': 'td left' }, _('Web UI address')),
-						E('td', { 'class': 'td left' }, E('code', {}, url))
-					]),
-					E('tr', { 'class': 'tr' }, [
-						E('td', { 'class': 'td left' }, _('Listen host / port')),
-						E('td', { 'class': 'td left' }, cfg.host + ':' + port)
-					]),
-					E('tr', { 'class': 'tr' }, [
-						E('td', { 'class': 'td left' }, _('Log level')),
-						E('td', { 'class': 'td left' }, cfg.log_level)
-					])
-				]),
-				E('div', { 'class': 'cbi-section-node' }, [
-					E('button', {
-						'class': 'btn cbi-button cbi-button-apply',
-						'type': 'button',
-						'click': function(ev) {
-							ev.preventDefault();
-							window.open(url, '_blank', 'noopener');
-						}
-					}, _('Open EasyTier-EUI in new tab')),
-					E('p', { 'class': 'cbi-map-descr' },
-						_('Networking configuration is stored by EasyTier-EUI itself. Change enabled/host/port/log_level in /etc/config/easytier-eui and restart the service.'))
-				])
+			E('div', {
+				'class': 'cbi-map-title-row',
+				'style': 'display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;'
+			}, [
+				E('h2', { 'style': 'margin: 0;' }, _('EasyTier-EUI')),
+				openBtn
 			]),
-			E('div', { 'class': 'cbi-section' }, [
+			E('div', { 'class': 'cbi-section', 'style': 'padding: 0; margin: 0;' }, [
 				iframeEl
 			])
 		]);
