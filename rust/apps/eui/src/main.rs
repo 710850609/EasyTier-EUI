@@ -8,11 +8,11 @@ fn core_host_arg() -> Option<String> {
 }
 
 fn print_usage() {
-    eprintln!("usage: eui [serve|cgi|fn-service|core-host|--version]");
+    eprintln!("usage: eui [serve|cgi|cgi-proxy|fn-service|core-host|--version]");
     eprintln!(
         "  env: EUI_HOME/EUI_BASE_DIR, EUI_HOST, EUI_PORT, EUI_BASE_URI, EUI_HTTPS, EUI_SOCKET,"
     );
-    eprintln!("       EUI_FRONTEND_DIR, EUI_FFI_LIB, EUI_CORE_HOST_ENDPOINT");
+    eprintln!("       EUI_CGI_PROXY_SOCKET, EUI_FRONTEND_DIR, EUI_FFI_LIB, EUI_CORE_HOST_ENDPOINT");
 }
 
 fn main() -> ExitCode {
@@ -47,6 +47,28 @@ fn main() -> ExitCode {
             #[cfg(not(feature = "cgi"))]
             {
                 eprintln!("cgi feature not compiled");
+                ExitCode::FAILURE
+            }
+        }
+        "cgi-proxy" => {
+            #[cfg(all(feature = "cgi-proxy", unix))]
+            {
+                let socket = std::env::var("EUI_CGI_PROXY_SOCKET")
+                    .ok()
+                    .filter(|s| !s.trim().is_empty())
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(|| std::path::PathBuf::from(eui_http::default_socket_path()));
+                match eui_http::run_proxy_from_env(&socket) {
+                    Ok(()) => ExitCode::SUCCESS,
+                    Err(e) => {
+                        eprintln!("cgi-proxy error: {e}");
+                        ExitCode::FAILURE
+                    }
+                }
+            }
+            #[cfg(not(all(feature = "cgi-proxy", unix)))]
+            {
+                eprintln!("cgi-proxy feature not compiled");
                 ExitCode::FAILURE
             }
         }

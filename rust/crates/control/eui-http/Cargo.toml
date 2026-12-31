@@ -8,6 +8,7 @@ license = "GPL-3.0-only"
 default = ["server"]
 server = ["dep:rustls"]
 cgi = []
+cgi-proxy = ["cgi"]
 embed-frontend = []
 
 [dependencies]

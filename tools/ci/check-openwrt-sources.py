@@ -50,12 +50,14 @@ def run_syntax(cmd, path, label):
 def main():
     # --- eui package -------------------------------------------------------
     eui_mk = read(EUI / "Makefile")
-    check("RUST_PKG_FEATURES:=serve,embed-frontend" in eui_mk,
-          "eui Makefile must build with serve,embed-frontend")
+    check("RUST_PKG_FEATURES:=serve,cgi-proxy,embed-frontend" in eui_mk,
+          "eui Makefile must build with serve,cgi-proxy,embed-frontend")
     check("EUI_REQUIRE_FRONTEND_EMBED=1" in eui_mk,
           "eui Makefile must require frontend embedding")
     check("core-host" not in eui_mk and "eui-et-ffi" not in eui_mk,
           "eui Makefile must not enable FFI/core-host on OpenWrt")
+    check("./files/easytier-eui.cgi $(1)/www/cgi-bin/easytier-eui" in eui_mk,
+          "eui Makefile must install /www/cgi-bin/easytier-eui CGI entry")
     check("Package/eui/conffiles" in eui_mk and "/etc/config/easytier-eui" in eui_mk,
           "eui package must own /etc/config/easytier-eui conffiles")
     check("EUI_BUNDLE_CORE?=1" in eui_mk and "EUI_BUNDLE_CORE=0" in eui_mk,
@@ -67,8 +69,10 @@ def main():
 
     init_path = EUI / "files" / "easytier-eui.init"
     config_path = EUI / "files" / "easytier-eui.config"
+    cgi_path = EUI / "files" / "easytier-eui.cgi"
     check(init_path.is_file(), "missing eui init script")
     check(config_path.is_file(), "missing eui UCI config")
+    check(cgi_path.is_file(), "missing eui CGI entry")
     if init_path.is_file():
         init = read(init_path)
         check("procd_set_param command /opt/easytier-eui/eui serve" in init,
@@ -79,15 +83,23 @@ def main():
                      if line.strip().startswith("procd_set_param env ")]
         check(len(env_lines) == 1
               and all(token in env_lines[0] for token in
-                      ("EUI_HOME=/opt/easytier-eui", "EUI_HOST=", "EUI_PORT=", "EUI_LOG_LEVEL=")),
-              "init must pass EUI_HOME/EUI_HOST/EUI_PORT/EUI_LOG_LEVEL in one "
+                      ("EUI_HOME=/opt/easytier-eui", "EUI_HOST=", "EUI_PORT=",
+                       "EUI_LOG_LEVEL=", "EUI_SOCKET=/var/run/easytier-eui.sock")),
+              "init must pass EUI_HOME/EUI_HOST/EUI_PORT/EUI_LOG_LEVEL/EUI_SOCKET in one "
               "procd_set_param env call (repeated calls overwrite the env table)")
-        check("procd_set_param env EUI_FRONTEND_DIR" not in init,
-              "init must not set EUI_FRONTEND_DIR (embedded frontend)")
+        check("EUI_SOCKET=/var/run/easytier-eui.sock" in init,
+              "init must enable UDS gateway at /var/run/easytier-eui.sock")
         check("ln -sf" in init and "/usr/bin/" in init and "easytier-core" in init
               and "easytier-cli" in init,
               "init must link external easytier-core/cli from /usr/bin")
         run_syntax(["sh", "-n"], init_path, "eui init")
+    if cgi_path.is_file():
+        cgi = read(cgi_path)
+        for token in ("exec /opt/easytier-eui/eui cgi-proxy",
+                      "EUI_CGI_PROXY_SOCKET=\"/var/run/easytier-eui.sock\"",
+                      "EUI_HOME=/opt/easytier-eui"):
+            check(token in cgi, "CGI entry missing: %s" % token)
+        run_syntax(["sh", "-n"], cgi_path, "eui CGI entry")
     if config_path.is_file():
         cfg = read(config_path)
         for token in ("config easytier-eui 'main'", "option enabled '1'",
@@ -119,7 +131,7 @@ def main():
         js = read(js_path)
         for token in ("'require view'", "'require ui'", "'require fs'", "'require poll'",
                       "view.extend", "poll.add", "/etc/config/easytier-eui",
-                      "/etc/init.d/easytier-eui"):
+                      "/etc/init.d/easytier-eui", "E('iframe'", "'/cgi-bin/easytier-eui/'"):
             check(token in js, "LuCI JS view missing: %s" % token)
         for forbidden in ("luci-compat", "luci.dispatcher", "<%", "template("):
             check(forbidden not in js, "LuCI JS view contains forbidden token: %s" % forbidden)
@@ -178,8 +190,8 @@ def main():
     check(pkg_py_path.is_file(), "missing package-openwrt.py")
     if pkg_py_path.is_file():
         pkg_py = read(pkg_py_path)
-        check('default="serve,embed-frontend"' in pkg_py,
-              "package-openwrt.py must default to serve,embed-frontend")
+        check('default="serve,cgi-proxy,embed-frontend"' in pkg_py,
+              "package-openwrt.py must default to serve,cgi-proxy,embed-frontend")
         check("copy_tree(frontend" not in pkg_py and
               '"opt/easytier-eui/data/frontend"' not in pkg_py,
               "package-openwrt.py must not package external data/frontend")
@@ -194,6 +206,8 @@ def main():
               "package-openwrt.py external mode must depend on easytier-core")
         check("luci-compat" not in pkg_py, "package-openwrt.py must not emit luci-compat")
         check("usr/lib/lua" not in pkg_py, "package-openwrt.py must not emit Lua LuCI files")
+        check("easytier-eui.cgi" in pkg_py and "www/cgi-bin/easytier-eui" in pkg_py,
+              "package-openwrt.py must install /www/cgi-bin/easytier-eui CGI entry")
 
     for rel in ("tools/ci/smoke-openwrt-ipk.sh", "tools/ci/smoke-linux-eui.sh"):
         path = ROOT / rel

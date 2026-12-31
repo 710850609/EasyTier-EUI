@@ -101,7 +101,7 @@ jobs:
           EUI_REQUIRE_FRONTEND_EMBED: "1"
         run: |
           cargo build --release -p eui --no-default-features \
-            --features serve,embed-frontend \
+            --features serve,cgi-proxy,embed-frontend \
             --target ${{ matrix.target }} \
             -Z build-std=std,panic_abort
 
@@ -117,7 +117,7 @@ jobs:
             --et-version "$ET_VERSION" \
             --arch "${{ matrix.arch }}" \
             --target "${{ matrix.target }}" \
-            --features serve,embed-frontend \
+            --features serve,cgi-proxy,embed-frontend \
             --skip-frontend \
             --out-dir "artifacts/EasyTier-EUI-${{ matrix.arch }}"
 

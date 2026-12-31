@@ -154,7 +154,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo build --release --locked -p eui --no-default-features \
-            --features serve,embed-frontend --target "$TARGET"
+            --features serve,cgi-proxy,embed-frontend --target "$TARGET"
 
       - name: Install SDK host tools
         run: |
@@ -398,7 +398,7 @@ jobs:
             echo "sdk=${SDK_VERSION}"
             echo "format=${FORMAT}"
             echo "arch=${ARCH}"
-            echo "features=serve,embed-frontend"
+            echo "features=serve,cgi-proxy,embed-frontend"
             echo "frontend_embed=true"
             echo "eui_core=bundled"
           } > "$OUT/BUILD_INFO.txt"

@@ -5,6 +5,8 @@
 pub mod auth;
 #[cfg(feature = "cgi")]
 pub mod cgi;
+#[cfg(all(feature = "cgi-proxy", unix))]
+pub mod cgi_proxy;
 pub mod dispatcher;
 pub mod download;
 pub mod http_wire;
@@ -18,6 +20,10 @@ pub mod static_files;
 
 #[cfg(feature = "cgi")]
 pub use cgi::{write_cgi, CgiHandler};
+#[cfg(all(feature = "cgi-proxy", unix))]
+pub use cgi_proxy::{
+    default_socket_path, read_proxy_response, run_proxy_from_env, write_proxy_request,
+};
 pub use dispatcher::{ApiError, ApiHandler, ApiRequest, AuthState, Dispatcher, Lang};
 pub use request::{Method, Request};
 pub use response::{Body, BytesBody, FileBody, Response};

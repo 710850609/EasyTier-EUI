@@ -64,7 +64,7 @@ ifeq ($(strip $(RUST_PACKAGE_MK)),)
 endif
 include $(RUST_PACKAGE_MK)
 
-RUST_PKG_FEATURES:=serve,embed-frontend
+RUST_PKG_FEATURES:=serve,cgi-proxy,embed-frontend
 CARGO_PKG_ARGS+=--no-default-features
 CARGO_PKG_VARS+= \
 	EUI_BUILD_VERSION=$(PKG_VERSION)-$(PKG_RELEASE) \
@@ -166,6 +166,8 @@ define Package/eui/install
 	fi
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/easytier-eui.init $(1)/etc/init.d/easytier-eui
+	$(INSTALL_DIR) $(1)/www/cgi-bin
+	$(INSTALL_BIN) ./files/easytier-eui.cgi $(1)/www/cgi-bin/easytier-eui
 	$(INSTALL_DIR) $(1)/etc/config
 	$(INSTALL_CONF) ./files/easytier-eui.config $(1)/etc/config/easytier-eui
 endef

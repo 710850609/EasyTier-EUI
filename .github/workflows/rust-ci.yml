@@ -71,7 +71,7 @@ jobs:
 
       - name: eui feature builds
         run: |
-          for features in serve cgi core-host serve,core-host desktop; do
+          for features in serve cgi cgi-proxy core-host serve,core-host desktop; do
             cargo check -p eui --no-default-features --features "$features"
           done
 
@@ -222,7 +222,7 @@ jobs:
           EUI_REQUIRE_FRONTEND_EMBED: "1"
         run: |
           cargo build --release -p eui --no-default-features \
-            --features serve,embed-frontend --target x86_64-unknown-linux-musl
+            --features serve,cgi-proxy,embed-frontend --target x86_64-unknown-linux-musl
 
       - name: Package ipk (eui + LuCI JS view + iStore meta)
         run: |

@@ -15,7 +15,7 @@ start_service() {
 	[ "$enabled" = "1" ] || return 0
 
 	mkdir -p /opt/easytier-eui/core /opt/easytier-eui/data \
-		/opt/easytier-eui/logs /opt/easytier-eui/config
+		/opt/easytier-eui/logs /opt/easytier-eui/config /var/run
 
 	# Default bundled package ships real core/cli files above. In external mode
 	# (or when files were removed), fall back to /usr/bin via symlink.
@@ -30,7 +30,7 @@ start_service() {
 	procd_set_param command /opt/easytier-eui/eui serve
 	# procd_set_param env 每次调用都会重建 env 表，必须一次传入全部变量，
 	# 否则只保留最后一个（EUI_HOST/EUI_PORT/EUI_HOME 会丢失并回退默认 127.0.0.1:5666）。
-	procd_set_param env EUI_HOME=/opt/easytier-eui EUI_HOST="$host" EUI_PORT="$port" EUI_LOG_LEVEL="$log_level"
+	procd_set_param env EUI_HOME=/opt/easytier-eui EUI_HOST="$host" EUI_PORT="$port" EUI_LOG_LEVEL="$log_level" EUI_SOCKET=/var/run/easytier-eui.sock
 	procd_set_param respawn
 	procd_set_param stdout 1
 	procd_set_param stderr 1

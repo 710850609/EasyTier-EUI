@@ -220,51 +220,59 @@ pub fn run_serve_cli() -> ExitCode {
     eui_platform::signal::install_shutdown_handler().ok();
 
     // 可选 Unix Socket 网关（`eui.toml` `[server].socket` 或 `EUI_SOCKET`）。
-    if let Some(sock) = file_cfg.socket.clone() {
-        #[cfg(unix)]
-        {
-            let base_uri = file_cfg.base_uri.clone().unwrap_or_else(|| {
-                if eui_platform::env::is_fn_system() {
-                    layout.gateway_prefix()
-                } else {
-                    "/".to_string()
+    // 与 TCP 监听并存：TCP 负责独立端口访问，UDS 负责同源 CGI 代理转发。
+    #[cfg(unix)]
+    let uds_server = if let Some(sock) = file_cfg.socket.clone() {
+        let base_uri = file_cfg.base_uri.clone().unwrap_or_else(|| {
+            if eui_platform::env::is_fn_system() {
+                layout.gateway_prefix()
+            } else {
+                "/cgi-bin/easytier-eui".to_string()
+            }
+        });
+        let dispatcher = match build_dispatcher(&layout, &base_uri) {
+            Ok(d) => d,
+            Err(e) => {
+                eprintln!("serve init error: {e}");
+                return ExitCode::FAILURE;
+            }
+        };
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&shutdown);
+        let watcher = std::thread::spawn(move || {
+            while !flag.load(Ordering::SeqCst) {
+                if eui_platform::signal::shutdown_requested() {
+                    flag.store(true, Ordering::SeqCst);
+                    break;
                 }
-            });
-            let dispatcher = match build_dispatcher(&layout, &base_uri) {
-                Ok(d) => d,
-                Err(e) => {
-                    eprintln!("serve init error: {e}");
-                    return ExitCode::FAILURE;
-                }
-            };
-            let shutdown = Arc::new(AtomicBool::new(false));
-            let flag = Arc::clone(&shutdown);
-            let watcher = std::thread::spawn(move || {
-                while !flag.load(Ordering::SeqCst) {
-                    if eui_platform::signal::shutdown_requested() {
-                        flag.store(true, Ordering::SeqCst);
-                        break;
-                    }
-                    std::thread::sleep(Duration::from_millis(30));
-                }
-            });
-            let server = eui_http::UnixHttpServer::new(dispatcher);
-            let result = server.serve(std::path::Path::new(&sock), shutdown);
-            let _ = watcher.join();
-            return match result {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(e) => {
+                std::thread::sleep(Duration::from_millis(30));
+            }
+        });
+        let server = eui_http::UnixHttpServer::new(dispatcher);
+        let path = std::path::PathBuf::from(&sock);
+        let thread = std::thread::Builder::new()
+            .name("eui-http-uds".to_string())
+            .spawn(move || {
+                let result = server.serve(&path, shutdown);
+                let _ = watcher.join();
+                if let Err(e) = result {
                     eprintln!("serve unix error: {e}");
-                    ExitCode::FAILURE
                 }
-            };
+            });
+        match thread {
+            Ok(t) => Some(t),
+            Err(e) => {
+                eprintln!("serve unix spawn error: {e}");
+                return ExitCode::FAILURE;
+            }
         }
-        #[cfg(not(unix))]
-        {
-            let _ = &sock;
-            eprintln!("serve error: Unix socket gateway is not supported on this platform");
-            return ExitCode::FAILURE;
-        }
+    } else {
+        None
+    };
+    #[cfg(not(unix))]
+    if file_cfg.socket.is_some() {
+        eprintln!("serve error: Unix socket gateway is not supported on this platform");
+        return ExitCode::FAILURE;
     }
 
     let base_uri = file_cfg
@@ -302,6 +310,10 @@ pub fn run_serve_cli() -> ExitCode {
                 std::thread::sleep(Duration::from_millis(50));
             }
             server.stop();
+            #[cfg(unix)]
+            if let Some(t) = uds_server {
+                let _ = t.join();
+            }
             ExitCode::SUCCESS
         }
         Err(e) => {

@@ -65,7 +65,7 @@ apps/easytier-eui/
 | `app-meta-easytier-eui` | `META_*` 元数据、软件中心图标、`config.sh` | `+eui +luci-app-easytier-eui` | 不安装应用清单、不注册链接、不复制运行包资产 |
 
 - 修复早期脚本在 `eui` 与 `luci-app-easytier-eui` 两个包中重复声明 `/etc/config/easytier-eui` 的问题：**仅 `eui` 拥有 init/config**。
-- LuCI 包仅提供菜单、状态页与跳转，不嵌入 Vue 前端；用户点击后新标签打开 `http://<路由器IP>:<端口>/`。
+- LuCI 包提供菜单、状态页、同源 CGI 内嵌展示与新标签跳转；内嵌入口通过 `/cgi-bin/easytier-eui`（不带 `.cgi`）访问。
 - 安装 UX：`opkg install luci-app-easytier-eui` 或 `apk add luci-app-easytier-eui` 自动带入 `eui`；默认内置核心包安装后即可使用。外部精简包（`--skip-et-core` / `EUI_BUNDLE_CORE=0`）依赖 `easytier-core`，`eui` 启动时若 `/opt/easytier-eui/core/` 无真实文件则链接 `/usr/bin/easytier-core` 与 `/usr/bin/easytier-cli`。
 
 ### 2.3 安装后文件布局
@@ -102,7 +102,7 @@ apps/easytier-eui/
 
 ### 4.1 `eui` 二进制
 
-- Rust `eui` 以 `--no-default-features --features serve,embed-frontend` 构建；musl 静态或按 SDK 工具链链接，无 GTK/WebKit 依赖。
+- `eui` 以 `--no-default-features --features serve,cgi-proxy,embed-frontend` 构建；musl 静态或按 SDK 工具链链接，无 GTK/WebKit 依赖。
 - 前端在仓库前端构建阶段生成并通过 `EUI_FRONTEND_DIST` + `EUI_REQUIRE_FRONTEND_EMBED=1` 编译进二进制；包内不复制 `data/frontend`。
 - 版本由根目录 `version.env` 驱动，打包脚本/CI 注入由 `version.env` 生成的最终版本号（Rust/Gradle 构建期环境变量 `EUI_BUILD_VERSION`）。
 
@@ -125,7 +125,8 @@ apps/easytier-eui/
       option port '15666'
       option log_level 'warn'
   ```
-- `init.d/easytier-eui` 使用 procd，`EUI_HOME=/opt/easytier-eui`，不设置 `EUI_FRONTEND_DIR`（使用内嵌前端）；`EUI_HOST`/`EUI_PORT`/`EUI_LOG_LEVEL` 来自 UCI；启动前准备数据/日志/配置目录，内置 core 直接使用，外部模式或文件缺失时链接 `/usr/bin` 的 core/cli。
+- `init.d/easytier-eui` 使用 procd，`EUI_HOME=/opt/easytier-eui`，不设置 `EUI_FRONTEND_DIR`（使用内嵌前端）；`EUI_HOST`/`EUI_PORT`/`EUI_LOG_LEVEL` 来自 UCI，`EUI_SOCKET=/var/run/easytier-eui.sock` 启用与 TCP 并存的 UDS 网关；启动前准备数据/日志/配置目录，内置 core 直接使用，外部模式或文件缺失时链接 `/usr/bin` 的 core/cli。
+- `eui` 包安装 `/www/cgi-bin/easytier-eui` CGI 入口（无 `.cgi` 后缀），exec `eui cgi-proxy` 将请求轻量转发到 UDS；LuCI 页面通过同源 iframe `/cgi-bin/easytier-eui/` 内嵌展示，同时保留 `http://<路由器IP>:<端口>/` 新标签入口。
 - **注意**：`procd_set_param env` 每次调用都会重建 env 表，必须一次传入全部变量（`procd_set_param env EUI_HOME=... EUI_HOST="$host" EUI_PORT="$port" EUI_LOG_LEVEL="$log_level"`）；分成多行调用只会保留最后一个，导致 `EUI_HOST`/`EUI_PORT`/`EUI_HOME` 丢失并回退 `127.0.0.1:5666`。`check-openwrt-sources.py` 与 `smoke-openwrt-ipk.sh` 已加入单次调用校验。
 - `eui` 包由 opkg/apk 管理；应用内自更新会提示“OpenWrt 请通过 opkg/apk 更新”，不会下载通用 Linux musl 包覆盖包管理文件。
 - 不依赖 CWD；`procd_set_param respawn`，日志输出到系统日志；stop 时 procd 回收 `eui serve`。
@@ -144,7 +145,7 @@ apps/easytier-eui/
 CI 已落地：
 
 - `.github/workflows/rust-openwrt.yml`：按 `24.10.8`（ipk）/ `25.12.7`（apk）× `x86_64`/`aarch64_generic` 矩阵下载 OpenWrt SDK，更新 packages/luci feeds，预下载对应 `EUI_ET_VERSION` 的 core 并通过 `EUI_ET_CORE_DIR`/`EUI_BUNDLE_CORE=1` 默认内置，构建 `eui`、`luci-app-easytier-eui`、`app-meta-easytier-eui` 并上传包产物；
-- `.github/workflows/rust-ci.yml`：`openwrt-static` 执行 `tools/ci/check-openwrt-sources.py` 静态校验；`openwrt-package-smoke` 用真实内嵌前端 `eui` 二进制，调用 `package-openwrt.py --include-meta`（默认内置 core）生成三类 ipk 并执行 `smoke-openwrt-ipk.sh`（结构/init/嵌入前端 API/LuCI JS view/meta/内置 core 断言）；
+- `.github/workflows/rust-ci.yml`：`openwrt-static` 执行 `tools/ci/check-openwrt-sources.py` 静态校验；`openwrt-package-smoke` 用真实内嵌前端 `eui` 二进制，调用 `package-openwrt.py --include-meta`（默认内置 core）生成三类 ipk 并执行 `smoke-openwrt-ipk.sh`（结构/init/CGI 入口与 UDS 代理/嵌入前端 API/LuCI JS view/meta/内置 core 断言）；
 - `.github/workflows/rust-mips.yml`：MIPS build-std 构建启用 `serve,embed-frontend`，前端先构建再内嵌，打包继续调用 `package-openwrt.sh`。
 
 > 本地 `package-openwrt.py` 继续支持无 SDK 的 `.ipk` 快速打包（x86_64/aarch64 等），用于本机验证与归档；apk 正式构建以 SDK 为主。本地脚本直接复用 `openwrt/` 包源码（init/config/LuCI JS view/meta 文件），不复制 `data/frontend`，默认 `--features serve,embed-frontend` 并内置当前 `EUI_ET_VERSION` 的 core/cli；`--skip-et-core` 生成外部依赖精简包，`--include-meta` 可额外生成 `app-meta-easytier-eui_<version>-1_all.ipk`。

@@ -43,6 +43,7 @@ return view.extend({
 		var statusEl = E('span', {}, formatStatusText(running));
 		var port = String(cfg.port || '15666');
 		var url = 'http://' + window.location.hostname + ':' + port + '/';
+		var cgiUrl = '/cgi-bin/easytier-eui/';
 
 		poll.add(function() {
 			return fs.exec('/etc/init.d/easytier-eui', ['running']).then(function(res) {
@@ -52,10 +53,17 @@ return view.extend({
 			});
 		}, 5);
 
+		var iframeEl = E('iframe', {
+			'class': 'eui-embedded-frame',
+			'src': cgiUrl,
+			'title': _('EasyTier-EUI'),
+			'style': 'width: 100%; height: 75vh; border: 0; display: block;'
+		});
+
 		return E('div', { 'class': 'cbi-map' }, [
 			E('h2', {}, _('EasyTier-EUI')),
 			E('div', { 'class': 'cbi-map-descr' },
-				_('EasyTier-EUI is managed by the procd service and an embedded web UI; this page only shows status and opens the Web UI.')),
+				_('EasyTier-EUI is managed by the procd service and an embedded web UI; this page embeds it via same-origin CGI and opens the standalone UI in a new tab.')),
 			E('div', { 'class': 'cbi-section' }, [
 				E('table', { 'class': 'table' }, [
 					E('tr', { 'class': 'tr' }, [
@@ -83,10 +91,13 @@ return view.extend({
 							ev.preventDefault();
 							window.open(url, '_blank', 'noopener');
 						}
-					}, _('Open EasyTier-EUI')),
+					}, _('Open EasyTier-EUI in new tab')),
 					E('p', { 'class': 'cbi-map-descr' },
 						_('Networking configuration is stored by EasyTier-EUI itself. Change enabled/host/port/log_level in /etc/config/easytier-eui and restart the service.'))
 				])
+			]),
+			E('div', { 'class': 'cbi-section' }, [
+				iframeEl
 			])
 		]);
 	},

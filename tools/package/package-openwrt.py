@@ -7,7 +7,7 @@
 - `<out-dir>/luci-app-easytier-eui_<version>-1_all.ipk`（LuCI 客户端 JS view + menu/acl）
 - 可选 `<out-dir>/app-meta-easytier-eui_<version>-1_all.ipk`（`--include-meta`；MIPS 默认生成）
 
-默认 `--features serve,embed-frontend`，前端通过 `EUI_FRONTEND_DIST` 编译进
+默认 `--features serve,cgi-proxy,embed-frontend`，前端通过 `EUI_FRONTEND_DIST` 编译进
 `eui` 可执行文件，包内不复制 `data/frontend`；OpenWrt 固定 Process 后端，
 不内置 FFI。默认按 `et_version` 内置 `easytier-core` / `easytier-cli`；
 `--skip-et-core` 可生成依赖外部 `easytier-core` 包的精简包。
@@ -102,6 +102,7 @@ def write_eui_package(data_root, eui_bin, et_core_dir):
         "opt/easytier-eui/config",
         "etc/init.d",
         "etc/config",
+        "www/cgi-bin",
     ):
         (data_root / rel).mkdir(parents=True, exist_ok=True)
 
@@ -116,14 +117,23 @@ def write_eui_package(data_root, eui_bin, et_core_dir):
     # Frontend is embedded into `eui`; never ship data/frontend.
     init_src = OPENWRT_DIR / "eui" / "files" / "easytier-eui.init"
     config_src = OPENWRT_DIR / "eui" / "files" / "easytier-eui.config"
+    cgi_src = OPENWRT_DIR / "eui" / "files" / "easytier-eui.cgi"
     if not init_src.is_file():
         fail(PREFIX, "缺少 OpenWrt init 源文件: %s" % init_src)
     if not config_src.is_file():
         fail(PREFIX, "缺少 OpenWrt UCI 配置源文件: %s" % config_src)
+    if not cgi_src.is_file():
+        fail(PREFIX, "缺少 OpenWrt CGI 入口源文件: %s" % cgi_src)
     init_path = data_root / "etc/init.d/easytier-eui"
     write_text_lf(init_path, init_src.read_text(encoding="utf-8"))
     try:
         os.chmod(str(init_path), 0o755)
+    except OSError:
+        pass
+    cgi_path = data_root / "www/cgi-bin/easytier-eui"
+    write_text_lf(cgi_path, cgi_src.read_text(encoding="utf-8"))
+    try:
+        os.chmod(str(cgi_path), 0o755)
     except OSError:
         pass
     write_text_lf(
@@ -329,8 +339,8 @@ def main():
     parser.add_argument("--et-version", default=None, help="EasyTier 内核版本")
     parser.add_argument("--arch", default="x86_64", help="OpenWrt 包架构标识（如 x86_64/mips_24kc）")
     parser.add_argument("--target", default="", help="Rust target（默认按 arch 推导）")
-    parser.add_argument("--features", default="serve,embed-frontend",
-                        help="eui cargo features（默认 serve,embed-frontend）")
+    parser.add_argument("--features", default="serve,cgi-proxy,embed-frontend",
+                        help="eui cargo features（默认 serve,cgi-proxy,embed-frontend）")
     parser.add_argument("--skip-build", action="store_true", help="跳过 cargo 构建")
     parser.add_argument("--offline", action="store_true", help="cargo --offline")
     parser.add_argument("--frontend-dist", default=str(ROOT / "frontend" / "dist"))
@@ -445,6 +455,7 @@ def main():
             "opt/easytier-eui/core/easytier-core": 0o755,
             "opt/easytier-eui/core/easytier-cli": 0o755,
             "etc/init.d/easytier-eui": 0o755,
+            "www/cgi-bin/easytier-eui": 0o755,
         }
 
         eui_ipk = out_dir / ("eui_%s_%s.ipk" % (build_version, arch))
