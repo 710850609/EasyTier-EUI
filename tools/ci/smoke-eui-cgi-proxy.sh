@@ -57,7 +57,7 @@ exec "$EUI_BIN" cgi-proxy
 EOF
     chmod +x "$wrapper"
   fi
-  REQUEST_METHOD=GET SCRIPT_NAME="$BASE_URI" PATH_INFO="$info" QUERY_STRING="$query" \
+  REQUEST_URI="$BASE_URI$info${query:+?$query}" SCRIPT_NAME="$BASE_URI" PATH_INFO="$info" QUERY_STRING="$query" \
     HTTP_HOST="127.0.0.1:$PORT" REMOTE_ADDR="127.0.0.1" \
     "$wrapper" > "$WORK/cgi.out"
   grep -qi '^Status: 200 OK' "$WORK/cgi.out"
@@ -70,7 +70,7 @@ grep -qi '<div id="app"' "$WORK/cgi.body"
 grep -q './assets/' "$WORK/cgi.body"
 
 # 1b. Base without trailing slash must emit a real 302 uhttpd understands
-REQUEST_METHOD=GET SCRIPT_NAME=/cgi-bin/easytier-eui PATH_INFO="" QUERY_STRING="" \
+REQUEST_METHOD=GET REQUEST_URI=/cgi-bin/easytier-eui SCRIPT_NAME=/cgi-bin/easytier-eui PATH_INFO="" QUERY_STRING="" \
   HTTP_HOST="127.0.0.1:$PORT" REMOTE_ADDR="127.0.0.1" \
   "$WORK/cgi-wrapper" > "$WORK/redirect.out"
 grep -qi '^Status: 302 Found' "$WORK/redirect.out"

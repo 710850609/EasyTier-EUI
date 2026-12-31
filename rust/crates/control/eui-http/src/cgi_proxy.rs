@@ -24,7 +24,15 @@ fn env_get(env: &std::collections::HashMap<String, String>, key: &str) -> String
 }
 
 /// 从 CGI 环境变量构造转发到 UDS 的 HTTP 请求路径（含 query）。
+///
+/// uhttpd 会提供原始 `REQUEST_URI`；优先使用它可完整保留尾斜杠，避免
+/// `/cgi-bin/easytier-eui/` 因 `PATH_INFO` 为空被还原成无尾斜杠路径而触发
+/// Dispatcher 302 自重定向循环。
 pub fn proxy_request_target(env: &std::collections::HashMap<String, String>) -> String {
+    let request_uri = env_get(env, "REQUEST_URI");
+    if request_uri.starts_with('/') {
+        return request_uri;
+    }
     let script = env_get(env, "SCRIPT_NAME");
     let info = env_get(env, "PATH_INFO");
     let query = env_get(env, "QUERY_STRING");
@@ -267,6 +275,17 @@ mod tests {
             .iter()
             .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
             .collect()
+    }
+
+    #[test]
+    fn target_prefers_request_uri_and_preserves_trailing_slash() {
+        let e = env(&[
+            ("REQUEST_URI", "/cgi-bin/easytier-eui/"),
+            ("SCRIPT_NAME", "/cgi-bin/easytier-eui"),
+            ("PATH_INFO", ""),
+            ("QUERY_STRING", ""),
+        ]);
+        assert_eq!(proxy_request_target(&e), "/cgi-bin/easytier-eui/");
     }
 
     #[test]
