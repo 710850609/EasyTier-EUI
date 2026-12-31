@@ -335,7 +335,7 @@ fn bind_with_retry(
 
 #[cfg(feature = "serve")]
 struct ServeLockGuard {
-    _meta: crate::instance::MetaGuard,
+    _pid_guard: crate::instance::PidFilesGuard,
     _lock: eui_platform::single_instance::SingleInstanceGuard,
 }
 
@@ -380,15 +380,16 @@ fn prepare_runtime(
     std::fs::create_dir_all(layout.data_dir())
         .map_err(|e| format!("serve prepare data dir error: {e}"))?;
     let lock = if acquire_lock {
-        let pid_file = layout.server_pid_file();
-        let guard = match eui_platform::single_instance::SingleInstanceGuard::acquire(&pid_file) {
+        let guard = match eui_platform::single_instance::SingleInstanceGuard::acquire_in(
+            &layout.data_dir(),
+        ) {
             Ok(Some(guard)) => guard,
             Ok(None) => return Err("another instance is already running".to_string()),
             Err(e) => return Err(format!("serve lock error: {e}")),
         };
-        let meta = crate::instance::MetaGuard::create(&pid_file)?;
+        let pid_guard = crate::instance::PidFilesGuard::create(&layout.server_pid_file())?;
         Some(ServeLockGuard {
-            _meta: meta,
+            _pid_guard: pid_guard,
             _lock: guard,
         })
     } else {
