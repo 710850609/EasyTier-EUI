@@ -2,7 +2,6 @@
 
 ### 2027-01-01
 
-#### 中文
 - 变更：Rust 重写大版本，与 3.0 及之前版本不兼容；3.0 及之前版本无法通过应用内更新升级到 4.x，请手动下载安装新版本
   - 全平台统一发布产物与命名；Windows 改为绿色压缩包，macOS 为包含 EasyTier-EUI.app 的 zip 包，不再提供旧安装器，Linux 分为无头 musl 包与桌面 glibc 包
   - Linux 桌面版支持 x86_64 / aarch64 / riscv64，无头版支持 x86_64 / aarch64 / armv7 / riscv64
@@ -15,7 +14,7 @@
 - 变更：内置 EasyTier 内核升级至 2.7.2
 - 变更：移除设置页关闭易组网按钮及对应关闭接口
 - 修复：子网 CIDR 恢复选择预设或自定义输入
-- 修复：安卓开启无 TUN 模式后仍启动系统 VPN，导致其他 VPN 连接断开
+- 修复：安卓开启无 TUN 模式后仍启动系统 VPN，导致其他 VPN 连接断开 ([Issue #20](https://github.com/710850609/EasyTier-EUI/issues/20))
 - 优化：Windows 桌面版缺少 WebView2 或 WebView 创建失败时，自动保留系统托盘并改用默认浏览器打开界面
 - 优化：设置页刷新易组网与内核版本时按应用/内核范围局部更新提醒，减少重复请求并保持更新红点同步
 - 修复：OpenWrt / iStoreOS 设置页自更新支持按系统版本与架构下载安装包并通过 opkg/apk 安装重启
@@ -28,7 +27,8 @@
 - 优化：桌面端启动时减少主题闪烁
 - 优化：Android 支持同端口切换 HTTP/HTTPS，重启失败时自动回滚
 
-#### English
+---
+
 - Changed: Major Rust rewrite, incompatible with 3.0 and earlier versions; versions 3.0 and earlier cannot be upgraded to 4.x through in-app updates. Please download and install the new version manually
   - Unified release artifacts and naming across platforms; Windows now uses a portable zip, macOS uses a zip containing EasyTier-EUI.app, legacy installers are no longer provided, and Linux is split into headless musl packages and desktop glibc packages
   - Linux desktop supports x86_64 / aarch64 / riscv64; headless supports x86_64 / aarch64 / armv7 / riscv64
@@ -41,7 +41,7 @@
 - Changed: Built-in EasyTier core upgraded to 2.7.2
 - Changed: Removed the shutdown EasyTier-EUI button and its corresponding shutdown API from the settings page
 - Fixed: Subnet CIDR restored support for selecting presets or custom input
-- Fixed: Android still started the system VPN when no-TUN mode was enabled, disconnecting other VPN connections
+- Fixed: Android still started the system VPN when no-TUN mode was enabled, disconnecting other VPN connections ([Issue #20](https://github.com/710850609/EasyTier-EUI/issues/20))
 - Improved: Windows desktop now keeps the system tray and falls back to the default browser when WebView2 or WebView creation is unavailable
 - Improved: Settings refresh now updates app/kernel update reminders by scope, reducing duplicate requests while keeping update badges in sync
 - Fixed: OpenWrt / iStoreOS in-app self-update now downloads the matching series/arch bundle and installs via opkg/apk, then restarts the service
