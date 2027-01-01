@@ -123,12 +123,6 @@ impl EtEuiService {
                 message(lang, "update.lite_not_supported", &[]),
             ));
         }
-        if eui_platform::env::is_openwrt() {
-            return Err(ApiError::new(
-                500,
-                message(lang, "update.openwrt_use_package_manager", &[]),
-            ));
-        }
 
         let task = Arc::new(UpdateTask::new(&self.layout, lang));
         task.update_progress(0, Some(&message(lang, "update.init_task", &[])));
@@ -544,6 +538,9 @@ fn do_update(layout: &Layout, task: &UpdateTask, ver_tag: &str, lang: Lang) -> R
     let extract_dir = layout
         .download_temp_dir()
         .join(format!("{}", now_ms() / 1000));
+    if eui_platform::env::is_openwrt() {
+        return do_openwrt_update(layout, task, lang, &download_file, &version);
+    }
     if eui_platform::env::is_fn_system() {
         task.update_progress(75, Some(&message(lang, "update.extracting", &[])));
         std::fs::create_dir_all(&extract_dir).map_err(|e| e.to_string())?;
@@ -557,40 +554,11 @@ fn do_update(layout: &Layout, task: &UpdateTask, ver_tag: &str, lang: Lang) -> R
             .map(Path::to_path_buf)
             .unwrap_or_else(|| layout.base().to_path_buf());
         task.update_progress(85, Some(&message(lang, "update.updating_backend", &[])));
-        if app_dir.join("backend").is_dir() {
-            // Legacy Python fnOS package layout.
-            let backend_path = app_root.join("backend");
-            let frontend_path = app_root.join("frontend");
-            tracing::info!("更新backend： {}", backend_path.display());
-            copy_tree(&app_dir.join("backend"), &backend_path)?;
-            task.update_progress(92, Some(&message(lang, "update.updating_frontend", &[])));
-            tracing::info!("更新frontend： {}", frontend_path.display());
-            copy_tree(&app_dir.join("frontend"), &frontend_path)?;
-            task.update_progress(97, Some(&message(lang, "update.installing_deps", &[])));
-            tracing::info!("安装依赖完成");
-            tracing::info!("更新到 {ver_tag} 版本完成");
-            let pip = backend_path.join(".venv").join("bin").join("pip");
-            let wheels = backend_path.join("wheels");
-            let reqs = backend_path.join("requirements-base.txt");
-            let _ = eui_process::command::run_cmd(
-                &pip.to_string_lossy(),
-                &[
-                    "install",
-                    "--no-index",
-                    &format!("--find-links={}", wheels.to_string_lossy()),
-                    "-r",
-                    &reqs.to_string_lossy(),
-                ],
-            );
-        } else {
-            // Rust fnOS package layout: app.tgz contains bin/eui (embedded frontend)
-            // + core/cli + ui/ (index.cgi/config). Old packages may still have frontend/.
-            apply_rust_fn_os_update(&app_dir, &app_root)?;
-        }
+        apply_rust_fn_os_update(&app_dir, &app_root)?;
         task.set_completed(Some(&message(
             lang,
             "update.update_completed",
-            &[("ver_tag", ver_tag)],
+            &[("ver_tag", &version)],
         )));
         Ok(())
     } else if eui_platform::env::is_android() {
@@ -683,7 +651,11 @@ fn do_update(layout: &Layout, task: &UpdateTask, ver_tag: &str, lang: Lang) -> R
             }
             let script_path = app_path.join("upgrade.sh");
             let restart_args = if current_exe == "eui" { "serve" } else { "" };
-            let script = unix_upgrade_script(&app_path, &current_exe, restart_args);
+            let script = if eui_platform::env::is_docker() {
+                docker_upgrade_script(&app_path, &current_exe, unsafe { libc::getppid() })
+            } else {
+                unix_upgrade_script(&app_path, &current_exe, restart_args)
+            };
             std::fs::create_dir_all(&app_path).map_err(|e| e.to_string())?;
             std::fs::write(&script_path, script).map_err(|e| e.to_string())?;
             tracing::info!("执行升级脚本：sh {} ...", script_path.display());
@@ -1004,7 +976,7 @@ rm -f -- \"$0\"\n",
 }
 
 fn apply_rust_fn_os_update(app_dir: &Path, app_root: &Path) -> Result<(), String> {
-    for sub in ["bin", "frontend", "ui"] {
+    for sub in ["bin", "ui"] {
         let src = app_dir.join(sub);
         if src.is_dir() {
             copy_tree(&src, &app_root.join(sub))?;
@@ -1207,6 +1179,64 @@ rm -f -- \"$0\"\n",
     )
 }
 
+#[cfg(any(unix, test))]
+fn docker_upgrade_script(app_path: &Path, exe_name: &str, server_pid: i32) -> String {
+    format!(
+        "#!/bin/sh\n\
+set -e\n\
+APP_DIR={app_dir}\n\
+EXE_NAME={exe_name}\n\
+SERVER_PID={server_pid}\n\
+UPDATE_DIR=\"$APP_DIR/_update\"\n\
+LOG_DIR=\"$APP_DIR/logs\"\n\
+RESTART_FLAG=\"$APP_DIR/.eui-update-restart\"\n\
+SCRIPT_NAME=upgrade.sh\n\
+mkdir -p \"$LOG_DIR\"\n\
+log() {{ echo \"$(date '+%Y-%m-%d %H:%M:%S') - [$SCRIPT_NAME] - $*\" >> \"$LOG_DIR/app.log\"; }}\n\
+log \"execute\"\n\
+touch \"$RESTART_FLAG\"\n\
+cleanup() {{ rm -f \"$RESTART_FLAG\"; }}\n\
+trap cleanup 0\n\
+kill -TERM \"$SERVER_PID\" 2>/dev/null || true\n\
+WAIT_SEC=0\n\
+while kill -0 \"$SERVER_PID\" 2>/dev/null; do\n\
+  if [ \"$WAIT_SEC\" -ge 10 ]; then\n\
+    log \"wait timeout, force killing old process\"\n\
+    kill -9 \"$SERVER_PID\" 2>/dev/null || true\n\
+    sleep 1\n\
+    break\n\
+  fi\n\
+  log \"waiting old process exit... ($WAIT_SEC s)\"\n\
+  sleep 1; WAIT_SEC=$((WAIT_SEC + 1))\n\
+done\n\
+log \"old process exited, replacing binary\"\n\
+if [ -f \"$UPDATE_DIR/$EXE_NAME\" ]; then\n\
+  mv -f \"$UPDATE_DIR/$EXE_NAME\" \"$APP_DIR/$EXE_NAME\"\n\
+  chmod +x \"$APP_DIR/$EXE_NAME\"\n\
+else\n\
+  log \"ERROR update file missing $UPDATE_DIR/$EXE_NAME\"\n\
+  exit 1\n\
+fi\n\
+if [ -d \"$UPDATE_DIR/core\" ]; then\n\
+  mkdir -p \"$APP_DIR/core\"\n\
+  for f in \"$UPDATE_DIR/core\"/*; do\n\
+    [ -f \"$f\" ] || continue\n\
+    if ! mv -f \"$f\" \"$APP_DIR/core/\"; then\n\
+      log \"ERROR copy bundled core failed: $f\"\n\
+      exit 1\n\
+    fi\n\
+  done\n\
+  [ ! -f \"$APP_DIR/core/easytier-core\" ] || chmod +x \"$APP_DIR/core/easytier-core\"\n\
+  [ ! -f \"$APP_DIR/core/easytier-cli\" ] || chmod +x \"$APP_DIR/core/easytier-cli\"\n\
+fi\n\
+rm -rf \"$UPDATE_DIR\"\n\
+log \"upgraded, supervisor will restart\"\n",
+        app_dir = shell_single_quote(&app_path.to_string_lossy()),
+        exe_name = shell_single_quote(exe_name),
+        server_pid = server_pid,
+    )
+}
+
 #[cfg(any(windows, test))]
 fn windows_restart_args(exe_name: &str) -> &'static str {
     if exe_name.eq_ignore_ascii_case("eui.exe") {
@@ -1336,12 +1366,17 @@ fn get_self_update_url(
     } else {
         std::env::consts::OS
     };
-    let keys = self_update_asset_keys_for(
-        os,
-        product_variant(),
-        arch_name,
-        eui_platform::env::is_fn_system(),
-    );
+    let keys = if eui_platform::env::is_openwrt() {
+        let target = openwrt_update_target()?;
+        vec![format!("openwrt-{}-{}", target.series, target.arch)]
+    } else {
+        self_update_asset_keys_for(
+            os,
+            product_variant(),
+            arch_name,
+            eui_platform::env::is_fn_system(),
+        )
+    };
     let mut download_url = String::new();
     for asset_key in &keys {
         if let Some(url) = assets
@@ -1370,6 +1405,208 @@ fn get_self_update_url(
         .unwrap_or("")
         .to_string();
     Ok((download_url, filename, version))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct OpenWrtUpdateTarget {
+    series: String,
+    arch: String,
+    package_manager: &'static str,
+}
+
+fn parse_openwrt_release(text: &str) -> (Option<String>, Option<String>) {
+    let mut release = None;
+    let mut arch = None;
+    for line in text.lines() {
+        let line = line.trim();
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let value = value
+            .trim()
+            .trim_matches(|c| c == '\'' || c == '"')
+            .to_string();
+        if value.is_empty() {
+            continue;
+        }
+        match key.trim() {
+            "DISTRIB_RELEASE" => release = Some(value),
+            "DISTRIB_ARCH" => arch = Some(value),
+            _ => {}
+        }
+    }
+    (release, arch)
+}
+
+fn openwrt_series_from_release(release: &str) -> Option<String> {
+    let mut parts = release.split('.');
+    let major = parts.next()?;
+    let minor = parts.next()?;
+    if major.chars().all(|c| c.is_ascii_digit())
+        && minor.chars().all(|c| c.is_ascii_digit())
+        && !major.is_empty()
+        && !minor.is_empty()
+    {
+        Some(format!("{major}.{minor}"))
+    } else {
+        None
+    }
+}
+
+fn normalize_openwrt_arch(arch: &str) -> String {
+    let value = arch.trim();
+    if value == "x86_64" {
+        "x86_64".to_string()
+    } else if value.starts_with("aarch64") {
+        "aarch64_generic".to_string()
+    } else if value.starts_with("mipsel") {
+        "mipsel_24kc".to_string()
+    } else if value.starts_with("mips") {
+        "mips_24kc".to_string()
+    } else {
+        value.to_string()
+    }
+}
+
+fn executable_in_path(name: &str) -> bool {
+    let Some(paths) = std::env::var_os("PATH") else {
+        return false;
+    };
+    std::env::split_paths(&paths).any(|dir| dir.join(name).is_file())
+}
+
+fn openwrt_update_target() -> Result<OpenWrtUpdateTarget, String> {
+    let release_text = std::fs::read_to_string("/etc/openwrt_release").unwrap_or_default();
+    let (release, raw_arch) = parse_openwrt_release(&release_text);
+    let has_apk = executable_in_path("apk");
+    let has_opkg = executable_in_path("opkg");
+    if !has_apk && !has_opkg {
+        return Err("OpenWrt 未找到 opkg/apk 包管理器".to_string());
+    }
+    let fallback_series = if has_apk { "25.12" } else { "24.10" };
+    let series = release
+        .as_deref()
+        .and_then(openwrt_series_from_release)
+        .unwrap_or_else(|| fallback_series.to_string());
+    if series != "24.10" && series != "25.12" {
+        return Err(format!("不支持的 OpenWrt 版本: {series}"));
+    }
+    let package_manager = if series == "25.12" { "apk" } else { "opkg" };
+    if !executable_in_path(package_manager) {
+        return Err(format!("OpenWrt 缺少 {package_manager} 命令"));
+    }
+    let arch = raw_arch
+        .map(|a| normalize_openwrt_arch(&a))
+        .filter(|a| !a.is_empty())
+        .ok_or_else(|| "无法从 /etc/openwrt_release 读取 DISTRIB_ARCH".to_string())?;
+    Ok(OpenWrtUpdateTarget {
+        series,
+        arch,
+        package_manager,
+    })
+}
+
+fn collect_openwrt_packages(root: &Path, ext: &str) -> Result<Vec<PathBuf>, String> {
+    fn walk(dir: &Path, ext: &str, out: &mut Vec<PathBuf>) -> Result<(), String> {
+        for entry in std::fs::read_dir(dir).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let path = entry.path();
+            if path.is_dir() {
+                if path.file_name().and_then(|n| n.to_str()) == Some("optional") {
+                    continue;
+                }
+                walk(&path, ext, out)?;
+            } else if path.extension().and_then(|e| e.to_str()) == Some(ext) {
+                out.push(path);
+            }
+        }
+        Ok(())
+    }
+    let mut out = Vec::new();
+    walk(root, ext, &mut out)?;
+    out.sort();
+    Ok(out)
+}
+
+fn do_openwrt_update(
+    layout: &Layout,
+    task: &UpdateTask,
+    lang: Lang,
+    download_file: &Path,
+    version: &str,
+) -> Result<(), String> {
+    let target = openwrt_update_target()?;
+    task.update_progress(75, Some(&message(lang, "update.extracting", &[])));
+    let extract_dir = layout
+        .download_temp_dir()
+        .join(format!("openwrt-{}", now_ms()));
+    let _ = std::fs::remove_dir_all(&extract_dir);
+    std::fs::create_dir_all(&extract_dir).map_err(|e| e.to_string())?;
+    zip::extract_zip(download_file, &extract_dir).map_err(|e| e.to_string())?;
+    let ext = if target.package_manager == "apk" {
+        "apk"
+    } else {
+        "ipk"
+    };
+    let packages = collect_openwrt_packages(&extract_dir, ext)?;
+    if packages.is_empty() {
+        return Err(format!("OpenWrt 更新包中未找到 .{ext} 安装包"));
+    }
+    let has_main = packages.iter().any(|p| {
+        p.file_name()
+            .and_then(|n| n.to_str())
+            .map(|n| {
+                let lower = n.to_ascii_lowercase();
+                lower.starts_with("eui") && !lower.starts_with("luci")
+            })
+            .unwrap_or(false)
+    });
+    if !has_main {
+        return Err("OpenWrt 更新包中未找到 eui 主包".to_string());
+    }
+
+    task.update_progress(85, Some(&message(lang, "update.updating_backend", &[])));
+    let mut cmd = std::process::Command::new(target.package_manager);
+    if target.package_manager == "apk" {
+        cmd.arg("add").arg("--allow-untrusted");
+    } else {
+        cmd.arg("install");
+    }
+    cmd.args(&packages);
+    let output = cmd
+        .output()
+        .map_err(|e| format!("执行 {} 失败: {e}", target.package_manager))?;
+    if !output.status.success() {
+        let detail = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return Err(format!("OpenWrt 更新安装失败: {}", detail.trim()));
+    }
+
+    task.update_progress(
+        95,
+        Some(&message(lang, "update.starting_upgrade_script", &[])),
+    );
+    let restart = std::process::Command::new("/etc/init.d/easytier-eui")
+        .arg("restart")
+        .output()
+        .map_err(|e| format!("重启 EasyTier-EUI 服务失败: {e}"))?;
+    if !restart.status.success() {
+        let detail = format!(
+            "{}{}",
+            String::from_utf8_lossy(&restart.stdout),
+            String::from_utf8_lossy(&restart.stderr)
+        );
+        return Err(format!("重启 EasyTier-EUI 服务失败: {}", detail.trim()));
+    }
+    task.set_completed(Some(&message(
+        lang,
+        "update.update_completed",
+        &[("ver_tag", version)],
+    )));
+    Ok(())
 }
 
 fn do_download_eui(
@@ -1981,7 +2218,7 @@ mod tests {
     }
 
     #[test]
-    fn fnos_rust_update_copies_bin_frontend_ui() {
+    fn fnos_rust_update_copies_bin_and_ui_only() {
         let dir = std::env::temp_dir().join(format!(
             "eui-fnos-update-test-{}-{}",
             std::process::id(),
@@ -1992,7 +2229,6 @@ mod tests {
         for (sub, file) in [
             ("bin", "eui"),
             ("bin", "easytier-core"),
-            ("frontend", "index.html"),
             ("ui", "index.cgi"),
         ] {
             let d = app_dir.join(sub);
@@ -2005,8 +2241,8 @@ mod tests {
             "new"
         );
         assert!(app_root.join("bin/easytier-core").is_file());
-        assert!(app_root.join("frontend/index.html").is_file());
         assert!(app_root.join("ui/index.cgi").is_file());
+        assert!(!app_root.join("frontend").exists());
         assert!(!app_root.join("backend").exists());
         #[cfg(unix)]
         {
@@ -2020,5 +2256,41 @@ mod tests {
             }
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn docker_upgrade_script_uses_sentinel_and_supervisor_restart() {
+        let script = docker_upgrade_script(Path::new("/app"), "eui", 42);
+        assert!(script.contains("APP_DIR='/app'"));
+        assert!(script.contains("EXE_NAME='eui'"));
+        assert!(script.contains("SERVER_PID=42"));
+        assert!(script.contains("RESTART_FLAG=\"$APP_DIR/.eui-update-restart\""));
+        assert!(script.contains("touch \"$RESTART_FLAG\""));
+        assert!(script.contains("kill -TERM \"$SERVER_PID\""));
+        assert!(script.contains("mv -f \"$UPDATE_DIR/$EXE_NAME\" \"$APP_DIR/$EXE_NAME\""));
+        assert!(!script.contains("nohup"));
+    }
+
+    #[test]
+    fn openwrt_release_parsing_and_arch_normalization() {
+        let (release, arch) = parse_openwrt_release(
+            "DISTRIB_ID='OpenWrt'\nDISTRIB_RELEASE='24.10.8'\nDISTRIB_ARCH='mips_24kc'\n",
+        );
+        assert_eq!(release.as_deref(), Some("24.10.8"));
+        assert_eq!(arch.as_deref(), Some("mips_24kc"));
+        assert_eq!(
+            openwrt_series_from_release("24.10.8").as_deref(),
+            Some("24.10")
+        );
+        assert_eq!(
+            openwrt_series_from_release("25.12.7").as_deref(),
+            Some("25.12")
+        );
+        assert_eq!(
+            normalize_openwrt_arch("aarch64_cortex-a53"),
+            "aarch64_generic"
+        );
+        assert_eq!(normalize_openwrt_arch("mipsel_24kc"), "mipsel_24kc");
+        assert_eq!(normalize_openwrt_arch("x86_64"), "x86_64");
     }
 }

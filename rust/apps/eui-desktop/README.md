@@ -30,7 +30,7 @@
   `EasyTier-EUI/core/`（按 `EUI_ET_VERSION` 下载的 `easytier-core.exe` / `easytier-cli.exe` 及 Packet/wintun/WinDivert 运行依赖）+
   `README.txt` + `BUILD_INFO.txt`，不附带 `eui.exe` 与 `data/frontend`（不再发布 NSIS/MSI）；`BUILD_INFO` 标注
   `product_variant=desktop`、`eui_core=bundled`。
-- macOS arm64/x64：`EasyTier-EUI-macos-<arm64|x64>-<ver>.zip`，顶层 `EasyTier-EUI.app`，内置 core 通过 Tauri
+- macOS arm64/x64：`EasyTier-EUI-macos-<arm64|x64>-<ver>.zip`，顶层 `EasyTier-EUI.app` + `README.txt`（含 Gatekeeper 手动允许说明），内置 core 通过 Tauri
   `bundle.resources` 放入 `Contents/Resources/core/`；使用 `ditto -c -k --keepParent --sequesterRsrc` 打包并回环解压校验
   可执行位、内置 core 与 `codesign --verify --deep --strict`（不再发布 DMG）。无 Apple 签名凭据时自动 ad-hoc 签名
   （`signing=unsigned-preview`）。

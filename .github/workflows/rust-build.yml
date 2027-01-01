@@ -31,7 +31,7 @@ on:
         default: "draft"
   push:
     tags:
-      - 'v*'
+      - '[0-9]*'
 
 permissions:
   contents: read
@@ -284,6 +284,7 @@ jobs:
             "docker-context/${{ matrix.arch }}/core/easytier-core" \
             "docker-context/${{ matrix.arch }}/core/easytier-cli"
           cp .github/docker/rust-runtime.Dockerfile "docker-context/${{ matrix.arch }}/Dockerfile"
+          cp .github/docker/rust-runtime-entrypoint.sh "docker-context/${{ matrix.arch }}/entrypoint.sh"
           ls -la "docker-context/${{ matrix.arch }}"
 
       - name: Build and push Docker image (${{ matrix.arch }})
@@ -581,12 +582,12 @@ jobs:
         if: ${{ needs.version-info.outputs.publish_release == 'true' }}
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || format('v{0}', needs.version-info.outputs.version) }}
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || needs.version-info.outputs.version }}
           name: ${{ needs.version-info.outputs.version }}
           prerelease: ${{ needs.version-info.outputs.prerelease == 'true' }}
           draft: ${{ needs.version-info.outputs.draft_release == 'true' }}
           body: |
-            ![Downloads](https://img.shields.io/github/downloads/710850609/EasyTier-EUI/${{ github.event_name == 'push' && github.ref_name || format('v{0}', needs.version-info.outputs.version) }}/total?logo=github)
+            ![Downloads](https://img.shields.io/github/downloads/710850609/EasyTier-EUI/${{ github.event_name == 'push' && github.ref_name || needs.version-info.outputs.version }}/total?logo=github)
 
             EasyTier-EUI ${{ needs.version-info.outputs.version }} (EasyTier ${{ needs.version-info.outputs.et_version }})
 

@@ -18,6 +18,11 @@
 - 修复：安卓开启无 TUN 模式后仍启动系统 VPN，导致其他 VPN 连接断开
 - 优化：Windows 桌面版缺少 WebView2 或 WebView 创建失败时，自动保留系统托盘并改用默认浏览器打开界面
 - 优化：设置页刷新易组网与内核版本时按应用/内核范围局部更新提醒，减少重复请求并保持更新红点同步
+- 修复：OpenWrt / iStoreOS 设置页自更新支持按系统版本与架构下载安装包并通过 opkg/apk 安装重启
+- 修复：Docker 容器内支持应用自更新并在替换文件后自动重启服务
+- 修复：手动发布 Release tag 与历史版本一致，不再添加 v 前缀
+- 优化：macOS 桌面包附带 Gatekeeper 首次启动手动放行说明
+- 优化：fnOS 自更新移除旧版外置 frontend 兼容逻辑，仅更新内嵌前端所需文件
 - 优化：版本更新检查与版本缓存刷新策略
 - 优化：桌面端固定端口被占用时自动回退随机端口
 - 优化：桌面端启动时减少主题闪烁
@@ -39,6 +44,11 @@
 - Fixed: Android still started the system VPN when no-TUN mode was enabled, disconnecting other VPN connections
 - Improved: Windows desktop now keeps the system tray and falls back to the default browser when WebView2 or WebView creation is unavailable
 - Improved: Settings refresh now updates app/kernel update reminders by scope, reducing duplicate requests while keeping update badges in sync
+- Fixed: OpenWrt / iStoreOS in-app self-update now downloads the matching series/arch bundle and installs via opkg/apk, then restarts the service
+- Fixed: Docker containers now support in-app self-update with automatic service restart after replacing files
+- Fixed: Manual release tags now match historical version naming without a `v` prefix
+- Improved: macOS desktop packages now include a README with Gatekeeper first-launch instructions
+- Improved: fnOS self-update removed legacy external frontend compatibility and only updates files required by the embedded frontend
 - Improved: Version update checks and version cache refresh strategy
 - Improved: Desktop automatically falls back to a random port when the fixed port is in use
 - Improved: Reduced theme flash during desktop startup

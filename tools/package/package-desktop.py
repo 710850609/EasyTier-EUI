@@ -599,11 +599,34 @@ def write_macos_zip(out_dir, arch, build_version, app_dir, env, allow_adhoc_sign
         ROOT,
         env,
     )
+    readme = (
+        "EasyTier-EUI macOS 安装说明\n"
+        "================================\n\n"
+        "当前发布包使用 ad-hoc / 未公证签名，首次打开可能被 Gatekeeper 拦截。\n"
+        "若提示“无法打开，因为无法验证开发者”或“已损坏”：\n"
+        "1. 在 Finder 中右键 EasyTier-EUI.app，选择“打开”，在弹窗中点击“打开”；\n"
+        "2. 或打开 系统设置 -> 隐私与安全性，在底部点击“仍要打开”；\n"
+        "3. 如仍无法打开，可在终端执行：\n"
+        "   xattr -dr com.apple.quarantine /Applications/EasyTier-EUI.app\n\n"
+        "English\n"
+        "-------\n"
+        "This preview build is ad-hoc signed and not notarized by Apple.\n"
+        "If macOS Gatekeeper blocks the first launch:\n"
+        "1. Right-click EasyTier-EUI.app in Finder, choose Open, then confirm Open;\n"
+        "2. Or open System Settings -> Privacy & Security and click Open Anyway;\n"
+        "3. If it still cannot open, run in Terminal:\n"
+        "   xattr -dr com.apple.quarantine /Applications/EasyTier-EUI.app\n"
+    )
+    with zipfile.ZipFile(str(zip_path), "a", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("README.txt", readme.encode("utf-8"))
     with tempfile.TemporaryDirectory(prefix="eui-macos-verify-") as tmp:
         run_cmd(PREFIX, ["ditto", "-x", "-k", str(zip_path), tmp], ROOT, env)
         extracted = Path(tmp) / "EasyTier-EUI.app"
         if not extracted.is_dir():
             fail(PREFIX, "macOS zip 回环解压未找到 EasyTier-EUI.app: %s" % zip_path)
+        readme_path = Path(tmp) / "README.txt"
+        if not readme_path.is_file():
+            fail(PREFIX, "macOS zip 缺少 README.txt: %s" % zip_path)
         verify_macos_app(extracted, env, False)
         verify_macos_bundled_core(PREFIX, extracted, expected_core_files)
     out(PREFIX, "已生成: %s (%d B)" % (zip_path, zip_path.stat().st_size))

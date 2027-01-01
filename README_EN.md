@@ -49,7 +49,7 @@ The current 4.x version rewrites the backend and desktop shell in **Rust**, whil
    - Android: `EasyTier-EUI-android-*.apk`
 2. Extract the package and run it:
    - Windows: run `EasyTier-EUI/eui-desktop.exe` (requires WebView2; if WebView2 is missing, it keeps the system tray and falls back to the default browser)
-   - macOS: open `EasyTier-EUI.app`
+   - macOS: unzip and open `EasyTier-EUI.app`; this preview build is ad-hoc signed and not notarized. If Gatekeeper blocks the first launch, right-click `EasyTier-EUI.app` and choose Open, allow it in System Settings → Privacy & Security, or see `README.txt` in the archive
    - Linux desktop: run `EasyTier-EUI/eui-desktop`
    - Linux headless: run `EasyTier-EUI/eui serve` and access it with a browser
 3. On the "Config" page, add a network configuration. For beginners, Quick Mode is recommended: just enter the network name and secret

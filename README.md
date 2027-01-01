@@ -49,7 +49,7 @@ EasyTier-EUI 是简化使用 [EasyTier](https://github.com/EasyTier/EasyTier) �
    - Android：`EasyTier-EUI-android-*.apk`
 2. 解压对应产物并运行：
    - Windows：运行 `EasyTier-EUI/eui-desktop.exe`（需要 WebView2；若 WebView2 缺失，会自动保留托盘并使用默认浏览器打开界面）
-   - macOS：打开 `EasyTier-EUI.app`
+   - macOS：解压后打开 `EasyTier-EUI.app`；当前为 ad-hoc / 未公证预览包，首次打开若被 Gatekeeper 拦截，可右键 `EasyTier-EUI.app` → 打开，或到系统设置 → 隐私与安全性中允许打开（详见压缩包内 `README.txt`）
    - Linux 桌面版：运行 `EasyTier-EUI/eui-desktop`
    - Linux 无头版：运行 `EasyTier-EUI/eui serve`，使用浏览器访问
 3. 在「配置」页面添加组网配置，新手推荐快速模式配置，填入网络名和密钥即可
