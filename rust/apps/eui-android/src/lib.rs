@@ -40,9 +40,8 @@ static ANDROID_PATHS: OnceLock<(PathBuf, PathBuf)> = OnceLock::new();
 /// 当前运行的本地 HTTP 控制面（同端口重启通过重启句柄替换）。
 static HTTP_RUNTIME: Mutex<Option<ManagedHttp>> = Mutex::new(None);
 
-/// 后置启动线程每进程仅执行一次（对齐 Python `_post_setup` 的 `services.start_all` + STUN）。
+/// 后置启动线程每进程仅执行一次（对齐 Python `_post_setup` 的 `services.start_all`；Android 不支持 STUN）。
 static POST_AUTOSTART_ONCE: OnceLock<()> = OnceLock::new();
-static POST_STUN_ONCE: OnceLock<()> = OnceLock::new();
 
 /// 由 frontendDir 推导 Android `Layout`：
 /// `frontendDir` 为 `<filesDir>/frontend`，`filesDir` 下放 `data/`、`libs/`、`frontend/`，
@@ -386,18 +385,11 @@ fn spawn_post_start_tasks(layout: Layout, facade: Arc<EtFacade>) {
                 }
             });
     }
-    if POST_STUN_ONCE.set(()).is_ok() {
-        let _ = std::thread::Builder::new()
-            .name("stun-startup".to_string())
-            .spawn(move || {
-                eui_service::stun::StunService::new(&layout).start_enable();
-            });
-    }
 }
 
 /// 启动本地 HTTP 控制面（对齐 `main_noui.start_server`）：优先固定 `0.0.0.0:15666`，
 /// 被占用时回退随机端口；读 setting.json 决定 HTTP/HTTPS；成功后后台线程执行
-/// `services.start_all` + STUN 自启。
+/// `services.start_all`（Android 不支持 STUN）。
 fn do_start_http_server(frontend_dir: &str, base_uri: &str, host: &str) -> Result<u16, CoreError> {
     let facade = facade_arc()?;
     let layout = layout_for_android(

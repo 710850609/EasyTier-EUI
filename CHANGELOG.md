@@ -26,6 +26,8 @@
 - 优化：桌面端固定端口被占用时自动回退随机端口
 - 优化：桌面端启动时减少主题闪烁
 - 优化：Android 支持同端口切换 HTTP/HTTPS，重启失败时自动回滚
+- 修复：停止全部组网时同时停止所有 STUN，避免残留后台进程；OpenWrt / iStoreOS 服务停止与卸载时完整停止组网和 STUN，启动时恢复自启组网与已启用 STUN；桌面版、Linux 无头版与 Docker 启动时恢复自启组网与已启用 STUN，桌面托盘停止组网等待清理完成后再退出
+- 优化：Android 移除无效的 STUN 自启尝试
 
 ---
 
@@ -53,6 +55,8 @@
 - Improved: Desktop automatically falls back to a random port when the fixed port is in use
 - Improved: Reduced theme flash during desktop startup
 - Improved: Android supports switching between HTTP/HTTPS on the same port and automatically rolls back on restart failure
+- Fixed: Stopping all networks now also stops all STUN processes to avoid leftover background processes; OpenWrt / iStoreOS service stop and uninstall now fully stop networks and STUN, and service start restores autostart networks and enabled STUN; desktop, Linux headless, and Docker restore autostart networks and enabled STUN on startup, and the desktop tray waits for cleanup to finish before exiting
+- Improved: Removed the ineffective STUN startup attempt on Android
 
 ## 3.0
 - 新增：新增配置项：自动获取公网IPv6、共享公网IPv6子网、公网IPv6子网前缀

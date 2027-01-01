@@ -630,8 +630,9 @@ fn run_core_host_mode() -> ! {
 
 fn http_post(addr: &str, path: &str) -> std::io::Result<String> {
     let mut stream = TcpStream::connect(addr)?;
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+    // stop_all 需停止所有组网实例与全部 STUN 进程，可能耗时较长；避免 2 秒超时导致提前退出。
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(60)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
     let body = "{}";
     write!(
         stream,
@@ -640,7 +641,7 @@ fn http_post(addr: &str, path: &str) -> std::io::Result<String> {
     )?;
     stream.flush()?;
     let mut resp = Vec::new();
-    let _ = stream.read_to_end(&mut resp);
+    stream.read_to_end(&mut resp)?;
     Ok(String::from_utf8_lossy(&resp).into_owned())
 }
 
@@ -1167,6 +1168,7 @@ pub fn run() {
             app.manage(pid_guard);
             eui::serve::init_logging_for_layout(&layout);
             let core_host = ensure_core_host(&layout, &base);
+            let startup_layout = layout.clone();
             let (server, url, addr, access_urls) = match start_local_server(layout) {
                 Ok(start) => (
                     Some(start.server),
@@ -1185,6 +1187,7 @@ pub fn run() {
             let app_handle = app.handle().clone();
             app.manage(WindowState::new(url.clone(), &app_handle));
             setup_tray(app)?;
+            eui::lifecycle_cli::spawn_start_all(startup_layout);
             if force_browser_fallback() {
                 enable_browser_fallback(&app_handle, "EUI_DESKTOP_BROWSER_FALLBACK 已启用");
             } else {

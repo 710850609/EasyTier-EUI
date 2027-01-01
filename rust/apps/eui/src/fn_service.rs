@@ -5,10 +5,9 @@
 
 use std::process::ExitCode;
 
-use eui_config::Layout;
 use eui_service::lifecycle::fnos;
-use eui_service::stun::StunService;
-use eui_service::InstanceService;
+
+use crate::lifecycle_cli::{finish, with_instance_service};
 
 /// 执行 `eui fn-service` 子命令。
 pub fn run_cli(action: Option<&str>) -> ExitCode {
@@ -26,42 +25,21 @@ pub fn run_cli(action: Option<&str>) -> ExitCode {
                 ExitCode::FAILURE
             }
         },
-        "start" => finish(with_instance_service(&layout, |instances, stun| {
-            fnos::start(&layout, instances, stun)
-        })),
-        "stop" => finish(with_instance_service(&layout, |instances, stun| {
-            fnos::stop(&layout, instances, stun)
-        })),
+        "start" => finish(
+            "eui fn-service",
+            with_instance_service(&layout, |instances, stun| {
+                fnos::start(&layout, instances, stun)
+            }),
+        ),
+        "stop" => finish(
+            "eui fn-service",
+            with_instance_service(&layout, |instances, stun| {
+                fnos::stop(&layout, instances, stun)
+            }),
+        ),
         _ => {
             eprintln!("unknown fn-service action: {action}");
             eprintln!("usage: eui fn-service [start|stop|status]");
-            ExitCode::FAILURE
-        }
-    }
-}
-
-fn with_instance_service<T>(
-    layout: &Layout,
-    f: impl FnOnce(&InstanceService<'_>, &StunService) -> Result<T, eui_domain::CoreError>,
-) -> Result<T, String> {
-    let ext = if cfg!(target_os = "windows") {
-        ".exe"
-    } else {
-        ""
-    };
-    let cli = layout.resolve_core_file(&format!("easytier-cli{ext}"));
-    let core = layout.resolve_core_file(&format!("easytier-core{ext}"));
-    let facade = crate::compose::compose_auto(layout, &cli, &core).map_err(|e| e.to_string())?;
-    let instances = InstanceService::new(layout, &facade);
-    let stun = StunService::new(layout);
-    f(&instances, &stun).map_err(|e| e.to_string())
-}
-
-fn finish(result: Result<(), String>) -> ExitCode {
-    match result {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("eui fn-service: {e}");
             ExitCode::FAILURE
         }
     }

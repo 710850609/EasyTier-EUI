@@ -68,6 +68,9 @@ def main():
           "eui Makefile must keep external easytier-core dependency path for EUI_BUNDLE_CORE=0")
     check("EUI_ET_CORE_DIR" in eui_mk and "easytier-core" in eui_mk and "easytier-cli" in eui_mk,
           "eui Makefile must install bundled easytier-core/cli when EUI_BUNDLE_CORE=1")
+    check("Package/eui/prerm" in eui_mk
+          and "/opt/easytier-eui/eui stop-all" in eui_mk,
+          "eui Makefile prerm must fall back to eui stop-all on uninstall")
 
     init_path = EUI / "files" / "easytier-eui.init"
     config_path = EUI / "files" / "easytier-eui.config"
@@ -96,6 +99,8 @@ def main():
         check("ln -sf" in init and "/usr/bin/" in init and "easytier-core" in init
               and "easytier-cli" in init,
               "init must link external easytier-core/cli from /usr/bin")
+        check("start-all" in init and "stop-all" in init and "stop_service()" in init,
+              "init must start/stop autostart networking and STUN via eui start-all/stop-all")
         run_syntax(["sh", "-n"], init_path, "eui init")
     if cgi_path.is_file():
         cgi = read(cgi_path)
@@ -215,6 +220,9 @@ def main():
               "package-openwrt.py must install /www/cgi-bin/easytier-eui CGI entry")
         check("uhttpd.easytier_eui" in pkg_py and "/cgi-bin/easytier-eui" in pkg_py,
               "package-openwrt.py must configure uhttpd Basic Auth for /cgi-bin/easytier-eui")
+        check("/opt/easytier-eui/eui stop-all" in pkg_py
+              and "elif [ -x /opt/easytier-eui/eui ]" in pkg_py,
+              "package-openwrt.py prerm must fall back to eui stop-all on uninstall")
 
     for rel in ("tools/ci/smoke-openwrt-ipk.sh", "tools/ci/smoke-linux-eui.sh"):
         path = ROOT / rel

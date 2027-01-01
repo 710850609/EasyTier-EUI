@@ -1,4 +1,5 @@
 //! STUN / natmap config and process management (aligned with `backend/actions/stun.py`).
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -356,27 +357,27 @@ impl StunService {
     }
 
     pub fn stop_all(&self) {
-        let mut stun_configs = self.load_stun();
-        let ids: Vec<String> = stun_configs
-            .as_object()
-            .map(|m| {
-                m.iter()
-                    .filter(|(_, v)| {
-                        matches!(v.get("status"), Some(Value::Number(n)) if n.as_i64() == Some(1))
-                            || v.get("status").and_then(|s| s.as_str()) == Some("1")
-                    })
-                    .map(|(k, _)| k.clone())
-                    .collect()
-            })
-            .unwrap_or_default();
-        for id in ids {
-            let _ = self.stop_stun(&json!({ "id": id }), Lang::ZhCn);
-            if let Some(map) = stun_configs.as_object_mut() {
-                if let Some(c) = map.get_mut(&id).and_then(|v| v.as_object_mut()) {
-                    c.insert("status".into(), json!(1));
+        // 停止所有 STUN 进程，但保留每条配置原本的 status（enabled 下次仍可被 start_enable 恢复）。
+        // 不能只按 status=1 过滤：配置可能被写成 status=0 但旧进程仍存活；也不能调用
+        // stop_stun() 后再回写旧快照，否则会覆盖其他配置的最新状态。
+        let mut ids = BTreeSet::new();
+        if let Some(map) = self.load_stun().as_object() {
+            ids.extend(map.keys().cloned());
+        }
+        let running_root = self.layout.stun_dir().join("running");
+        if let Ok(entries) = std::fs::read_dir(&running_root) {
+            for entry in entries.flatten() {
+                if entry.path().is_dir() {
+                    if let Some(name) = entry.file_name().to_str() {
+                        ids.insert(name.to_string());
+                    }
                 }
             }
-            let _ = self.save_stun_configs(&stun_configs);
+        }
+        for id in ids {
+            let running_dir = self.running_dir(&id);
+            stop_by_pid_file(&running_dir.join("pid.txt"));
+            self.cleanup_running_dir(&id);
         }
     }
 
@@ -875,6 +876,51 @@ mod tests {
                 .status,
             200
         );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn stop_all_stops_running_disabled_config_and_preserves_status() {
+        let base = std::env::temp_dir().join(format!(
+            "eui-stun-stopall-{}",
+            crate::download::random_id(8)
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        let layout = Layout::new(&base);
+        let svc = StunService::new(&layout);
+        let configs = json!({
+            "disabled": {
+                "id": "disabled",
+                "status": 0,
+                "stunConfig": { "listenProtocol": "ws", "listenPort": 18080 }
+            },
+            "enabled": {
+                "id": "enabled",
+                "status": 1,
+                "stunConfig": { "listenProtocol": "udp", "listenPort": 18081 }
+            }
+        });
+        svc.save_stun_configs(&configs).unwrap();
+
+        let running_dir = layout.stun_running_dir("disabled");
+        std::fs::create_dir_all(&running_dir).unwrap();
+        let (program, args) = if cfg!(windows) {
+            ("ping", vec!["-n", "30", "127.0.0.1"])
+        } else {
+            ("sleep", vec!["30"])
+        };
+        let pid = eui_process::spawn::spawn_detached(program, &args).unwrap();
+        eui_process::pid::write_pid_file(&running_dir.join("pid.txt"), pid).unwrap();
+        assert!(eui_process::pid::is_alive(pid));
+
+        svc.stop_all();
+
+        assert!(!eui_process::pid::is_alive(pid));
+        assert!(!running_dir.exists());
+        let after = svc.load_stun();
+        assert_eq!(after["disabled"]["status"], json!(0));
+        assert_eq!(after["enabled"]["status"], json!(1));
+
         let _ = std::fs::remove_dir_all(&base);
     }
 }

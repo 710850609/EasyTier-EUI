@@ -24,6 +24,11 @@ start_service() {
 		fi
 	done
 
+	# 与 fnOS 生命周期一致：服务启动时恢复自启组网与已启用的 STUN。
+	if [ -x /opt/easytier-eui/eui ]; then
+		EUI_HOME=/opt/easytier-eui EUI_LOG_LEVEL="$log_level" /opt/easytier-eui/eui start-all || true
+	fi
+
 	procd_open_instance
 	procd_set_param command /opt/easytier-eui/eui serve
 	# procd_set_param env 每次调用都会重建 env 表，必须一次传入全部变量，
@@ -33,6 +38,14 @@ start_service() {
 	procd_set_param stdout 1
 	procd_set_param stderr 1
 	procd_close_instance
+}
+
+# 与 fnOS 生命周期一致：停止服务时停止全部组网实例和所有 STUN 进程。
+# rc.common 会在 stop_service 返回后继续执行 procd_kill 停止 eui serve。
+stop_service() {
+	if [ -x /opt/easytier-eui/eui ]; then
+		EUI_HOME=/opt/easytier-eui /opt/easytier-eui/eui stop-all || true
+	fi
 }
 
 service_triggers() {

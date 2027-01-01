@@ -70,6 +70,10 @@ if grep -qE 'EUI_HOST=|EUI_PORT=' "$ROOT/etc/init.d/easytier-eui"; then
   fail "init must not set EUI_HOST/EUI_PORT (UDS-only)"
 fi
 grep -q 'ln -sf "/usr/bin/' "$ROOT/etc/init.d/easytier-eui" || fail "init external core link missing"
+grep -q '/opt/easytier-eui/eui start-all' "$ROOT/etc/init.d/easytier-eui" || fail "init start-all missing"
+grep -q '/opt/easytier-eui/eui stop-all' "$ROOT/etc/init.d/easytier-eui" || fail "init stop-all missing"
+grep -q 'stop_service()' "$ROOT/etc/init.d/easytier-eui" || fail "init stop_service missing"
+grep -q '/opt/easytier-eui/eui stop-all' "$CTL/prerm" || fail "prerm must call eui stop-all fallback"
 if grep -q 'procd_set_param env EUI_FRONTEND_DIR' "$ROOT/etc/init.d/easytier-eui"; then
   fail "init must not set EUI_FRONTEND_DIR (frontend is embedded)"
 fi

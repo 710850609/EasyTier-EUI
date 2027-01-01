@@ -150,8 +150,8 @@ See [UI Overview](#ui-overview) below for core functionality.
 
 - STUN listen address configuration to assist NAT traversal
 - Port forwarding to resolve application port conflicts
-- FnOS / FygoOS / Docker builds support running at startup
-- Not supported on Android; other builds only start STUN together with the app
+- Restores autostart networks and enabled STUN when the app/service starts
+- Stops STUN together with all networks or when OpenWrt / fnOS service stops; STUN is not supported on Android
 
 ### Logs
 

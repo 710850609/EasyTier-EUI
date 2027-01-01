@@ -468,7 +468,9 @@ impl ActionRouter {
                 Ok(ok(json!(started)))
             }
             "stop_all" => {
-                let stopped = svc.stop_all().map_err(server_error)?;
+                let result = svc.stop_all();
+                crate::stun::StunService::new(&self.layout).stop_all();
+                let stopped = result.map_err(server_error)?;
                 Ok(ok(json!(stopped)))
             }
             "rename_profile" => {

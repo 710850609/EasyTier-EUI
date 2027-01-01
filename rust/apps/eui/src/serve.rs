@@ -542,6 +542,7 @@ pub fn run_serve_cli() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
+        crate::lifecycle_cli::spawn_start_all(layout.clone());
         let shutdown = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&shutdown);
         let watcher = std::thread::spawn(move || {
@@ -586,6 +587,7 @@ pub fn run_serve_cli() -> ExitCode {
             .https
             .unwrap_or_else(|| settings.https_enabled.unwrap_or(false));
     let access_base_uri = base_uri.clone();
+    let startup_layout = layout.clone();
     match start_http_server(
         layout,
         ServeOptions {
@@ -600,6 +602,7 @@ pub fn run_serve_cli() -> ExitCode {
         },
     ) {
         Ok(server) => {
+            crate::lifecycle_cli::spawn_start_all(startup_layout);
             println!("eui serve listening on {}", server.addr);
             let actual_https = server.https_enabled();
             let urls =

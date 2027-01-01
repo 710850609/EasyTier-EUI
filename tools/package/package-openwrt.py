@@ -203,7 +203,11 @@ exit 0
         ctl_root / "prerm",
         """#!/bin/sh
 [ -n "${IPKG_INSTROOT}" ] || {
-  [ -x /etc/init.d/easytier-eui ] && /etc/init.d/easytier-eui stop
+  if [ -x /etc/init.d/easytier-eui ]; then
+    /etc/init.d/easytier-eui stop
+  elif [ -x /opt/easytier-eui/eui ]; then
+    EUI_HOME=/opt/easytier-eui /opt/easytier-eui/eui stop-all || true
+  fi
   if command -v uci >/dev/null 2>&1; then
     uci -q del_list uhttpd.main.httpauth='easytier_eui'
     uci -q delete uhttpd.easytier_eui
