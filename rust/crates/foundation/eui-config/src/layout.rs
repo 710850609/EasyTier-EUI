@@ -228,6 +228,11 @@ impl Layout {
         self.stun_dir().join("stun.json")
     }
 
+    /// 系统级开机任务固定开关配置（仅内置任务，不含任意命令）。
+    pub fn boot_tasks_file(&self) -> PathBuf {
+        self.data_dir().join("boot_tasks.json")
+    }
+
     pub fn stun_running_dir(&self, id: &str) -> PathBuf {
         self.stun_dir().join("running").join(id)
     }
@@ -308,6 +313,7 @@ mod tests {
         assert_eq!(l.log_dir(), external.join("logs"));
         // https 证书在 data_dir 下（仍位于应用私有数据目录）。
         assert_eq!(l.https_cert_file(), files.join("data/https/server.crt"));
+        assert_eq!(l.boot_tasks_file(), files.join("data/boot_tasks.json"));
     }
 
     #[test]

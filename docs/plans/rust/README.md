@@ -18,3 +18,5 @@
 | 12 | `12-implementation-plan.md` | 实现计划：难度分级、分工、里程碑顺序、初级落地支撑 |
 | 13 | `13-coding-steps.md` | 编码实施步骤：M0–M9 逐条可执行命令、文件与验证 |
 | 14 | `14-progress-report.md` | 进度汇总：开发进度（M0–M9）、测试进度、验收范围结果、风险与下一步 |
+| 18 | `18-boot-agent-autostart.md` | 桌面版系统级开机自启与 `eui-boot-agent` 设计、STUN 全局开关、平台注册与安全约束 |
+| 19 | `19-stun-script-vs-rust-runner.md` | STUN 脚本包装与 Rust + natmap runner 的性能/内存/可靠性分析 |

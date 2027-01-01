@@ -1,0 +1,20 @@
+[package]
+name = "eui-boot-agent"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "EasyTier-EUI 一次性系统级开机任务代理（仅执行内置固定任务）"
+
+[lib]
+name = "eui_boot_agent"
+path = "src/lib.rs"
+
+[[bin]]
+name = "eui-boot-agent"
+path = "src/main.rs"
+
+[dependencies]
+eui-config = { path = "../../crates/foundation/eui-config" }
+eui-platform = { path = "../../crates/foundation/eui-platform" }
+eui-service = { path = "../../crates/control/eui-service" }
+tracing.workspace = true

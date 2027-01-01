@@ -9,8 +9,11 @@
   内置 core 资源位于 `Contents/Resources/core/`；使用 `ditto -c -k --keepParent --sequesterRsrc`
   保留可执行位、符号链接与签名）
 - Linux x86_64/aarch64/riscv64：`EasyTier-EUI-linux-<arch>-<version>.tar.gz`（顶层 `EasyTier-EUI/`，含
-  `eui-desktop` + `core/`；glibc 桌面绿色版，目标系统需已有 GTK3 / WebKitGTK 4.1 / libsoup3；
+  `eui-desktop` + `eui-boot-agent` + `core/`；glibc 桌面绿色版，目标系统需已有 GTK3 / WebKitGTK 4.1 / libsoup3；
   riscv64 通过固定 Ubuntu 22.04 riscv64 系统根交叉编译）
+- 所有桌面产物均包含系统级开机任务代理 `eui-boot-agent`（Windows zip 为
+  `EasyTier-EUI/eui-boot-agent.exe`，Linux tar.gz 为 `EasyTier-EUI/eui-boot-agent`，
+  macOS app 为 `EasyTier-EUI.app/Contents/MacOS/eui-boot-agent`）；绿色版目录移动后需重新开启开机自启
 - `<out-dir>/BUILD_INFO.txt` / `checksums.txt` / `artifact-sizes.json`
 
 桌面壳链接共享 `eui` crate，构建时注入 `EUI_FRONTEND_DIST` + `EUI_REQUIRE_FRONTEND_EMBED=1`，
@@ -44,6 +47,7 @@ from package_common import (  # noqa: E402
     ROOT,
     add_tree_to_tar,
     apply_frontend_embed_env,
+    cargo_build,
     copy_et_core_runtime,
     ensure_frontend,
     et_arch_for_arch,
@@ -479,6 +483,106 @@ def find_desktop_exe(explicit, target, platform_name="windows"):
     return None
 
 
+def find_boot_agent(explicit, target, platform_name="windows"):
+    if explicit:
+        p = Path(explicit)
+        if not p.is_absolute():
+            p = ROOT / p
+        if p.is_file() and p.stat().st_size > 0:
+            return p
+    name = "eui-boot-agent.exe" if platform_name == "windows" else "eui-boot-agent"
+    roots = []
+    if explicit:
+        p = Path(explicit)
+        if not p.is_absolute():
+            p = ROOT / p
+        if p.is_dir():
+            roots.extend([p, p.parent, p.parent.parent])
+    for base in bundle_search_roots(""):
+        roots.extend([base / target / "release", base / "release"])
+    # eui-boot-agent 属于主 Rust workspace（rust/target），与独立 Tauri workspace
+    # 的 src-tauri/target 不同；--skip-build 两种位置都要查找。
+    workspace_target = ROOT / "rust" / "target"
+    roots.extend([workspace_target / target / "release", workspace_target / "release"])
+    seen = set()
+    for root in roots:
+        root = Path(root)
+        key = str(root)
+        if key in seen:
+            continue
+        seen.add(key)
+        candidate = root / name
+        if candidate.is_file() and candidate.stat().st_size > 0:
+            return candidate
+    return None
+
+
+def resolve_boot_agent(explicit, target, platform_name, will_build, env):
+    if explicit:
+        agent = find_boot_agent(explicit, target, platform_name)
+        if agent is None:
+            fail(PREFIX, "未找到 eui-boot-agent: %s" % explicit)
+        return agent
+    if will_build:
+        agent = cargo_build(
+            PREFIX,
+            "eui-boot-agent",
+            "",
+            target=target,
+            profile="release",
+            env=env,
+            bin_name="eui-boot-agent",
+        )
+        if not agent.is_file() or agent.stat().st_size <= 0:
+            fail(PREFIX, "eui-boot-agent 构建产物不存在: %s" % agent)
+        out(PREFIX, "开机任务代理: %s (%d B)" % (agent, agent.stat().st_size))
+        return agent
+    agent = find_boot_agent("", target, platform_name)
+    if agent is None:
+        fail(
+            PREFIX,
+            "未找到 eui-boot-agent（--skip-build 需先构建或通过 --agent-bin 指定）：target=%s"
+            % target,
+        )
+    out(PREFIX, "开机任务代理: %s (%d B)" % (agent, agent.stat().st_size))
+    return agent
+
+
+def install_macos_boot_agent(app_dir, boot_agent_exe, env, signing):
+    app_dir = Path(app_dir)
+    macos_dir = app_dir / "Contents" / "MacOS"
+    if not macos_dir.is_dir():
+        fail(PREFIX, "macOS .app 缺少 Contents/MacOS: %s" % app_dir)
+    dest = macos_dir / "eui-boot-agent"
+    shutil.copy2(str(boot_agent_exe), str(dest))
+    os.chmod(str(dest), 0o755)
+    if not dest.is_file() or dest.stat().st_size <= 0:
+        fail(PREFIX, "写入 macOS eui-boot-agent 失败: %s" % dest)
+    if signing == "apple-signing-configured":
+        identity = env.get("APPLE_SIGNING_IDENTITY", "").strip()
+        if not identity:
+            fail(
+                PREFIX,
+                "向 macOS .app 注入 eui-boot-agent 后需重新签名；"
+                "请设置 APPLE_SIGNING_IDENTITY 或改用未签名预览构建",
+            )
+        out(PREFIX, "重新签名包含 eui-boot-agent 的 macOS .app: %s" % app_dir)
+        run_cmd(
+            PREFIX,
+            ["codesign", "--force", "--deep", "--sign", identity, str(app_dir)],
+            ROOT,
+            env,
+        )
+
+
+def verify_macos_bundled_agent(app_dir):
+    agent = Path(app_dir) / "Contents" / "MacOS" / "eui-boot-agent"
+    if not agent.is_file() or agent.stat().st_size <= 0:
+        fail(PREFIX, "macOS .app 缺少 eui-boot-agent: %s" % agent)
+    if not (agent.stat().st_mode & stat.S_IXUSR):
+        fail(PREFIX, "macOS .app 中 eui-boot-agent 缺少可执行位: %s" % agent)
+
+
 def _macos_bundle_executable(app_dir):
     info_path = app_dir / "Contents" / "Info.plist"
     if not info_path.is_file():
@@ -582,6 +686,7 @@ def write_macos_zip(out_dir, arch, build_version, app_dir, env, allow_adhoc_sign
         fail(PREFIX, "macOS .app 名称必须为 EasyTier-EUI.app: %s" % app_dir.name)
     verify_macos_app(app_dir, env, allow_adhoc_sign)
     verify_macos_bundled_core(PREFIX, app_dir, expected_core_files)
+    verify_macos_bundled_agent(app_dir)
     zip_path = out_dir / ("EasyTier-EUI-macos-%s-%s.zip" % (arch, build_version))
     if zip_path.exists():
         zip_path.unlink()
@@ -608,6 +713,8 @@ def write_macos_zip(out_dir, arch, build_version, app_dir, env, allow_adhoc_sign
         "2. 或打开 系统设置 -> 隐私与安全性，在底部点击“仍要打开”；\n"
         "3. 如仍无法打开，可在终端执行：\n"
         "   xattr -dr com.apple.quarantine /Applications/EasyTier-EUI.app\n\n"
+        "系统级开机自启由 Contents/MacOS/eui-boot-agent 提供，开启时需要管理员授权；"
+        "移动 EasyTier-EUI.app 位置后需在 STUN 页面重新开启开机自启。\n\n"
         "English\n"
         "-------\n"
         "This preview build is ad-hoc signed and not notarized by Apple.\n"
@@ -615,7 +722,10 @@ def write_macos_zip(out_dir, arch, build_version, app_dir, env, allow_adhoc_sign
         "1. Right-click EasyTier-EUI.app in Finder, choose Open, then confirm Open;\n"
         "2. Or open System Settings -> Privacy & Security and click Open Anyway;\n"
         "3. If it still cannot open, run in Terminal:\n"
-        "   xattr -dr com.apple.quarantine /Applications/EasyTier-EUI.app\n"
+        "   xattr -dr com.apple.quarantine /Applications/EasyTier-EUI.app\n\n"
+        "System-level boot autostart is provided by Contents/MacOS/eui-boot-agent "
+        "and requires administrator authorization. Re-enable boot autostart on the STUN page "
+        "after moving EasyTier-EUI.app.\n"
     )
     with zipfile.ZipFile(str(zip_path), "a", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("README.txt", readme.encode("utf-8"))
@@ -629,18 +739,21 @@ def write_macos_zip(out_dir, arch, build_version, app_dir, env, allow_adhoc_sign
             fail(PREFIX, "macOS zip 缺少 README.txt: %s" % zip_path)
         verify_macos_app(extracted, env, False)
         verify_macos_bundled_core(PREFIX, extracted, expected_core_files)
+        verify_macos_bundled_agent(extracted)
     out(PREFIX, "已生成: %s (%d B)" % (zip_path, zip_path.stat().st_size))
     return zip_path
 
 
 def write_portable_zip(out_dir, build_version, et_version, desktop_exe, signing,
-                       et_core_dir=None):
+                       et_core_dir=None, boot_agent_exe=None):
     """Create the Windows desktop portable zip expected by download/self-update.
 
     Layout matches the historical `EasyTier-EUI/` root so profile merging and
     self-update extraction stay compatible. Bundled core files live in
     `EasyTier-EUI/core/`, matching the desktop runtime core lookup path.
     """
+    if boot_agent_exe is None:
+        fail(PREFIX, "Windows 桌面 zip 缺少 eui-boot-agent.exe")
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     zip_path = out_dir / ("EasyTier-EUI-windows-x86_64-%s.zip" % build_version)
@@ -655,6 +768,8 @@ def write_portable_zip(out_dir, build_version, et_version, desktop_exe, signing,
         "EasyTier-EUI Windows x64 (portable desktop)\n"
         "单可执行文件已内嵌前端与后端；双击 %s 启动。\n"
         "数据目录默认为可执行文件所在目录（可用 EUI_HOME / EUI_BASE_DIR 覆盖）\n"
+        "系统级开机自启由同目录 eui-boot-agent.exe 提供，开启时需管理员授权（UAC）；"
+        "移动程序目录后需在 STUN 页面重新开启开机自启。\n"
         "%s\n"
         "应用版本: %s\n"
         "EasyTier 版本: %s\n"
@@ -673,12 +788,14 @@ def write_portable_zip(out_dir, build_version, et_version, desktop_exe, signing,
         "variant=portable-desktop\n"
         "product_variant=desktop\n"
         "desktop=%s\n"
+        "boot_agent=eui-boot-agent.exe\n"
         "eui_core=%s\n"
         "single_executable=true\n"
         "signing=%s\n" % (build_version, et_version, exe_name, core_state, signing)
     )
     with zipfile.ZipFile(str(zip_path), "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         zf.write(str(desktop_exe), "EasyTier-EUI/" + exe_name)
+        zf.write(str(boot_agent_exe), "EasyTier-EUI/eui-boot-agent.exe")
         for src in core_files:
             zf.write(str(src), "EasyTier-EUI/core/" + src.name)
         zf.writestr(
@@ -689,6 +806,13 @@ def write_portable_zip(out_dir, build_version, et_version, desktop_exe, signing,
             "EasyTier-EUI/BUILD_INFO.txt",
             build_info.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8"),
         )
+    with zipfile.ZipFile(str(zip_path), "r") as zf:
+        names = set(zf.namelist())
+        for required in ("EasyTier-EUI/" + exe_name, "EasyTier-EUI/eui-boot-agent.exe"):
+            if required not in names:
+                fail(PREFIX, "Windows 桌面 zip 缺少 %s: %s" % (required, zip_path))
+            if zf.getinfo(required).file_size <= 0:
+                fail(PREFIX, "Windows 桌面 zip 中 %s 为空: %s" % (required, zip_path))
     out(PREFIX, "已生成: %s (%d B)" % (zip_path, zip_path.stat().st_size))
     return zip_path
 
@@ -714,9 +838,15 @@ def verify_linux_desktop_tar_gz(tar_path, arch, expected_core_files=(), env=None
             fail(PREFIX, "Linux 桌面 tar.gz 缺少 eui-desktop: %s" % tar_path)
         if not (exe.stat().st_mode & stat.S_IXUSR):
             fail(PREFIX, "Linux 桌面 tar.gz 中 eui-desktop 缺少可执行位: %s" % tar_path)
+        agent = root / "eui-boot-agent"
+        if not agent.is_file() or agent.stat().st_size <= 0:
+            fail(PREFIX, "Linux 桌面 tar.gz 缺少 eui-boot-agent: %s" % tar_path)
+        if not (agent.stat().st_mode & stat.S_IXUSR):
+            fail(PREFIX, "Linux 桌面 tar.gz 中 eui-boot-agent 缺少可执行位: %s" % tar_path)
         if env is not None:
             # 回环解压后再校验一次，确保归档内实际分发的二进制满足固定 glibc 基线。
             verify_linux_desktop_binary(exe, env)
+            verify_linux_desktop_binary(agent, env)
         for name in expected_core_files:
             core_file = root / "core" / name
             if not core_file.is_file():
@@ -732,13 +862,15 @@ def verify_linux_desktop_tar_gz(tar_path, arch, expected_core_files=(), env=None
 
 
 def write_linux_desktop_tar_gz(out_dir, arch, build_version, et_version, desktop_exe,
-                               et_core_dir=None, env=None):
+                               et_core_dir=None, env=None, boot_agent_exe=None):
     """Create the Linux glibc portable desktop tar.gz expected by download/self-update.
 
     Layout uses a top-level `EasyTier-EUI/` directory containing `eui-desktop`,
-    bundled `core/`, README.txt and BUILD_INFO.txt, matching the Windows portable
-    zip and the runtime/self-update lookup paths.
+    `eui-boot-agent`, bundled `core/`, README.txt and BUILD_INFO.txt, matching the
+    Windows portable zip and the runtime/self-update lookup paths.
     """
+    if boot_agent_exe is None:
+        fail(PREFIX, "Linux 桌面 tar.gz 缺少 eui-boot-agent")
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     tar_path = out_dir / ("EasyTier-EUI-linux-%s-%s.tar.gz" % (arch, build_version))
@@ -752,6 +884,8 @@ def write_linux_desktop_tar_gz(out_dir, arch, build_version, et_version, desktop
         "EasyTier-EUI Linux %s (portable desktop)\n"
         "单可执行文件已内嵌前端与后端；执行 ./eui-desktop 启动。\n"
         "数据目录默认为可执行文件所在目录（可用 EUI_HOME / EUI_BASE_DIR 覆盖）\n"
+        "系统级开机自启由同目录 eui-boot-agent 提供，开启时需 pkexec/管理员授权；"
+        "移动程序目录后需在 STUN 页面重新开启开机自启。\n"
         "构建基线: %s（glibc %s）；产物最高只引用 GLIBC_%s。\n"
         "兼容范围: glibc >= %s 且已安装 GTK3、WebKitGTK 4.1（>= 2.40）、libsoup3 的发行版"
         "（如 Ubuntu 22.04+、Debian 12+）。\n"
@@ -778,6 +912,7 @@ def write_linux_desktop_tar_gz(out_dir, arch, build_version, et_version, desktop
         "variant=portable-desktop\n"
         "product_variant=desktop\n"
         "desktop=eui-desktop\n"
+        "boot_agent=eui-boot-agent\n"
         "eui_core=%s\n"
         "linux_glibc_baseline=%s\n"
         "linux_build_image=%s\n"
@@ -798,11 +933,14 @@ def write_linux_desktop_tar_gz(out_dir, arch, build_version, et_version, desktop
         exe = stage / "eui-desktop"
         shutil.copy2(str(desktop_exe), str(exe))
         os.chmod(str(exe), 0o755)
+        agent = stage / "eui-boot-agent"
+        shutil.copy2(str(boot_agent_exe), str(agent))
+        os.chmod(str(agent), 0o755)
         if et_core_dir is not None:
             copy_et_core_runtime(PREFIX, et_core_dir, stage / "core")
         write_text_lf(stage / "README.txt", readme)
         write_text_lf(stage / "BUILD_INFO.txt", build_info)
-        file_modes = {"eui-desktop": 0o755}
+        file_modes = {"eui-desktop": 0o755, "eui-boot-agent": 0o755}
         for name in core_files:
             file_modes["core/%s" % name] = 0o755
         with tarfile.open(str(tar_path), "w:gz", format=tarfile.GNU_FORMAT) as tar:
@@ -844,6 +982,8 @@ def main():
     parser.add_argument("--build-frontend", action="store_true", help="强制重新构建前端")
     parser.add_argument("--skip-frontend", action="store_true",
                         help="跳过前端构建（仅 --skip-build 时有效）")
+    parser.add_argument("--agent-bin", default="",
+                        help="已有 eui-boot-agent 二进制（默认随桌面壳一起构建或从 target 查找）")
     parser.add_argument("--et-core-dir", default="",
                         help="已有 EasyTier core/cli 目录（Windows 需含 .exe 文件）")
     parser.add_argument("--et-zip", default="", help="EasyTier release zip 路径")
@@ -895,6 +1035,9 @@ def main():
         PREFIX, args.frontend_dist, args.build_frontend, args.skip_frontend, env
     )
     apply_frontend_embed_env(PREFIX, env, frontend, args.features, will_build)
+    boot_agent_exe = resolve_boot_agent(
+        args.agent_bin, target, platform_name, will_build, env
+    )
 
     out_dir = Path(args.out_dir)
     if not out_dir.is_absolute():
@@ -973,10 +1116,14 @@ def main():
             out(PREFIX, "桌面可执行文件: %s (%d B)" % (desktop_exe, desktop_exe.stat().st_size))
             with tempfile.TemporaryDirectory(prefix="eui-win-sign-") as sign_tmp:
                 packed_exe = desktop_exe
+                packed_agent = boot_agent_exe
                 if signing == "certificate-thumbprint":
                     packed_exe = Path(sign_tmp) / desktop_exe.name
                     shutil.copy2(str(desktop_exe), str(packed_exe))
+                    packed_agent = Path(sign_tmp) / boot_agent_exe.name
+                    shutil.copy2(str(boot_agent_exe), str(packed_agent))
                     signing = sign_windows_exe(PREFIX, packed_exe, env)
+                    sign_windows_exe(PREFIX, packed_agent, env)
                 artifacts = [
                     write_portable_zip(
                         out_dir,
@@ -985,6 +1132,7 @@ def main():
                         packed_exe,
                         signing,
                         et_core_dir=et_core_dir,
+                        boot_agent_exe=packed_agent,
                     )
                 ]
         elif platform_name == "linux":
@@ -997,6 +1145,7 @@ def main():
                 )
             out(PREFIX, "桌面可执行文件: %s (%d B)" % (desktop_exe, desktop_exe.stat().st_size))
             verify_linux_desktop_binary(desktop_exe, env)
+            verify_linux_desktop_binary(boot_agent_exe, env)
             artifacts = [
                 write_linux_desktop_tar_gz(
                     out_dir,
@@ -1006,6 +1155,7 @@ def main():
                     desktop_exe,
                     et_core_dir=et_core_dir,
                     env=env,
+                    boot_agent_exe=boot_agent_exe,
                 )
             ]
         else:
@@ -1023,6 +1173,7 @@ def main():
                     et_core_dir,
                     Path(app_dir) / "Contents" / "Resources" / "core",
                 )
+            install_macos_boot_agent(app_dir, boot_agent_exe, env, signing)
             artifacts = [
                 write_macos_zip(
                     out_dir,

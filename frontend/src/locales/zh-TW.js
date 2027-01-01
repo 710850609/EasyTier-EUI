@@ -1098,6 +1098,12 @@ export default {
     unsaved: '未儲存',
     unsavedSwitchTip: '目前設定有未儲存的修改',
     configLoadFailed: '設定載入失敗',
+    bootAutostartTitle: '開機自啟',
+    bootAutostartHint: '開啟後由系統服務在開機時執行，無需登入，自動恢復已啟用的 STUN 設定；需要管理員權限',
+    bootAutostartEnabled: '已開啟開機自啟',
+    bootAutostartDisabled: '已關閉開機自啟',
+    bootAutostartFailed: '設定開機自啟失敗',
+    bootAutostartReenableHint: '系統開機工作與目前程式路徑不一致或未註冊，請關閉後重新開啟開機自啟',
     dynv6: {
       domain: '網域名稱',
       domainTip: '註冊網域名稱或自訂其子網域',

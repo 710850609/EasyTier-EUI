@@ -1209,6 +1209,12 @@ export default {
     unsaved: 'Unsaved',
     unsavedSwitchTip: 'Current config has unsaved changes',
     configLoadFailed: 'Failed to load config',
+    bootAutostartTitle: 'Boot Autostart',
+    bootAutostartHint: 'When enabled, a system service runs at boot without login and automatically restores enabled STUN profiles; administrator privileges are required',
+    bootAutostartEnabled: 'Boot autostart enabled',
+    bootAutostartDisabled: 'Boot autostart disabled',
+    bootAutostartFailed: 'Failed to configure boot autostart',
+    bootAutostartReenableHint: 'The system boot task is missing or does not match the current program path; turn Boot Autostart off and on again',
     dynv6: {
       domain: 'Domain',
       domainTip: 'Registered domain or custom subdomain',

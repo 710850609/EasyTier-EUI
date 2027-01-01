@@ -20,13 +20,25 @@ pub fn run_stop_all_cli() -> ExitCode {
     finish("eui stop-all", stop_all(&layout))
 }
 
-/// 在后台恢复自启组网与已启用 STUN，供 `eui serve` / 桌面端启动时调用；不阻塞 UI/HTTP 启动。
+/// 在后台恢复自启组网与已启用 STUN，供无头 `eui serve` / 服务模式启动时调用；不阻塞 UI/HTTP 启动。
+/// 桌面端用户登录后应调用 `spawn_start_boot_tasks`，只恢复 boot tasks（STUN）。
 pub fn spawn_start_all(layout: Layout) {
     let _ = std::thread::Builder::new()
         .name("eui-startup".to_string())
         .spawn(move || {
             if let Err(e) = start_all(&layout) {
                 tracing::warn!("startup start-all failed: {e}");
+            }
+        });
+}
+
+/// 桌面端启动时的后台恢复：只执行 `boot_tasks.json` 固定任务，不恢复组网实例。
+pub fn spawn_start_boot_tasks(layout: Layout) {
+    let _ = std::thread::Builder::new()
+        .name("eui-boot-tasks".to_string())
+        .spawn(move || {
+            if let Err(e) = eui_service::boot_tasks::run_boot_tasks(&layout) {
+                tracing::warn!("startup boot tasks failed: {e}");
             }
         });
 }

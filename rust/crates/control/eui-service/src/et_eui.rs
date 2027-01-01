@@ -788,6 +788,13 @@ fn verify_macos_app_bundle(app: &Path, lang: Lang) -> Result<(), String> {
     if !has_executable {
         return Err(message(lang, "update.macos_app_not_found", &[]));
     }
+    let agent = macos_dir.join("eui-boot-agent");
+    let agent_ok = std::fs::metadata(&agent)
+        .map(|meta| meta.is_file() && meta.len() > 0 && meta.permissions().mode() & 0o111 != 0)
+        .unwrap_or(false);
+    if !agent_ok {
+        return Err(message(lang, "update.macos_agent_missing", &[]));
+    }
     let output = std::process::Command::new("codesign")
         .args(["--verify", "--deep", "--strict"])
         .arg(app)
@@ -1151,6 +1158,11 @@ else\n\
   log \"ERROR update file missing $UPDATE_DIR/$EXE_NAME\"\n\
   exit 1\n\
 fi\n\
+if [ -f \"$UPDATE_DIR/eui-boot-agent\" ]; then\n\
+  mv -f \"$UPDATE_DIR/eui-boot-agent\" \"$APP_DIR/eui-boot-agent\"\n\
+  chmod +x \"$APP_DIR/eui-boot-agent\"\n\
+  log \"boot agent replaced\"\n\
+fi\n\
 if [ -d \"$UPDATE_DIR/core\" ]; then\n\
   mkdir -p \"$APP_DIR/core\"\n\
   for f in \"$UPDATE_DIR/core\"/*; do\n\
@@ -1303,6 +1315,14 @@ if exist \"%UPDATE_DIR%\\%EXE_NAME%\" (\n\
     exit /b 1\n\
 )\n\
 :move_done\n\
+if exist \"%UPDATE_DIR%\\eui-boot-agent.exe\" (\n\
+    move /y \"%UPDATE_DIR%\\eui-boot-agent.exe\" \"%APP_DIR%\\eui-boot-agent.exe\" >nul 2>&1\n\
+    if errorlevel 1 (\n\
+        call :log \"ERROR replace boot agent failed\"\n\
+        exit /b 1\n\
+    )\n\
+    call :log \"boot agent replaced\"\n\
+)\n\
 if exist \"%UPDATE_DIR%\\core\\easytier-core.exe\" (\n\
     if not exist \"%APP_DIR%\\core\" mkdir \"%APP_DIR%\\core\"\n\
     xcopy /E /I /Y /Q \"%UPDATE_DIR%\\core\" \"%APP_DIR%\\core\\\" >nul\n\
@@ -2193,6 +2213,9 @@ mod tests {
         assert!(script.contains("taskkill /f /im"));
         assert!(script.contains(r#"start "" /D "%APP_DIR%" "%APP_DIR%\%EXE_NAME%""#));
         assert!(script.contains(r#"xcopy /E /I /Y /Q "%UPDATE_DIR%\core" "%APP_DIR%\core\" >nul"#));
+        assert!(script.contains(
+            r#"move /y "%UPDATE_DIR%\eui-boot-agent.exe" "%APP_DIR%\eui-boot-agent.exe""#
+        ));
         let headless = windows_upgrade_script(Path::new(r"C:\eui"), "eui.exe", "serve");
         assert!(headless.contains(r#"set "RESTART_ARGS=serve""#));
         assert_eq!(windows_restart_args("eui.exe"), "serve");
@@ -2210,6 +2233,9 @@ mod tests {
         assert!(script.contains("nohup \"./$EXE_NAME\" $RESTART_ARGS"));
         assert!(script.contains("$UPDATE_DIR/core"));
         assert!(script.contains("cp -f \"$f\" \"$APP_DIR/core/\""));
+        assert!(script.contains("if [ -f \"$UPDATE_DIR/eui-boot-agent\" ]; then"));
+        assert!(script.contains("mv -f \"$UPDATE_DIR/eui-boot-agent\" \"$APP_DIR/eui-boot-agent\""));
+        assert!(script.contains("chmod +x \"$APP_DIR/eui-boot-agent\""));
         let desktop = unix_upgrade_script(Path::new("/opt/EasyTier-EUI"), "eui-desktop", "");
         assert!(desktop.contains("EXE_NAME='eui-desktop'"));
         assert!(desktop.contains("RESTART_ARGS=''"));

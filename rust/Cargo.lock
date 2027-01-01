@@ -213,6 +213,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "eui-boot-agent"
+version = "0.1.0"
+dependencies = [
+ "eui-config",
+ "eui-platform",
+ "eui-service",
+ "tracing",
+]
+
+[[package]]
 name = "eui-config"
 version = "0.1.0"
 dependencies = [

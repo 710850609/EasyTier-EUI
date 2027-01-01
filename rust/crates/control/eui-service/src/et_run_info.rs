@@ -26,21 +26,18 @@ fn save_file(layout: &Layout, data: &EtRunFile) -> Result<(), CoreError> {
     Ok(())
 }
 
-/// 读取元数据；配置存在但元数据缺失时生成默认记录并落盘（对齐 `et_run_info.get`）。
+/// 只读读取元数据；配置存在但元数据缺失时返回默认记录，不产生写盘副作用。
 pub fn get(layout: &Layout, profile: &str) -> Option<EtRunInfo> {
     if profile.is_empty() {
         return None;
     }
-    let mut data = load(layout);
+    let data = load(layout);
     if let Some(info) = data.get(profile) {
         return Some(info.clone());
     }
     if layout.et_config_file(profile).exists() {
-        let info = EtRunInfo::new(profile);
-        tracing::warn!("元数据不存在，生成默认数据：{profile}");
-        data.insert(profile.to_string(), info.clone());
-        let _ = save_file(layout, &data);
-        return Some(info);
+        tracing::debug!("元数据不存在，返回默认数据：{profile}");
+        return Some(EtRunInfo::new(profile));
     }
     None
 }
@@ -131,5 +128,44 @@ pub fn set_log_level(layout: &Layout, level: &str) {
     }
     if let Err(e) = save_file(layout, &data) {
         tracing::error!("保存内核日志级别元数据失败: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn get_missing_metadata_is_read_only() {
+        let dir = std::env::temp_dir().join(format!(
+            "eui-etrun-readonly-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(dir.join("config")).unwrap();
+        std::fs::create_dir_all(dir.join("data")).unwrap();
+        let layout = Layout::new(dir.clone());
+        let profile = "demo.toml";
+        std::fs::write(layout.et_config_file(profile), "instance_name = \"demo\"\n").unwrap();
+
+        let info = get(&layout, profile).expect("existing config should yield default info");
+        assert!(!info.autostart);
+        assert!(
+            !layout.et_run_file().exists(),
+            "reading metadata must not create et_run.json"
+        );
+
+        let safe = dir.parent() == Some(std::env::temp_dir().as_path())
+            && dir
+                .file_name()
+                .and_then(|s| s.to_str())
+                .map(|s| s.starts_with("eui-etrun-readonly-"))
+                .unwrap_or(false);
+        if safe {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 }

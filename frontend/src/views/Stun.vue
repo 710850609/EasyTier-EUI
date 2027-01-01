@@ -73,6 +73,30 @@
       </template>
     </var-paper>
 
+    <!-- 2.1 系统级开机自启（仅桌面版） -->
+    <var-paper v-if="isDesktop && bootAutostartSupported" class="stun-block" :elevation="0">
+      <div class="boot-autostart-row">
+        <div class="boot-autostart-info">
+          <div class="block-header">
+            <svg-icon type="mdi" :path="mdiPower" size="24" color="var(--color-primary)"></svg-icon>
+            <span class="block-title">{{ $t('stun.bootAutostartTitle') }}</span>
+          </div>
+          <p class="boot-autostart-hint">{{ $t('stun.bootAutostartHint') }}</p>
+          <p
+            v-if="bootAutostartEnabled && !bootAutostartServiceInstalled && !bootAutostartLoading"
+            class="boot-autostart-warning"
+          >{{ $t('stun.bootAutostartReenableHint') }}</p>
+        </div>
+        <var-switch
+          variant
+          v-model="bootAutostartEnabled"
+          :loading="bootAutostartLoading || bootAutostartBusy"
+          :disabled="bootAutostartLoading || bootAutostartBusy"
+          @change="toggleBootAutostart"
+        />
+      </div>
+    </var-paper>
+
     <!-- 3.1 Nat 穿透 -->
     <var-paper class="stun-block" :elevation="0">
       <div class="block-header">
@@ -363,7 +387,8 @@ import {
   mdiAccessPointNetwork,
   mdiTune,
   mdiEye,
-  mdiEyeOff
+  mdiEyeOff,
+  mdiPower
 } from '@mdi/js'
 import { copyToClipboard } from '../utils/clipboard.js'
 import { vibrate } from '../utils/haptic.js'
@@ -445,6 +470,52 @@ const showTipPopup = ref(false)
 const initialLoading = ref(true)
 const saving = ref(false)
 const deleting = ref(false)
+
+// 系统级开机自启（仅桌面构建显示）
+const isDesktop = ref(false)
+const bootAutostartSupported = ref(true)
+const bootAutostartEnabled = ref(false)
+const bootAutostartServiceInstalled = ref(false)
+const bootAutostartLoading = ref(true)
+const bootAutostartBusy = ref(false)
+
+async function loadBootAutostart() {
+  bootAutostartLoading.value = true
+  try {
+    const { data: sysInfo } = await api.settings.getSysInfo({ keys: 'is_desktop' })
+    isDesktop.value = !!sysInfo?.is_desktop
+    if (!isDesktop.value) return
+    const { data } = await api.stun.getBootAutostart()
+    bootAutostartSupported.value = !!data?.supported
+    bootAutostartEnabled.value = bootAutostartSupported.value && !!data?.enabled
+    bootAutostartServiceInstalled.value = bootAutostartSupported.value && !!data?.service_installed
+  } catch (e) {
+    console.error('Failed to load boot autostart:', e)
+    isDesktop.value = false
+    bootAutostartEnabled.value = false
+    bootAutostartServiceInstalled.value = false
+  } finally {
+    bootAutostartLoading.value = false
+  }
+}
+
+async function toggleBootAutostart(val) {
+  const enabled = typeof val === 'boolean' ? val : bootAutostartEnabled.value
+  bootAutostartBusy.value = true
+  try {
+    const { data } = await api.stun.setBootAutostart(enabled)
+    bootAutostartSupported.value = !!data?.supported
+    bootAutostartEnabled.value = !!data?.enabled
+    bootAutostartServiceInstalled.value = !!data?.service_installed
+    toast.success(t(enabled ? 'stun.bootAutostartEnabled' : 'stun.bootAutostartDisabled'))
+  } catch (e) {
+    bootAutostartEnabled.value = !enabled
+    console.error('toggleBootAutostart failed:', e)
+    toast.error(e?.message || t('stun.bootAutostartFailed'))
+  } finally {
+    bootAutostartBusy.value = false
+  }
+}
 
 const isNatGood = computed(() => {
   if (!natTypeResult.value) return null
@@ -815,6 +886,7 @@ async function copyText(text) {
 
 onMounted(() => {
   loadConfig()
+  loadBootAutostart()
   checkNatmapVersion()
   statusPoller.start(fetchStunStatus)
   document.addEventListener('visibilitychange', onVisibilityChange)
@@ -864,6 +936,32 @@ function onBeforeUnload(e) {
   align-items: center;
   gap: 8px;
   margin-bottom: 4px;
+}
+
+.boot-autostart-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 0;
+}
+
+.boot-autostart-info {
+  min-width: 0;
+}
+
+.boot-autostart-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
+.boot-autostart-warning {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-warning);
 }
 
 .block-title {

@@ -4,6 +4,7 @@ pub mod access;
 pub mod alloc;
 pub mod autostart;
 pub mod boot;
+pub mod boot_service;
 pub mod env;
 pub mod fs;
 pub mod logging;

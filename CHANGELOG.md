@@ -23,10 +23,12 @@
 - 优化：macOS 桌面包附带 Gatekeeper 首次启动手动放行说明
 - 优化：fnOS 自更新移除旧版外置 frontend 兼容逻辑，仅更新内嵌前端所需文件
 - 优化：版本更新检查与版本缓存刷新策略
+- 新增：桌面版 STUN 页提供系统级「开机自启」开关，由独立 `eui-boot-agent` 注册 Windows 计划任务 / macOS LaunchDaemon / Linux systemd oneshot，开机无需登录即可恢复已启用的 STUN 配置；该开关需要管理员授权，仅桌面版显示，关闭时清理任务与开关配置，桌面产物与自更新同步包含并替换 `eui-boot-agent`；移动目录或任务路径失效时 STUN 页会提示重新开启
+- 优化：桌面端启动时仅执行开机任务（STUN），不再无条件恢复组网配置；无头服务启动行为保持不变
 - 优化：桌面端固定端口被占用时自动回退随机端口
 - 优化：桌面端启动时减少主题闪烁
 - 优化：Android 支持同端口切换 HTTP/HTTPS，重启失败时自动回滚
-- 修复：停止全部组网时同时停止所有 STUN，避免残留后台进程；OpenWrt / iStoreOS 服务停止与卸载时完整停止组网和 STUN，启动时恢复自启组网与已启用 STUN；桌面版、Linux 无头版与 Docker 启动时恢复自启组网与已启用 STUN，桌面托盘停止组网等待清理完成后再退出
+- 修复：停止全部组网时同时停止所有 STUN，避免残留后台进程；OpenWrt / iStoreOS 服务停止与卸载时完整停止组网和 STUN，启动时恢复自启组网与已启用 STUN；Linux 无头版、Docker 与无头服务启动时恢复自启组网与已启用 STUN，桌面版启动时仅执行开机任务（STUN），桌面托盘停止组网等待清理完成后再退出
 - 优化：Android 移除无效的 STUN 自启尝试
 
 ---
@@ -52,10 +54,12 @@
 - Improved: macOS desktop packages now include a README with Gatekeeper first-launch instructions
 - Improved: fnOS self-update removed legacy external frontend compatibility and only updates files required by the embedded frontend
 - Improved: Version update checks and version cache refresh strategy
+- Added: System-level "Boot Autostart" switch on the desktop STUN page uses the standalone `eui-boot-agent` to register a Windows scheduled task / macOS LaunchDaemon / Linux systemd oneshot, restoring enabled STUN profiles at boot without user login; requires administrator authorization, is shown only on desktop builds, cleans up the system task when disabled, and desktop packages plus self-update include and replace `eui-boot-agent`; moving the app directory or a missing/mismatched task is flagged on the STUN page so it can be re-enabled
+- Improved: Desktop startup now executes only boot tasks (STUN) instead of unconditionally restoring network profiles; headless startup behavior is unchanged
 - Improved: Desktop automatically falls back to a random port when the fixed port is in use
 - Improved: Reduced theme flash during desktop startup
 - Improved: Android supports switching between HTTP/HTTPS on the same port and automatically rolls back on restart failure
-- Fixed: Stopping all networks now also stops all STUN processes to avoid leftover background processes; OpenWrt / iStoreOS service stop and uninstall now fully stop networks and STUN, and service start restores autostart networks and enabled STUN; desktop, Linux headless, and Docker restore autostart networks and enabled STUN on startup, and the desktop tray waits for cleanup to finish before exiting
+- Fixed: Stopping all networks now also stops all STUN processes to avoid leftover background processes; OpenWrt / iStoreOS service stop and uninstall now fully stop networks and STUN, and service start restores autostart networks and enabled STUN; Linux headless, Docker, and headless services restore autostart networks and enabled STUN on startup, the desktop app runs only boot tasks (STUN) on startup, and the desktop tray waits for cleanup to finish before exiting
 - Improved: Removed the ineffective STUN startup attempt on Android
 
 ## 3.0

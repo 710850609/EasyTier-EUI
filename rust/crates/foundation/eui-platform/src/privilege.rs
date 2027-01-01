@@ -192,6 +192,123 @@ pub fn run_elevated(
     }
 }
 
+/// 同步提权执行固定命令并等待结束；用户取消授权/非零退出均返回错误。
+///
+/// 与 `run_elevated` 不同，本函数会等待提权进程退出并检查退出码，
+/// 用于必须“失败即如实报错”的系统级配置操作。
+pub fn run_elevated_wait(program: &Path, args: &[String]) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        let exe = program.to_string_lossy().to_string();
+        let code = run_elevated_windows_wait(&exe, args)?;
+        if code == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::other(format!("提权进程退出码: {code}")))
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let program_str = program.to_string_lossy().to_string();
+        if is_admin() {
+            let output = std::process::Command::new(program)
+                .args(args)
+                .stdin(std::process::Stdio::null())
+                .output()?;
+            return check_process_output("提权操作", output);
+        }
+        let mut parts = vec![shell_quote(&program_str)];
+        parts.extend(args.iter().map(|a| shell_quote(a)));
+        let full_cmd = parts.join(" ");
+        let script = format!(
+            "do shell script {} with administrator privileges",
+            applescript_string(&full_cmd)
+        );
+        let output = std::process::Command::new("osascript")
+            .args(["-e", &script])
+            .stdin(std::process::Stdio::null())
+            .output()?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            let detail = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                if detail.is_empty() {
+                    "用户取消授权或管理员执行失败".to_string()
+                } else {
+                    format!("用户取消授权或管理员执行失败: {detail}")
+                },
+            ))
+        }
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        if is_admin() {
+            let output = std::process::Command::new(program)
+                .args(args)
+                .stdin(std::process::Stdio::null())
+                .output()?;
+            return check_process_output("提权操作", output);
+        }
+        let has_display =
+            std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some();
+        if has_display && which("pkexec").is_some() {
+            let output = std::process::Command::new("pkexec")
+                .arg(program)
+                .args(args)
+                .stdin(std::process::Stdio::null())
+                .output()?;
+            return check_process_output("pkexec 提权", output);
+        }
+        let is_tty = unsafe { libc::isatty(0) == 1 };
+        if which("sudo").is_some() && is_tty {
+            let output = std::process::Command::new("sudo")
+                .arg(program)
+                .args(args)
+                .stdin(std::process::Stdio::null())
+                .output()?;
+            return check_process_output("sudo 提权", output);
+        }
+        Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "无法提权：未安装 pkexec 或 sudo，且无可用终端/图形认证环境",
+        ))
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (program, args);
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "unsupported platform",
+        ))
+    }
+}
+
+#[cfg(unix)]
+fn check_process_output(label: &str, output: std::process::Output) -> io::Result<()> {
+    if output.status.success() {
+        return Ok(());
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let detail = if !stderr.is_empty() { stderr } else { stdout };
+    let message = if detail.is_empty() {
+        format!(
+            "{label}失败（退出码 {:?}），可能已取消授权",
+            output.status.code()
+        )
+    } else {
+        format!("{label}失败: {detail}")
+    };
+    Err(io::Error::new(io::ErrorKind::PermissionDenied, message))
+}
+
+#[cfg(target_os = "macos")]
+fn applescript_string(s: &str) -> String {
+    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
 #[cfg(unix)]
 fn shell_quote(s: &str) -> String {
     if s.is_empty() {
@@ -266,6 +383,59 @@ fn run_elevated_windows(
             p
         };
         Ok(pid)
+    }
+}
+
+#[cfg(windows)]
+fn run_elevated_windows_wait(exe: &str, args: &[String]) -> io::Result<i32> {
+    use std::mem::{size_of, zeroed};
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, WAIT_OBJECT_0};
+    use windows_sys::Win32::System::Threading::{
+        GetExitCodeProcess, WaitForSingleObject, INFINITE,
+    };
+    use windows_sys::Win32::UI::Shell::{
+        ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
+    };
+
+    const SW_HIDE: i32 = 0;
+
+    let wide =
+        |s: &std::ffi::OsStr| -> Vec<u16> { s.encode_wide().chain(std::iter::once(0)).collect() };
+    let verb = wide(std::ffi::OsStr::new("runas"));
+    let file = wide(std::ffi::OsStr::new(exe));
+    let params = wide(std::ffi::OsStr::new(&quote_cmdline_only(args)));
+
+    unsafe {
+        let mut sei: SHELLEXECUTEINFOW = zeroed();
+        sei.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
+        sei.fMask = SEE_MASK_NOCLOSEPROCESS;
+        sei.lpVerb = verb.as_ptr();
+        sei.lpFile = file.as_ptr();
+        sei.lpParameters = params.as_ptr();
+        sei.nShow = SW_HIDE;
+        if ShellExecuteExW(&mut sei) == 0 {
+            let code = GetLastError();
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!("UAC 提权失败或用户取消 (错误码: {code})"),
+            ));
+        }
+        if sei.hProcess.is_null() {
+            return Err(io::Error::other("UAC 提权进程句柄为空"));
+        }
+        let wait = WaitForSingleObject(sei.hProcess, INFINITE);
+        if wait != WAIT_OBJECT_0 {
+            CloseHandle(sei.hProcess);
+            return Err(io::Error::other(format!("等待提权进程结束失败: {wait}")));
+        }
+        let mut exit_code: u32 = 1;
+        let ok = GetExitCodeProcess(sei.hProcess, &mut exit_code);
+        CloseHandle(sei.hProcess);
+        if ok == 0 {
+            return Err(io::Error::other("无法读取提权进程退出码"));
+        }
+        Ok(exit_code as i32)
     }
 }
 

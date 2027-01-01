@@ -379,6 +379,8 @@ export const api = {
     deleteStun: (id) => post('/stun/delete_stun', { id }),
     testPushTxtRecord: (config) => post('/stun/test_push_txt', config),
     natCheck: () => get('/stun/nat_check', {}, { toastError: false }),
+    getBootAutostart: () => get('/stun/get_boot_autostart', {}, { toastError: false }),
+    setBootAutostart: (enabled) => post('/stun/set_boot_autostart', { enabled }, {}, { toastError: false }),
   },
 }
 

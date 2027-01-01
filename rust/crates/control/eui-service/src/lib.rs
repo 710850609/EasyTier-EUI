@@ -4,6 +4,8 @@
 
 pub mod actions;
 pub mod auth_service;
+pub mod boot_autostart;
+pub mod boot_tasks;
 pub mod config;
 pub mod download;
 pub mod et_app;

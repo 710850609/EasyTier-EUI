@@ -56,6 +56,9 @@ impl<'a> ConfigService<'a> {
 
     /// 对齐 `configs.list_config_files`：`{name, profile, autostart}`。
     pub fn list_config_entries(&self) -> Result<Vec<ConfigFileEntry>, CoreError> {
+        // 一次读取 et_run.json 快照，避免每个 profile 重复解析整个文件；
+        // 列表查询不补写缺失元数据，写操作由保存配置/修改自启时显式完成。
+        let run_infos = et_run_info::get_all(self.layout);
         let mut out = Vec::new();
         for profile in self.list_config_files()? {
             let name = profile
@@ -63,7 +66,8 @@ impl<'a> ConfigService<'a> {
                 .or_else(|| profile.strip_suffix(".TOML"))
                 .unwrap_or(&profile)
                 .to_string();
-            let autostart = et_run_info::get(self.layout, &profile)
+            let autostart = run_infos
+                .get(&profile)
                 .map(|info| info.autostart)
                 .unwrap_or(false);
             out.push(ConfigFileEntry {
@@ -535,6 +539,44 @@ mod tests {
                 || rollback_path(&layout.et_config_file("demo.toml")).exists()
         );
 
+        let _ = std::fs::remove_dir_all(layout.base());
+    }
+
+    #[test]
+    fn list_config_entries_does_not_create_metadata_on_read() {
+        let layout = layout("entries-readonly");
+        std::fs::create_dir_all(layout.config_dir()).unwrap();
+        let svc = ConfigService::new(&layout);
+        std::fs::write(
+            layout.et_config_file("demo.toml"),
+            "instance_name = \"demo.toml\"\n",
+        )
+        .unwrap();
+        let entries = svc.list_config_entries().unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].profile, "demo.toml");
+        assert!(!entries[0].autostart);
+        assert!(
+            !layout.et_run_file().exists(),
+            "listing configs must not create et_run.json"
+        );
+        let _ = std::fs::remove_dir_all(layout.base());
+    }
+
+    #[test]
+    fn list_config_entries_uses_et_run_snapshot() {
+        let layout = layout("entries-snapshot");
+        std::fs::create_dir_all(layout.config_dir()).unwrap();
+        let svc = ConfigService::new(&layout);
+        std::fs::write(
+            layout.et_config_file("demo.toml"),
+            "instance_name = \"demo.toml\"\n",
+        )
+        .unwrap();
+        et_run_info::save(&layout, "demo.toml", None, Some(true), Some(false), None).unwrap();
+        let entries = svc.list_config_entries().unwrap();
+        assert_eq!(entries.len(), 1);
+        assert!(entries[0].autostart);
         let _ = std::fs::remove_dir_all(layout.base());
     }
 

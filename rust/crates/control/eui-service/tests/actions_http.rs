@@ -449,6 +449,10 @@ uri = "tcp://1.2.3.4:11010"
     assert!(info["platform"].is_string());
     assert!(info["install_path"].is_string());
     assert!(info["https_available"].is_boolean());
+    assert_eq!(
+        info["is_desktop"],
+        json!(eui_service::boot_autostart::is_desktop_build())
+    );
 
     let resp = get(
         &dispatcher,

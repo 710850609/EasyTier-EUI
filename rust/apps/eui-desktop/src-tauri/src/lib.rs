@@ -1187,7 +1187,7 @@ pub fn run() {
             let app_handle = app.handle().clone();
             app.manage(WindowState::new(url.clone(), &app_handle));
             setup_tray(app)?;
-            eui::lifecycle_cli::spawn_start_all(startup_layout);
+            eui::lifecycle_cli::spawn_start_boot_tasks(startup_layout);
             if force_browser_fallback() {
                 enable_browser_fallback(&app_handle, "EUI_DESKTOP_BROWSER_FALLBACK 已启用");
             } else {

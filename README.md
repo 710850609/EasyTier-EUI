@@ -110,7 +110,7 @@ Docker 镜像支持多架构：
 - **可视化配置**：图形化编辑 EasyTier 常见配置项，冷门配置可直接编辑配置文件
 - **多语言界面**：简体中文 / 繁體中文 / English / Deutsch / Français
 - **Android 便捷控制**：快捷设置磁贴、前台服务通知、多配置同时运行；无 TUN 模式不启动系统 VPN，可与其他 VPN 共存
-- **系统托盘常驻**：Windows / macOS / Linux 桌面版支持系统托盘与开机自启动（可在设置页关闭）
+- **系统托盘常驻**：Windows / macOS / Linux 桌面版支持系统托盘；STUN 页提供独立的系统级「开机自启」开关（需管理员授权，由 `eui-boot-agent` 开机时运行，无需登录即可恢复已启用的 STUN 配置）
 - **OpenWrt / iStoreOS 集成**：UDS-only 服务、LuCI 全屏管理页面、uhttpd Basic Auth 鉴权
 
 核心功能详见下面的 [UI 界面说明](#ui-界面说明)。
@@ -150,7 +150,8 @@ Docker 镜像支持多架构：
 
 - 支持 STUN 监听地址配置，提供 NAT 穿透辅助
 - 支持端口转发，解决应用端口冲突问题
-- 支持随应用/服务启动自动恢复自启组网与已启用的 STUN
+- 桌面版提供独立于单个 STUN 配置的系统级「开机自启」开关：开启时通过管理员授权注册系统任务（Windows 计划任务 / macOS LaunchDaemon / Linux systemd oneshot），开机后由 `eui-boot-agent` 自动恢复已启用的 STUN 配置；关闭或卸载会清理系统任务；fnOS / OpenWrt / Docker / Linux 无头版 / Android 不显示该开关
+- 无头服务（fnOS / OpenWrt / Docker / Linux 无头）启动时仍自动恢复自启组网与已启用的 STUN；桌面版启动时仅执行开机任务（STUN）
 - 停止全部组网及 OpenWrt / fnOS 服务停止时同步停止 STUN；安卓版本暂不支持 STUN
 
 ### 日志
@@ -249,7 +250,7 @@ Rust 新版统一打包脚本（`tools/package/`）在各宿主平台上可构�
 | Linux / WSL | 飞牛 fnOS `.fpk`：`x86_64` / `aarch64` 标准版与用户版（4 个） | 需要 Linux + `fnpack` 签名 |
 | Linux / WSL | OpenWrt：`x86_64` / `aarch64_generic` 的 24.10 `.ipk` / 25.12 `.apk`；MIPS `mips_24kc` / `mipsel_24kc` `.ipk` | 另有通用 `package-openwrt.py` 支持已有二进制的本地 ipk 打包 |
 | Linux / WSL | Android APK（默认 `arm64-v8a` / `x86_64`）；Android FFI `.so` | 需要 JDK 17、Android SDK/NDK、`cargo-ndk`、FFI `.so` |
-| **Windows** | Windows 桌面 `.zip`（`x86_64`） | 仅桌面壳，不生成 headless / NSIS / MSI；需要 MSVC + Tauri CLI |
+| **Windows** | Windows 桌面 `.zip`（`x86_64`） | 仅桌面壳，不生成 headless / NSIS / MSI；需要 MSVC + Tauri CLI；内含 `eui-boot-agent.exe` |
 | Windows | Android APK（默认 `arm64-v8a` / `x86_64`） | 通过 Android NDK/Gradle 交叉编译，需要 JDK 17、SDK/NDK、`cargo-ndk` 与 FFI `.so` |
 | **不可直接构建** | Linux / fnOS / OpenWrt 包的 Windows 原生交叉编译；macOS 桌面包 | Linux 系列请使用 WSL/Linux；macOS 必须在 macOS 构建 |
 
@@ -266,6 +267,13 @@ Rust 新版统一打包脚本（`tools/package/`）在各宿主平台上可构�
 | Android SDK + NDK | API 35 / NDK 26 | Android 构建 |
 | MSVC / Tauri CLI | VS 2022 Build Tools + Tauri 2 CLI | Windows 桌面构建 |
 | GTK3 / WebKitGTK 4.1 / libsoup3 | 见 `tools/package/README.md` | Linux 桌面构建 / 运行 |
+
+### 桌面版系统级开机自启与目录要求
+
+- Windows / macOS / Linux 桌面绿色包内均附带 `eui-boot-agent`（与主程序同目录；macOS 为 `EasyTier-EUI.app/Contents/MacOS/eui-boot-agent`），用于系统级开机任务，不依赖用户登录或桌面 UI 启动。
+- 开启 STUN 页「开机自启」或关闭时清理系统任务都需要管理员授权（Windows UAC / macOS 管理员授权 / Linux `pkexec` 或 `sudo`）；取消授权或失败时开关保持关闭并提示错误。
+- 请将绿色版放在固定目录后再开启开机自启；移动目录、重命名或更换安装位置后，系统任务仍指向旧路径，STUN 页会提示重新开启。桌面自更新会同步替换 `eui-boot-agent`，原路径不变时无需重新注册。
+- 系统任务只执行固定程序 `eui-boot-agent` 与固定参数 `--home <数据目录>`，不保存任意命令，也不接管 EasyTier 组网配置自启。
 
 ### 准备 EasyTier 核心
 

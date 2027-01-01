@@ -681,6 +681,12 @@ impl ActionRouter {
             "natmap_version" => Ok(ok(svc.natmap_version())),
             "natmap_install" => Ok(ok(svc.natmap_install(req.lang)?)),
             "nat_check" => Ok(ok(svc.nat_check())),
+            "get_boot_autostart" => Ok(ok(crate::boot_autostart::get_status(&self.layout))),
+            "set_boot_autostart" => Ok(ok(crate::boot_autostart::set_boot_autostart(
+                &self.layout,
+                &req.params,
+                req.lang,
+            )?)),
             _ => Err(api_not_found(req.lang)),
         }
     }

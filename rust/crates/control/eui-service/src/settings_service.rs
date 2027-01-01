@@ -121,6 +121,10 @@ impl<'a> SettingsService<'a> {
         );
         insert("is_docker", json!(eui_platform::env::is_docker()));
         insert(
+            "is_desktop",
+            json!(crate::boot_autostart::is_desktop_build()),
+        );
+        insert(
             "log_level",
             json!(settings
                 .log_level

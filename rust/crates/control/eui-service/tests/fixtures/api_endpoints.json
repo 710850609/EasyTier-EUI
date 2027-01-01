@@ -1,6 +1,6 @@
 {
   "source": "api.js",
-  "count": 75,
+  "count": 77,
   "endpoints": [
     {
       "method": "GET",
@@ -256,6 +256,10 @@
     },
     {
       "method": "GET",
+      "path": "/stun/get_boot_autostart"
+    },
+    {
+      "method": "GET",
       "path": "/stun/list_stun"
     },
     {
@@ -273,6 +277,10 @@
     {
       "method": "POST",
       "path": "/stun/save_stun"
+    },
+    {
+      "method": "POST",
+      "path": "/stun/set_boot_autostart"
     },
     {
       "method": "POST",

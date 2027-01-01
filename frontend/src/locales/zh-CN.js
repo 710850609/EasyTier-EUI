@@ -1211,6 +1211,12 @@ export default {
     unsaved: '未保存',
     unsavedSwitchTip: '当前配置有未保存的修改',
     configLoadFailed: '配置加载失败',
+    bootAutostartTitle: '开机自启',
+    bootAutostartHint: '开启后由系统服务在开机时运行，无需登录，自动恢复已启用的 STUN 配置；需要管理员权限',
+    bootAutostartEnabled: '已开启开机自启',
+    bootAutostartDisabled: '已关闭开机自启',
+    bootAutostartFailed: '设置开机自启失败',
+    bootAutostartReenableHint: '系统开机任务与当前程序路径不一致或未注册，请关闭后重新开启开机自启',
     dynv6: {
       domain: '域名',
       domainTip: '注册域名或是自定义其子域名',

@@ -1012,6 +1012,12 @@ export default {
     unsaved: 'Non enregistré',
     unsavedSwitchTip: 'La configuration actuelle contient des modifications non enregistrées',
     configLoadFailed: 'Échec du chargement de la configuration',
+    bootAutostartTitle: 'Démarrage automatique',
+    bootAutostartHint: 'Une fois activé, un service système s\'exécute au démarrage sans connexion et restaure automatiquement les profils STUN activés ; des privilèges administrateur sont requis',
+    bootAutostartEnabled: 'Démarrage automatique activé',
+    bootAutostartDisabled: 'Démarrage automatique désactivé',
+    bootAutostartFailed: 'Échec de la configuration du démarrage automatique',
+    bootAutostartReenableHint: 'La tâche de démarrage système est absente ou ne correspond pas au chemin actuel du programme ; désactivez puis réactivez le démarrage automatique',
     dynv6: {
       domain: 'Domaine',
       domainTip: 'Domaine enregistré ou sous-domaine personnalisé',

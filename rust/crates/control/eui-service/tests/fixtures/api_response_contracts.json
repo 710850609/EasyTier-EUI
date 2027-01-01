@@ -1,6 +1,6 @@
 {
   "source": "api.js",
-  "count": 75,
+  "count": 77,
   "offline_network": true,
   "cases": [
     {
@@ -727,6 +727,7 @@
           "platform": "string",
           "for_user": "bool",
           "is_docker": "bool",
+          "is_desktop": "bool",
           "log_level": "string",
           "et_version": "string",
           "et_log_level": "string",
@@ -921,6 +922,21 @@
     },
     {
       "method": "GET",
+      "path": "/stun/get_boot_autostart",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "supported": "bool",
+          "enabled": "bool",
+          "service_installed": "bool"
+        }
+      }
+    },
+    {
+      "method": "GET",
       "path": "/stun/list_stun",
       "expect": {
         "status": 200,
@@ -942,6 +958,18 @@
         "kind": "json",
         "code": 0,
         "data_type": "null"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/stun/set_boot_autostart",
+      "body": {"enabled": "invalid"},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 1,
+        "data_type": "string",
+        "data_non_empty": true
       }
     },
     {

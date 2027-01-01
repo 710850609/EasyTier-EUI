@@ -1012,6 +1012,12 @@ export default {
     unsaved: 'Nicht gespeichert',
     unsavedSwitchTip: 'Aktuelle Konfiguration hat ungespeicherte Änderungen',
     configLoadFailed: 'Konfiguration konnte nicht geladen werden',
+    bootAutostartTitle: 'Autostart beim Start',
+    bootAutostartHint: 'Wenn aktiviert, wird beim Start ein Systemdienst ohne Anmeldung ausgeführt und stellt aktivierte STUN-Profile automatisch wieder her; Administratorrechte erforderlich',
+    bootAutostartEnabled: 'Autostart aktiviert',
+    bootAutostartDisabled: 'Autostart deaktiviert',
+    bootAutostartFailed: 'Autostart konnte nicht konfiguriert werden',
+    bootAutostartReenableHint: 'Die Systemstart-Aufgabe fehlt oder passt nicht zum aktuellen Programmpfad; bitte Autostart aus- und wieder einschalten',
     dynv6: {
       domain: 'Domain',
       domainTip: 'Registrierte Domain oder benutzerdefinierte Subdomain',

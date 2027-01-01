@@ -12,7 +12,7 @@
 | Linux / WSL | 飞牛 fnOS `.fpk`：`x86_64`、`aarch64` 标准版 + 用户版（共 4 个） | 需 Linux + `fnpack`（签名）；Windows 原生当前不支持 |
 | Linux / WSL | OpenWrt：`x86_64` / `aarch64_generic` 的 24.10 `.ipk`、25.12 `.apk`；MIPS `mips_24kc` / `mipsel_24kc` `.ipk` | SDK 矩阵与 MIPS `build-std` 在 Linux 构建；本地 `package-openwrt.py` 还支持 armv7/riscv64/loongarch64 等已有二进制架构 |
 | Linux / WSL | Android APK：默认 `arm64-v8a`、`x86_64`；Android FFI `.so` | 需 JDK 17、Android SDK/NDK、`cargo-ndk` 与 FFI `.so`；可按工具链扩展 ABI |
-| **Windows** | Windows 桌面 `.zip`：`x86_64`（`EasyTier-EUI-windows-x86_64-<ver>.zip`） | 仅桌面壳，不生成 headless / NSIS / MSI；需 MSVC + Tauri CLI |
+| **Windows** | Windows 桌面 `.zip`：`x86_64`（`EasyTier-EUI-windows-x86_64-<ver>.zip`） | 仅桌面壳，不生成 headless / NSIS / MSI；需 MSVC + Tauri CLI；内含 `eui-boot-agent.exe` |
 | Windows | Android APK：默认 `arm64-v8a`、`x86_64` | 通过 Android NDK/Gradle 交叉编译，需 JDK 17、SDK/NDK、`cargo-ndk` 与已有 FFI `.so`/`--ffi-dir` |
 | **不可直接构建** | Linux 无头/桌面、fnOS `.fpk`、OpenWrt `.ipk/.apk` 的 Windows 原生交叉编译 | 当前脚本未接入 Windows 原生 Linux 交叉工具链，请使用 WSL/Linux；fnOS 需 Linux `fnpack` 签名 |
 | 不可直接构建 | macOS 桌面 `.app` / `.zip` | 必须在 macOS 主机构建；Linux/Windows 的 `package-desktop.py` 会拒绝 macOS target |
@@ -167,7 +167,7 @@ EUI_ANDROID_VERSION_CODE=2 # Android versionCode（兼容旧别名 EUI_VERSION_C
 | 目标 | 核心脚本 | 入口 | 主要产物 | 对应 workflow |
 |---|---|---|---|---|
 | Android | `package-android.py` | `package-android.sh` / `.cmd` | APK（arm64-v8a/x86_64）+ 兼容别名 | `rust-android.yml` |
-| Windows / macOS / Linux 桌面壳（唯一正式产物） | `package-desktop.py` | `package-desktop.sh` / `.cmd` | Windows `EasyTier-EUI-windows-x86_64-<ver>.zip`（`EasyTier-EUI/eui-desktop.exe` + `core/`）；macOS `EasyTier-EUI-macos-<arm64\|x64>-<ver>.zip`（顶层 `EasyTier-EUI.app`，内置 `Contents/Resources/core/`）；Linux `EasyTier-EUI-linux-<x86_64\|aarch64\|riscv64>-<ver>.tar.gz`（顶层 `EasyTier-EUI/`，含 `eui-desktop` + `core/`，固定 Ubuntu 22.04 / glibc 2.35 基线） | `rust-build.yml` |
+| Windows / macOS / Linux 桌面壳（唯一正式产物） | `package-desktop.py` | `package-desktop.sh` / `.cmd` | Windows `EasyTier-EUI-windows-x86_64-<ver>.zip`（`EasyTier-EUI/eui-desktop.exe` + `eui-boot-agent.exe` + `core/`）；macOS `EasyTier-EUI-macos-<arm64\|x64>-<ver>.zip`（顶层 `EasyTier-EUI.app`，含 `Contents/MacOS/eui-boot-agent` 与 `Contents/Resources/core/`）；Linux `EasyTier-EUI-linux-<x86_64\|aarch64\|riscv64>-<ver>.tar.gz`（顶层 `EasyTier-EUI/`，含 `eui-desktop` + `eui-boot-agent` + `core/`，固定 Ubuntu 22.04 / glibc 2.35 基线） | `rust-build.yml` |
 | Linux 无头 | `package-linux.py` | `package-linux.sh` / `.cmd` | 单一 musl 静态通用包：`EasyTier-EUI-linux-headless-<x86_64\|aarch64\|armv7\|riscv64>-<ver>.tar.gz`（含 `eui` + 内置 `core/`） | `rust-build.yml` |
 | 飞牛 fnOS | `package-fnos.py` | `package-fnos.sh` / `.cmd` | `EasyTier-EUI-fnos-<arch>-<ver>.fpk` / `EasyTier-EUI.User-fnos-<arch>-<ver>.fpk`（共享同一份相对路径前端） | `rust-fnos.yml` |
 | OpenWrt | `package-openwrt.py` | `package-openwrt.sh` / `.cmd` | `EasyTier-EUI_<ver>_<arch>.ipk`（内嵌前端）+ `EasyTier-EUI-luci-app-easytier-eui_*.ipk`（JS view）+ 可选 `EasyTier-EUI-app-meta-easytier-eui_*.ipk` | `rust-mips.yml` / `rust-openwrt.yml` / `rust-ci.yml` |
@@ -228,6 +228,11 @@ python3 tools/package/package-desktop.py --skip-build --bundle-dir path/to/bundl
 - 前端通过 `EUI_FRONTEND_DIST` + `EUI_REQUIRE_FRONTEND_EMBED=1` 内嵌进 `eui`，编译时启用
   `serve,core-host,embed-frontend,desktop` features（内嵌 `product_variant=desktop`）；
   产物统一命名并写入 `BUILD_INFO.txt` / `checksums.txt` / `artifact-sizes.json`；
+- 桌面版随主程序一起构建并打包 `eui-boot-agent`（`cargo build -p eui-boot-agent --release --no-default-features`），
+  也可用 `--agent-bin` 复用已有二进制；`--skip-build` 时从 target 目录查找或要求显式传入 `--agent-bin`。
+  产物结构：Windows zip 为 `EasyTier-EUI/eui-boot-agent.exe`，Linux tar.gz 为 `EasyTier-EUI/eui-boot-agent`，
+  macOS app 为 `EasyTier-EUI.app/Contents/MacOS/eui-boot-agent`；打包后校验文件存在、非空与可执行位；
+  绿色版移动目录后需在 STUN 页重新开启开机自启；
 - 默认按 `et_version` 下载对应平台的 EasyTier release zip，并一起打包 `easytier-core` / `easytier-cli`
   （Windows 另含 `Packet.dll`、`wintun.dll`、`WinDivert64.sys`，排除体积较大的 `easytier-web*`）；
   可用 `--et-core-dir` / `--et-zip`（或 `ET_CORE_DIR` / `ET_ZIP`）复用本地缓存，`--skip-et-core` 可显式关闭内置；
@@ -235,8 +240,8 @@ python3 tools/package/package-desktop.py --skip-build --bundle-dir path/to/bundl
 - Windows 不生成 NSIS/MSI 或 headless 包；仅输出绿化 zip
   `EasyTier-EUI-windows-x86_64-<ver>.zip`（`EasyTier-EUI/eui-desktop.exe` + `EasyTier-EUI/core/` + README + BUILD_INFO，
   不附带 `eui.exe`/`data/frontend`）。自更新下载该 zip，由生成的 `upgrade.bat` 等待旧进程退出后替换当前
-  可执行文件、同步 `_update/core/` 下的内置 core 并重启；`TAURI_WINDOWS_CERTIFICATE_THUMBPRINT` 非空时用
-  `signtool` 对 exe 做 Authenticode 签名（可用 `EUI_SIGNTOOL` 指定 signtool 路径），否则 `signing=unsigned-preview`；
+  可执行文件与 `eui-boot-agent.exe`、同步 `_update/core/` 下的内置 core 并重启；`TAURI_WINDOWS_CERTIFICATE_THUMBPRINT` 非空时用
+  `signtool` 对 exe 与 agent 做 Authenticode 签名（可用 `EUI_SIGNTOOL` 指定 signtool 路径），否则 `signing=unsigned-preview`；
 - macOS 不生成 DMG 或 headless 包；仅输出 `EasyTier-EUI-macos-<arm64|x64>-<ver>.zip`，
   顶层为 `EasyTier-EUI.app`，内置 core 通过 Tauri `bundle.resources` 放入 `Contents/Resources/core/`
   （在签名前拷贝，ad-hoc 预览签名与正式 Apple 签名均覆盖该目录）；使用
@@ -244,6 +249,7 @@ python3 tools/package/package-desktop.py --skip-build --bundle-dir path/to/bundl
   打包后立即 `ditto -x -k` 回环解压并校验可执行位、内置 core 与 `codesign --verify --deep --strict`。
   未配置 Apple 签名身份时自动执行 `codesign --force --deep --sign -`（ad-hoc）后再校验/打包，
   `BUILD_INFO` 标注 `signing=unsigned-preview`；配置 `APPLE_*` 时由 Tauri 使用正式签名/公证凭据；
+  打包脚本把 `eui-boot-agent` 放入 `EasyTier-EUI.app/Contents/MacOS/`，正式签名构建会重新 `codesign --deep`；
   桌面端优先读取 `<base>/core` 中用户安装/切换的 core，缺失时回退读取 `.app/Contents/Resources/core`；
 - macOS 自更新按桌面 variant 选择 `macos-<aarch64|x86_64>` 资产，下载 zip 后以 `ditto -x -k` 解压到应用同目录
   临时目录，校验可执行位与 `codesign --verify --deep --strict`，再由外部辅助脚本退出后整包替换
@@ -251,7 +257,7 @@ python3 tools/package/package-desktop.py --skip-build --bundle-dir path/to/bundl
 - Linux（`x86_64` / `aarch64` / `riscv64`）：固定 `ubuntu:22.04`（glibc 2.35）基线，不生成 deb/rpm/AppImage；
   x86_64/aarch64 在对应架构镜像内原生构建，riscv64 在 x86_64 镜像内使用固定 Ubuntu 22.04 riscv64
   sysroot 交叉编译（QEMU 仅用于构建 sysroot 阶段）；输出 `EasyTier-EUI-linux-<arch>-<ver>.tar.gz`，
-  顶层 `EasyTier-EUI/`（`eui-desktop` + `core/` + `README.txt` + `BUILD_INFO.txt`），并对归档做回环解压校验。
+  顶层 `EasyTier-EUI/`（`eui-desktop` + `eui-boot-agent` + `core/` + `README.txt` + `BUILD_INFO.txt`），并对归档做回环解压校验。
   打包脚本在构建前校验构建环境 `glibc == 2.35`，在打包前后强制校验 `eui-desktop` 动态符号最高
   `GLIBC_2.35`（`check_linux_binary.py --libc glibc`，基线固化不可覆盖，`--skip-build` 复用产物时同样执行）；
 - Release 资产键映射：`EasyTier-EUI-windows-x86_64-<ver>.zip` → `windows-x86_64`；
@@ -266,7 +272,7 @@ python3 tools/package/package-desktop.py --skip-build --bundle-dir path/to/bundl
   `platform=linux-musl` 兼容映射到无头包（选内置配置时合并后重打 tar.gz）。
   自更新按编译期 `product_variant=desktop|headless` 选资产：Linux 桌面只选 `linux-<arch>`，Linux 无头只选
   `linux-headless-<arch>`/`linux-musl-<arch>`，避免桌面与无头互相下载；Linux 桌面/无头都使用 tar.gz +
-  生成的 `upgrade.sh`（桌面替换 `eui-desktop` 并同步 `core/`，无头替换 `eui` 并同步 `core/`）；
+  生成的 `upgrade.sh`（桌面替换 `eui-desktop` 与 `eui-boot-agent` 并同步 `core/`，无头替换 `eui` 并同步 `core/`）；
   OpenWrt 由 opkg/apk 管理，应用内更新提示使用包管理器。
 
 ### Linux 无头（musl 静态，四架构）与 Linux 桌面（x86_64 / aarch64 / riscv64 glibc 2.35）
@@ -299,6 +305,7 @@ bash tools/ci/run-linux-desktop-2204.sh --target riscv64gc-unknown-linux-gnu --o
 - 默认按 `et_version` 下载对应平台 EasyTier core（Linux 为 musl 静态 `easytier-core` / `easytier-cli`），
   放入包内 `core/`（`--et-core-dir` / `--et-zip` 复用本地缓存，`--skip-et-core` 或 `EUI_BUNDLE_CORE=0` 关闭内置）。
   桌面与无头自更新均由生成的 `upgrade.sh` 同时替换主程序（`eui-desktop` / `eui`）并同步 `_update/core/`；
+  桌面版同时替换 `eui-boot-agent`；
   桌面版 `eui-desktop` 无参数重启，无头版 `eui` 以 `serve` 参数重启。
 - 无头 `eui serve` 启动后会在日志输出访问地址与终端二维码；默认监听 `127.0.0.1:5666`（端口被占用直接失败退出，需随机端口时显式设置 `EUI_PORT=0`），需要手机等局域网设备扫码访问时配置
   `EUI_HOST=0.0.0.0`（或 `eui.toml [server].host`）并注意访问密码与防火墙。桌面版默认监听 `127.0.0.1:5666`，
