@@ -11,6 +11,7 @@
   - OpenWrt / iStoreOS 采用 UDS-only 监听（不再监听 TCP 15666）、同源内嵌页面与 LuCI 全屏展示，由 LuCI 登录与 uhttpd Basic Auth 鉴权；设置页隐藏安全访问模块，服务未启动时显示极简错误提示
   - fnOS 生命周期由 Rust fn-service 接管，不再依赖 Python
   - Windows、macOS、Linux 桌面版关闭窗口后，兼顾后台运行与重新打开体验，逐级回收内存
+  - 新增 STUN 开机自启支持：Windows / macOS / Linux 桌面版提供系统级「开机自启」开关，由 `eui-boot-agent` 在开机时恢复已启用的 STUN 配置（需要管理员授权）；fnOS / OpenWrt / Docker / Linux 无头版仍按原有服务启动流程恢复已启用的 STUN；Android 暂不支持 STUN
 - 变更：内置 EasyTier 内核升级至 2.7.2
 - 变更：移除设置页关闭易组网按钮及对应关闭接口
 - 修复：子网 CIDR 恢复选择预设或自定义输入
@@ -42,6 +43,7 @@
   - OpenWrt / iStoreOS uses UDS-only listening (no longer listens on TCP 15666), same-origin embedded pages, and LuCI fullscreen display, authenticated by LuCI login and uhttpd Basic Auth; the security access section is hidden in settings, and a minimal error hint is shown when the service is not running
   - fnOS lifecycle is handled by Rust fn-service and no longer depends on Python
   - After closing the window, Windows, macOS, and Linux desktop apps keep background operation and reopen experience while gradually reclaiming memory
+  - Added STUN boot autostart support: Windows / macOS / Linux desktop editions provide a system-level "Boot Autostart" switch, with `eui-boot-agent` restoring enabled STUN profiles at boot (administrator authorization required); fnOS / OpenWrt / Docker / Linux headless editions keep restoring enabled STUN profiles through their existing service startup flow; Android does not support STUN yet
 - Changed: Built-in EasyTier core upgraded to 2.7.2
 - Changed: Removed the shutdown EasyTier-EUI button and its corresponding shutdown API from the settings page
 - Fixed: Subnet CIDR restored support for selecting presets or custom input
