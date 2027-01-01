@@ -410,7 +410,10 @@ def cargo_binary_path(bin_name, target=None, profile="release"):
     base = RUST_DIR / "target"
     if target:
         base = base / target
-    return base / profile / bin_name
+    name = bin_name
+    if target and "windows" in target and not name.endswith(".exe"):
+        name += ".exe"
+    return base / profile / name
 
 
 def cargo_build(

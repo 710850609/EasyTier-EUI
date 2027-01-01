@@ -120,8 +120,17 @@ pub fn installed_matches(spec: &BootServiceSpec) -> bool {
 }
 
 /// 判断系统任务文件/输出内容是否与给定注册参数一致。
-#[cfg(windows)]
+#[cfg(any(
+    windows,
+    target_os = "macos",
+    all(target_os = "linux", not(target_os = "android"))
+))]
 fn task_content_matches(content: &str, spec: &BootServiceSpec) -> bool {
+    task_content_matches_impl(content, spec)
+}
+
+#[cfg(windows)]
+fn task_content_matches_impl(content: &str, spec: &BootServiceSpec) -> bool {
     let haystack = content.to_lowercase();
     let contains_path = |path: &std::path::Path| {
         let raw = path.to_string_lossy();
@@ -134,22 +143,13 @@ fn task_content_matches(content: &str, spec: &BootServiceSpec) -> bool {
 }
 
 #[cfg(target_os = "macos")]
-fn task_content_matches(content: &str, spec: &BootServiceSpec) -> bool {
+fn task_content_matches_impl(content: &str, spec: &BootServiceSpec) -> bool {
     content == macos_plist(MACOS_LABEL, spec)
 }
 
 #[cfg(all(target_os = "linux", not(target_os = "android")))]
-fn task_content_matches(content: &str, spec: &BootServiceSpec) -> bool {
+fn task_content_matches_impl(content: &str, spec: &BootServiceSpec) -> bool {
     content == linux_unit(spec)
-}
-
-#[cfg(not(any(
-    windows,
-    target_os = "macos",
-    all(target_os = "linux", not(target_os = "android"))
-)))]
-fn task_content_matches(_content: &str, _spec: &BootServiceSpec) -> bool {
-    false
 }
 
 /// 以当前（应为已提权）进程身份注册开机任务。
@@ -314,17 +314,23 @@ fn systemd_quote(raw: &str) -> String {
     out
 }
 
-#[cfg(windows)]
+#[cfg(any(
+    windows,
+    target_os = "macos",
+    all(target_os = "linux", not(target_os = "android"))
+))]
 fn hidden_command(program: &str) -> std::process::Command {
-    use std::os::windows::process::CommandExt;
-    let mut cmd = std::process::Command::new(program);
-    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    cmd
-}
-
-#[cfg(not(windows))]
-fn hidden_command(program: &str) -> std::process::Command {
-    std::process::Command::new(program)
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut cmd = std::process::Command::new(program);
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        cmd
+    }
+    #[cfg(not(windows))]
+    {
+        std::process::Command::new(program)
+    }
 }
 
 #[cfg(any(
