@@ -98,6 +98,8 @@ pub struct ManagedProfile {
     #[serde(default)]
     pub zone_section: String,
     #[serde(default)]
+    pub zone_name: String,
+    #[serde(default)]
     pub rules: Vec<String>,
     #[serde(default)]
     pub forwards: Vec<String>,
@@ -435,14 +437,28 @@ pub fn prepare_for_profile_start(layout: &Layout, profile: &str) {
     }
 }
 
-fn assign_profile_ids(profiles: &[String]) -> BTreeMap<String, String> {
-    let mut used = BTreeSet::new();
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ProfileIdentity {
+    id: String,
+    zone_name: String,
+}
+
+fn assign_profile_identities(profiles: &[String]) -> BTreeMap<String, ProfileIdentity> {
+    let mut used_ids = BTreeSet::new();
+    let mut used_zones = BTreeSet::new();
     let mut out = BTreeMap::new();
     for profile in profiles {
-        let base = format!("eui_{:08x}", fnv1a64(&format!("id:{profile}")) as u32);
-        let id = unique_name(&used, &base, "_", 64);
-        used.insert(id.clone());
-        out.insert(profile.clone(), id);
+        let hash = fnv1a64(&format!("id:{profile}")) as u32;
+        let id_base = format!("eui_{hash:08x}");
+        let id = unique_name(&used_ids, &id_base, "_", 64);
+        used_ids.insert(id.clone());
+        // fw3（OpenWrt 21.02 及更早的 fw3）限制 zone name 最长 11 字节；
+        // UCI section 名可继续使用较长的 eui_<8hex>，而防火墙 zone name 使用
+        // eui<8hex>（11 字节），同时兼容 fw3 与 fw4。
+        let zone_base = format!("eui{hash:08x}");
+        let zone_name = unique_name(&used_zones, &zone_base, "", 11);
+        used_zones.insert(zone_name.clone());
+        out.insert(profile.clone(), ProfileIdentity { id, zone_name });
     }
     out
 }
@@ -450,6 +466,12 @@ fn assign_profile_ids(profiles: &[String]) -> BTreeMap<String, String> {
 fn safe_section(name: &str) -> bool {
     name.starts_with("eui_")
         && name.len() <= 96
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+fn safe_zone_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 11
         && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
@@ -601,11 +623,20 @@ fn uci_delete(backend: &dyn OpenWrtBackend, package: &str, section: &str) -> Res
         return Ok(());
     }
     let target = format!("{package}.{section}");
-    let args = ["-q", "delete", target.as_str()];
-    backend
-        .uci(&args)
-        .map(|_| ())
-        .map_err(|e| uci_failure(&args, e))
+    let args = ["delete", target.as_str()];
+    match backend.uci(&args) {
+        Ok(_) => Ok(()),
+        // 清理必须幂等：老版本/新版本的 uci 对不存在的 section 都返回非零，
+        // 且 stderr 为 "uci: Entry not found"（本地化差异用关键字匹配）。
+        Err(err) => {
+            let lower = err.to_ascii_lowercase();
+            if lower.contains("not found") || lower.contains("no such") {
+                Ok(())
+            } else {
+                Err(uci_failure(&args, err))
+            }
+        }
+    }
 }
 
 fn uci_set(backend: &dyn OpenWrtBackend, key: &str, value: &str) -> Result<(), String> {
@@ -659,14 +690,18 @@ fn write_zone_section(
     backend: &dyn OpenWrtBackend,
     tracker: &mut ApplyTracker,
     section: &str,
+    zone_name: &str,
     network_section: &str,
 ) -> Result<(), String> {
     if !safe_section(section) {
         return Err(format!("非法防火墙 zone section 名: {section}"));
     }
+    if !safe_zone_name(zone_name) {
+        return Err(format!("非法防火墙 zone 名: {zone_name}"));
+    }
     tracker.created_firewall.push(section.to_string());
     uci_set(backend, &format!("firewall.{section}"), "zone")?;
-    uci_set(backend, &format!("firewall.{section}.name"), section)?;
+    uci_set(backend, &format!("firewall.{section}.name"), zone_name)?;
     uci_add_list(
         backend,
         &format!("firewall.{section}.network"),
@@ -788,9 +823,9 @@ fn build_desired_profiles(
     zones: &BTreeSet<String>,
 ) -> (Vec<DesiredProfile>, Vec<String>) {
     let files = list_profile_files(layout);
-    let ids = assign_profile_ids(&files);
+    let identities = assign_profile_identities(&files);
     let mut warnings: Vec<String> = Vec::new();
-    let mut basic: Vec<(String, String, String, DocumentMut)> = Vec::new();
+    let mut basic: Vec<(String, ProfileIdentity, String, DocumentMut)> = Vec::new();
     for profile in &files {
         if !running.contains(profile) {
             continue;
@@ -798,11 +833,11 @@ fn build_desired_profiles(
         let Some(device) = dev_plan.names.get(profile).cloned() else {
             continue;
         };
-        let Some(id) = ids.get(profile).cloned() else {
+        let Some(identity) = identities.get(profile).cloned() else {
             continue;
         };
         match parse_profile_doc(layout, profile) {
-            Ok(doc) => basic.push((profile.clone(), id, device, doc)),
+            Ok(doc) => basic.push((profile.clone(), identity, device, doc)),
             Err(err) => warnings.push(err),
         }
     }
@@ -812,7 +847,9 @@ fn build_desired_profiles(
     let mut used_rules: BTreeSet<(FirewallProto, u16)> = BTreeSet::new();
     let mut desired = Vec::new();
 
-    for (profile, id, device, doc) in basic {
+    for (profile, identity, device, doc) in basic {
+        let id = identity.id;
+        let zone_name = identity.zone_name;
         let mut rules: Vec<RuleDesired> = Vec::new();
         let public_listeners: BTreeSet<(FirewallProto, u16)> = profile_listeners(&doc)
             .iter()
@@ -857,7 +894,7 @@ fn build_desired_profiles(
                 return;
             }
             if !exists || !dest_exists {
-                let zone_name = if !exists {
+                let missing_zone = if !exists {
                     if src == "lan" {
                         "lan"
                     } else {
@@ -869,7 +906,7 @@ fn build_desired_profiles(
                     "wan"
                 };
                 warnings.push(format!(
-                    "{profile}: 缺少 {zone_name} 防火墙区域，跳过访问控制规则"
+                    "{profile}: 缺少 {missing_zone} 防火墙区域，跳过访问控制规则"
                 ));
                 return;
             }
@@ -879,10 +916,10 @@ fn build_desired_profiles(
                 dest: dest.to_string(),
             });
         };
-        add_forward(access.lan_to_et, "lan2et", "lan", &id);
-        add_forward(access.et_to_lan, "et2lan", &id, "lan");
-        add_forward(access.et_to_wan, "et2wan", &id, "wan");
-        add_forward(access.wan_to_et, "wan2et", "wan", &id);
+        add_forward(access.lan_to_et, "lan2et", "lan", &zone_name);
+        add_forward(access.et_to_lan, "et2lan", &zone_name, "lan");
+        add_forward(access.et_to_wan, "et2wan", &zone_name, "wan");
+        add_forward(access.wan_to_et, "wan2et", "wan", &zone_name);
 
         rules.sort_by(|a, b| a.name.cmp(&b.name));
         forwards.sort_by(|a, b| a.name.cmp(&b.name));
@@ -891,6 +928,7 @@ fn build_desired_profiles(
             device: device.clone(),
             network_section: id.clone(),
             zone_section: id.clone(),
+            zone_name,
             rules: rules.iter().map(|r| r.name.clone()).collect(),
             forwards: forwards.iter().map(|f| f.name.clone()).collect(),
             unknown: BTreeMap::new(),
@@ -968,13 +1006,14 @@ fn reconcile_inner(
 
     let mut changed_network = false;
     let mut changed_firewall = false;
+    let mut removed_profiles: BTreeSet<String> = BTreeSet::new();
     let mut tracker = ApplyTracker {
         created_network: Vec::new(),
         created_firewall: Vec::new(),
     };
 
     let apply_result: Result<(), String> = (|| {
-        // 1. 删除不再需要的旧 profile、id/device 变化的旧记录或失败后的全部旧记录。
+        // 1. 删除不再需要的旧 profile、id/device/zone 名变化的旧记录或失败后的全部旧记录。
         for (profile, record) in &cfg.managed.profiles {
             let replace = had_error
                 || match desired_map.get(profile) {
@@ -984,18 +1023,20 @@ fn reconcile_inner(
                             || item.record.device != record.device
                             || item.record.network_section != record.network_section
                             || item.record.zone_section != record.zone_section
+                            || item.record.zone_name != record.zone_name
                     }
                 };
             if replace {
                 let (net, fw) = delete_managed_profile(backend, record)?;
                 changed_network |= net;
                 changed_firewall |= fw;
+                removed_profiles.insert(profile.clone());
             }
         }
 
         // 2. 针对保留的 profile 删除过期规则/转发。
         for item in &desired {
-            let old = if had_error {
+            let old = if had_error || removed_profiles.contains(&item.profile) {
                 None
             } else {
                 cfg.managed
@@ -1025,7 +1066,7 @@ fn reconcile_inner(
 
         // 3. 写入新增/变更的接口、zone、规则与转发。
         for item in &desired {
-            let old = if had_error {
+            let old = if had_error || removed_profiles.contains(&item.profile) {
                 None
             } else {
                 cfg.managed.profiles.get(&item.profile)
@@ -1036,6 +1077,7 @@ fn reconcile_inner(
                         && old.device == item.record.device
                         && old.network_section == item.record.network_section
                         && old.zone_section == item.record.zone_section
+                        && old.zone_name == item.record.zone_name
                 })
                 .unwrap_or(false);
             if !unchanged_base {
@@ -1049,6 +1091,7 @@ fn reconcile_inner(
                     backend,
                     &mut tracker,
                     &item.record.zone_section,
+                    &item.record.zone_name,
                     &item.record.network_section,
                 )?;
                 changed_network = true;
@@ -1175,12 +1218,18 @@ fn status_for_cfg(cfg: &IntegrationConfig, supported: bool, running: &BTreeSet<S
                 .iter()
                 .filter(|warning| warning.starts_with(&prefix))
                 .collect();
+            let zone_label = if record.zone_name.is_empty() {
+                &record.zone_section
+            } else {
+                &record.zone_name
+            };
             json!({
                 "profile": profile,
                 "id": record.id,
                 "device": record.device,
                 "interface": record.network_section,
-                "zone": record.zone_section,
+                "zone": zone_label,
+                "zone_section": record.zone_section,
                 "running": running.contains(profile),
                 "warnings": profile_warnings,
             })
@@ -1535,6 +1584,46 @@ mod tests {
     }
 
     #[test]
+    fn profile_identities_keep_zone_names_fw3_safe_and_unique() {
+        let profiles: Vec<String> = (0..128)
+            .map(|i| {
+                if i % 2 == 0 {
+                    format!("中文 配置 {i}.toml")
+                } else {
+                    format!("profile-{i}.toml")
+                }
+            })
+            .collect();
+        let identities = assign_profile_identities(&profiles);
+        let mut ids = BTreeSet::new();
+        let mut zones = BTreeSet::new();
+        for profile in &profiles {
+            let identity = &identities[profile];
+            assert!(identity.id.starts_with("eui_"));
+            assert!(identity.zone_name.starts_with("eui"));
+            assert!(identity.zone_name.len() <= 11);
+            assert!(safe_section(&identity.id));
+            assert!(safe_zone_name(&identity.zone_name));
+            assert!(ids.insert(identity.id.clone()));
+            assert!(zones.insert(identity.zone_name.clone()));
+        }
+        // 确定性：相同输入再次分配得到相同结果
+        assert_eq!(assign_profile_identities(&profiles), identities);
+        // 冲突时也要保持 ≤ 11 字节
+        let mut used = BTreeSet::new();
+        used.insert("eui12345678".to_string());
+        let collision = unique_name(&used, "eui12345678", "", 11);
+        assert_eq!(collision.len(), 11);
+        assert!(safe_zone_name(&collision));
+        assert_ne!(collision, "eui12345678");
+        let mut used2 = BTreeSet::new();
+        used2.insert("eui_12345678".to_string());
+        let id_collision = unique_name(&used2, "eui_12345678", "_", 64);
+        assert!(safe_section(&id_collision));
+        assert_ne!(id_collision, "eui_12345678");
+    }
+
+    #[test]
     fn listener_parser_filters_private_and_management_ports() {
         assert_eq!(
             parse_listener_for_firewall("tcp://0.0.0.0:11010"),
@@ -1619,8 +1708,29 @@ mod tests {
         assert_eq!(saved.managed.profiles.len(), 2);
         let a = &saved.managed.profiles["a.toml"];
         assert!(a.device.starts_with("eu"));
-        assert!(a.forwards.iter().any(|f| f.ends_with("_lan2et")));
+        assert!(a.zone_name.starts_with("eui"));
+        assert!(a.zone_name.len() <= 11);
+        assert_ne!(a.zone_name, a.id);
+        assert!(calls
+            .iter()
+            .any(|c| c == &format!("uci set firewall.{}.name={}", a.id, a.zone_name)));
+        let lan_forward = a
+            .forwards
+            .iter()
+            .find(|f| f.ends_with("_lan2et"))
+            .expect("lan_to_et forward");
+        assert!(calls
+            .iter()
+            .any(|c| c == &format!("uci set firewall.{lan_forward}.dest={}", a.zone_name)));
         assert!(a.forwards.iter().any(|f| f.ends_with("_et2wan")));
+        let zone_names: BTreeSet<&str> = saved
+            .managed
+            .profiles
+            .values()
+            .map(|p| p.zone_name.as_str())
+            .collect();
+        assert_eq!(zone_names.len(), saved.managed.profiles.len());
+        assert!(zone_names.iter().all(|z| z.len() <= 11));
         // a.toml 与 b.toml 共用 tcp:11010，全局只生成一条规则
         let tcp_rules: usize = saved
             .managed
@@ -1742,6 +1852,105 @@ mod tests {
     }
 
     #[test]
+    fn delete_missing_sections_is_idempotent_and_other_errors_are_reported() {
+        #[derive(Default)]
+        struct DeleteBackend {
+            message: String,
+        }
+        impl OpenWrtBackend for DeleteBackend {
+            fn uci(&self, args: &[&str]) -> Result<String, String> {
+                if args.first() == Some(&"delete") {
+                    Err(self.message.clone())
+                } else {
+                    Ok(String::new())
+                }
+            }
+            fn reload_network(&self) -> Result<(), String> {
+                Ok(())
+            }
+            fn reload_firewall(&self) -> Result<(), String> {
+                Ok(())
+            }
+        }
+        let missing = DeleteBackend {
+            message: "uci: Entry not found".into(),
+        };
+        assert!(uci_delete(&missing, "firewall", "eui_missing").is_ok());
+        let failed = DeleteBackend {
+            message: "uci: I/O error".into(),
+        };
+        assert!(uci_delete(&failed, "firewall", "eui_missing").is_err());
+    }
+
+    #[test]
+    fn reconcile_recreates_rules_and_forwards_when_device_changes() {
+        let layout = temp_layout("device-change");
+        write_profile(
+            &layout,
+            "a.toml",
+            "listeners = [\"tcp://0.0.0.0:11010\"]\n[flags]\ndev_name = \"tun0\"\n",
+        );
+        let cfg_path = config_path(&layout);
+        let mut cfg = IntegrationConfig::default();
+        cfg.profiles.insert(
+            "a.toml".into(),
+            ProfileSettings {
+                access: AccessControl {
+                    lan_to_et: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        );
+        cfg.save(&cfg_path).unwrap();
+        let running: BTreeSet<String> = ["a.toml".to_string()].into_iter().collect();
+        let backend = FakeBackend::with_zones(&["lan", "wan"]);
+        assert_eq!(
+            reconcile_with_backend(&layout, &running, &backend).error,
+            None
+        );
+        let saved = IntegrationConfig::load(&cfg_path).unwrap();
+        let id = saved.managed.profiles["a.toml"].id.clone();
+        let zone_name = saved.managed.profiles["a.toml"].zone_name.clone();
+        let rule = saved.managed.profiles["a.toml"].rules[0].clone();
+        let forward = saved.managed.profiles["a.toml"].forwards[0].clone();
+
+        write_profile(
+            &layout,
+            "a.toml",
+            "listeners = [\"tcp://0.0.0.0:11010\"]\n[flags]\ndev_name = \"tun1\"\n",
+        );
+        let backend2 = FakeBackend::with_zones(&["lan", "wan"]);
+        assert_eq!(
+            reconcile_with_backend(&layout, &running, &backend2).error,
+            None
+        );
+        let calls = backend2.calls();
+        assert!(calls
+            .iter()
+            .any(|c| c.contains(&format!("delete network.{id}"))));
+        assert!(calls
+            .iter()
+            .any(|c| c.contains(&format!("delete firewall.{id}"))));
+        assert!(calls
+            .iter()
+            .any(|c| c.contains(&format!("uci set network.{id}.device=tun1"))));
+        assert!(calls
+            .iter()
+            .any(|c| c.contains(&format!("uci set firewall.{id}.name={zone_name}"))));
+        assert!(calls
+            .iter()
+            .any(|c| c.contains(&format!("uci set firewall.{rule}.dest_port=11010"))));
+        assert!(calls
+            .iter()
+            .any(|c| c.contains(&format!("uci set firewall.{forward}=forwarding"))));
+        let saved2 = IntegrationConfig::load(&cfg_path).unwrap();
+        assert_eq!(saved2.managed.profiles["a.toml"].device, "tun1");
+        assert_eq!(saved2.managed.profiles["a.toml"].zone_name, zone_name);
+        cleanup_dir(&layout);
+    }
+
+    #[test]
     fn reconcile_stop_rename_and_stale_manifest_cleanup() {
         let layout = temp_layout("lifecycle");
         write_profile(
@@ -1814,6 +2023,7 @@ mod tests {
                 device: "eudeadbeef".into(),
                 network_section: "eui_deadbeef".into(),
                 zone_section: "eui_deadbeef".into(),
+                zone_name: "euideadbeef".into(),
                 rules: vec!["eui_deadbeef_tcp_11010".into()],
                 forwards: vec!["eui_deadbeef_lan2et".into()],
                 unknown: BTreeMap::new(),

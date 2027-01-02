@@ -31,7 +31,7 @@
 - 优化：Android 支持同端口切换 HTTP/HTTPS，重启失败时自动回滚
 - 修复：停止全部组网时同时停止所有 STUN，避免残留后台进程；OpenWrt / iStoreOS 服务停止与卸载时完整停止组网和 STUN，启动时恢复自启组网与已启用 STUN；Linux 无头版、Docker 与无头服务启动时恢复自启组网与已启用 STUN，桌面版启动时仅执行开机任务（STUN），桌面托盘停止组网等待清理完成后再退出
 - 优化：Android 移除无效的 STUN 自启尝试
-- 新增：OpenWrt / ImmortalWrt / iStoreOS 自动网络集成：为运行中的组网自动分配唯一 TUN 设备名并维护独立 netifd 接口与防火墙区域，放行公网监听端口，提供每个配置独立的 LAN→EasyTier、EasyTier→LAN、EasyTier→WAN、WAN→EasyTier 访问控制（默认全部关闭，WAN→EasyTier 带风险提示）；设置页提供总开关，自有配置与托管清单位于数据目录，仅操作自身 `eui_` UCI 配置；停止/卸载时清理并重载 network/firewall，新增 `eui openwrt-cleanup` 兜底；不包含通断检测（ping 监控/自动重启）
+- 新增：OpenWrt / ImmortalWrt / iStoreOS 自动网络集成：为运行中的组网自动分配唯一 TUN 设备名并维护独立 netifd 接口与防火墙区域，放行公网监听端口，提供每个配置独立的 LAN→EasyTier、EasyTier→LAN、EasyTier→WAN、WAN→EasyTier 访问控制（默认全部关闭，WAN→EasyTier 带风险提示）；设置页提供总开关，自有配置与托管清单位于数据目录，仅操作自身 `eui_` UCI 配置；停止/卸载时清理并重载 network/firewall，新增 `eui openwrt-cleanup` 兜底；不包含通断检测（ping 监控/自动重启）；兼容 fw3/fw4（防火墙 zone 名限制 11 字节、删除缺失 section 幂等、配置变更时完整重建规则/转发）
 
 ---
 
@@ -64,7 +64,7 @@
 - Improved: Android supports switching between HTTP/HTTPS on the same port and automatically rolls back on restart failure
 - Fixed: Stopping all networks now also stops all STUN processes to avoid leftover background processes; OpenWrt / iStoreOS service stop and uninstall now fully stop networks and STUN, and service start restores autostart networks and enabled STUN; Linux headless, Docker, and headless services restore autostart networks and enabled STUN on startup, the desktop app runs only boot tasks (STUN) on startup, and the desktop tray waits for cleanup to finish before exiting
 - Improved: Removed the ineffective STUN startup attempt on Android
-- Added: OpenWrt / ImmortalWrt / iStoreOS automatic network integration: assigns a unique TUN device name and maintains an independent netifd interface and firewall zone for running profiles, allows public listener ports, and provides per-profile LAN→EasyTier, EasyTier→LAN, EasyTier→WAN, and WAN→EasyTier access controls (all off by default, with a risk warning for WAN→EasyTier); includes a master switch in Settings, stores its own config and managed manifest in the data directory, and only touches its own `eui_` UCI configuration; cleans up and reloads network/firewall on stop/uninstall, with `eui openwrt-cleanup` as a fallback; does not include connectivity checks (ping monitoring/auto-restart)
+- Added: OpenWrt / ImmortalWrt / iStoreOS automatic network integration: assigns a unique TUN device name and maintains an independent netifd interface and firewall zone for running profiles, allows public listener ports, and provides per-profile LAN→EasyTier, EasyTier→LAN, EasyTier→WAN, and WAN→EasyTier access controls (all off by default, with a risk warning for WAN→EasyTier); includes a master switch in Settings, stores its own config and managed manifest in the data directory, and only touches its own `eui_` UCI configuration; cleans up and reloads network/firewall on stop/uninstall, with `eui openwrt-cleanup` as a fallback; does not include connectivity checks (ping monitoring/auto-restart); supports both fw3 and fw4 (11-byte firewall zone names, idempotent deletion of missing sections, and full rule/forwarding rebuild on config changes)
 
 ## 3.0
 - 新增：新增配置项：自动获取公网IPv6、共享公网IPv6子网、公网IPv6子网前缀

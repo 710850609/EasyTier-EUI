@@ -53,6 +53,7 @@
         "device": "euab12cd34",
         "network_section": "eui_ab12cd34",
         "zone_section": "eui_ab12cd34",
+        "zone_name": "euiab12cd34",
         "rules": ["eui_ab12cd34_tcp_11010"],
         "forwards": ["eui_ab12cd34_lan2et"]
       }
@@ -69,7 +70,9 @@
 
 ## 4. profile 标识与 TUN 设备名
 
-- profile 名可含中文/空格/特殊字符：`id` 为确定性 FNV-1a 哈希生成的 `eui_<8hex>`，碰撞时追加短后缀；UCI netifd/zone section 名与 zone name 均使用该 `id`。
+- profile 名可含中文/空格/特殊字符：`id` 为确定性 FNV-1a 哈希生成的 `eui_<8hex>`，碰撞时追加短后缀；用作 netifd 接口 section 与防火墙 zone section 名。
+- 防火墙 zone `option name` 使用独立的 `eui<8hex>`（3 字母 + 8 位十六进制，共 11 字节；碰撞时保持 ≤ 11 字节并稳定去重），并记录在 manifest 的 `zone_name` 中。原因是 fw3（OpenWrt 21.02 及更早的 fw3）受 iptables 链名长度限制，要求 zone name ≤ 11 字节；fw4（22.03+）可接受更长名称，但统一使用短名可同时兼容 fw3/fw4。forwarding 的 `src`/`dest` 引用 zone name，规则/section 名仍使用 `id`。
+- 兼容范围：OpenWrt 22.03+（fw4，正式支持矩阵）与 iStoreOS 21.02+（fw3 或 fw4）；netifd `option device` 自 OpenWrt 21.02 起支持，19.07 及更早（仅 `ifname`）不在支持范围。UCI 写入使用 fw3/fw4 共用语法（`list network`、`zone`/`rule`/`forwarding`），reload 均通过 `/etc/init.d/network reload` 与 `/etc/init.d/firewall reload`，不直接调用 `fw3`/`fw4` 命令；删除不存在的 section 视为幂等成功，兼容各版本 `uci delete` 对缺失 section 返回非零的行为。
 - `dev_name`：
   - 有效（长度 ≤ 15、合法字符集）且当前无冲突的自定义值保留；
   - 空、重复、非法或过长时生成确定性的 `eu<8hex>`（必要时加后缀），并原子写回 profile TOML 的 `flags.dev_name`；
@@ -82,7 +85,7 @@
 ### 5.1 网络接口（`network`）
 
 ```text
-config interface 'eui_<id>'
+config interface 'eui_<8hex>'
     option proto 'none'
     option device '<dev_name>'
 ```
@@ -90,9 +93,9 @@ config interface 'eui_<id>'
 ### 5.2 防火墙区域（`firewall`）
 
 ```text
-config zone 'eui_<id>'
-    option name 'eui_<id>'
-    list network 'eui_<id>'
+config zone 'eui_<8hex>'
+    option name 'eui<8hex>'
+    list network 'eui_<8hex>'
     option input 'ACCEPT'
     option output 'ACCEPT'
     option forward 'ACCEPT'
@@ -115,10 +118,10 @@ config zone 'eui_<id>'
 
 | 开关 | forwarding | 说明 |
 |---|---|---|
-| `lan_to_et` | `src=lan`, `dest=eui_<id>` | 局域网 → EasyTier |
-| `et_to_lan` | `src=eui_<id>`, `dest=lan` | EasyTier → 局域网 |
-| `et_to_wan` | `src=eui_<id>`, `dest=wan` | EasyTier → 广域网 |
-| `wan_to_et` | `src=wan`, `dest=eui_<id>` | 广域网 → EasyTier（UI 带风险提示） |
+| `lan_to_et` | `src=lan`, `dest=<zone_name>` | 局域网 → EasyTier |
+| `et_to_lan` | `src=<zone_name>`, `dest=lan` | EasyTier → 局域网 |
+| `et_to_wan` | `src=<zone_name>`, `dest=wan` | EasyTier → 广域网 |
+| `wan_to_et` | `src=wan`, `dest=<zone_name>` | 广域网 → EasyTier（UI 带风险提示） |
 
 - section 名为 `eui_<id>_<suffix>`；依赖的 `lan`/`wan` 区域缺失时记录 warning 并跳过。
 - profile 之间默认隔离，不生成跨 profile 转发。
@@ -156,6 +159,8 @@ config zone 'eui_<id>'
 - Rust 单元测试（`eui-service/src/openwrt.rs`）：
   - 默认值/未知字段保留/原子写；
   - `dev_name` 稳定、唯一、长度 ≤ 15、非 ASCII profile 名、`no_tun` 跳过；
+  - profile `id` 与 zone name 稳定、唯一，zone name ≤ 11 字节（兼容 fw3），forwarding 引用 zone name；
+  - 删除不存在 section 幂等；device/zone 变化或旧 manifest 升级时重建规则与转发；
   - listener 解析与过滤（公网/通配/私网/回环/管理协议/非法端口）；
   - reconcile 新增 interface/zone/rule/forward、跨 profile 规则去重、幂等（无变化不 commit/reload）；
   - 缺少 lan/wan 不生成无效引用；
