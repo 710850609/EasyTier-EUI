@@ -1,7 +1,7 @@
 //! `eui-desktop` 桌面壳（Tauri 2）。
 //!
 //! 职责（对齐 `docs/plans/rust/05-gui-desktop.md` §3）：
-//! - 托盘菜单：显示窗口 / 停止组网并退出 / 开机自启动 / 退出 UI；
+//! - 托盘菜单：打开界面 / 停止组网并退出 / 退出 UI；
 //! - 启动时直接链接 `eui` 库，在进程内启动 `127.0.0.1:5666` HTTP 服务（可用 `EUI_DESKTOP_HTTP_PORT` /
 //!   `EUI_DESKTOP_HTTP_HOST` 覆盖；固定端口被占用时回退随机端口），窗口加载该地址；不再派生 `eui serve` 子进程、不解析 stdout；
 //! - 关闭窗口隐藏到托盘（不等于退出核心），显式退出时回收 `eui serve` 子进程；
@@ -17,12 +17,12 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use eui::serve::{RunningServer, ServeOptions};
-use tauri::menu::{CheckMenuItem, Menu, MenuItem};
+use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{Manager, RunEvent, WindowEvent, Wry};
+use tauri::{Manager, RunEvent, WindowEvent};
 
 #[cfg(windows)]
-const AUTOSTART_NAME: &str = "EasyTier-EUI";
+const LEGACY_AUTOSTART_NAME: &str = "EasyTier-EUI";
 const WINDOW_LABEL: &str = "main";
 const IDLE_NAVIGATE_AFTER: Duration = Duration::from_secs(30);
 const IDLE_DESTROY_AFTER: Duration = Duration::from_secs(5 * 60);
@@ -143,10 +143,6 @@ impl ServerState {
             }
         }
     }
-}
-
-struct AutostartItem {
-    item: CheckMenuItem<Wry>,
 }
 
 #[derive(Default)]
@@ -901,154 +897,77 @@ fn show_main_window(app: &tauri::AppHandle) {
     }
 }
 
-// ── 开机自启动（Windows 注册表 / macOS LaunchAgent / Linux .desktop）──────────
+// ── 旧版用户会话自启动清理 ─────────────────────────────────────────────────────
 
-fn current_exe_path() -> String {
-    std::env::current_exe()
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_default()
-}
-
+/// 移除旧版托盘“开机自启动”遗留的用户会话级自启动项。
+///
+/// STUN 页已提供独立的系统级“开机自启”（`eui-boot-agent`），桌面 UI 不再随登录自动启动；
+/// 这里仅清理旧版本注册过的本应用自启动项，不触碰系统级 boot agent 任务。
 #[cfg(windows)]
-fn is_autostart_enabled() -> bool {
+fn cleanup_legacy_autostart() {
     use std::os::windows::process::CommandExt;
     let mut cmd = Command::new("reg");
     cmd.args([
-        "query",
+        "delete",
         r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
         "/v",
-        AUTOSTART_NAME,
+        LEGACY_AUTOSTART_NAME,
+        "/f",
     ]);
     cmd.creation_flags(0x0800_0000);
-    cmd.output().map(|o| o.status.success()).unwrap_or(false)
-}
-
-#[cfg(windows)]
-fn set_autostart(enabled: bool) -> std::io::Result<()> {
-    use std::os::windows::process::CommandExt;
-    let mut cmd = Command::new("reg");
-    if enabled {
-        let value = format!("\"{}\"", current_exe_path());
-        cmd.args([
-            "add",
-            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
-            "/v",
-            AUTOSTART_NAME,
-            "/t",
-            "REG_SZ",
-            "/d",
-            &value,
-            "/f",
-        ]);
-    } else {
-        cmd.args([
-            "delete",
-            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
-            "/v",
-            AUTOSTART_NAME,
-            "/f",
-        ]);
-    }
-    cmd.creation_flags(0x0800_0000);
-    let status = cmd.status()?;
-    if status.success() || !enabled {
-        Ok(())
-    } else {
-        Err(std::io::Error::other("autostart registry command failed"))
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn autostart_plist_path() -> PathBuf {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
-    home.join("Library")
-        .join("LaunchAgents")
-        .join("com.easytier.eui.desktop.plist")
-}
-
-#[cfg(target_os = "macos")]
-fn is_autostart_enabled() -> bool {
-    autostart_plist_path().exists()
-}
-
-#[cfg(target_os = "macos")]
-fn set_autostart(enabled: bool) -> std::io::Result<()> {
-    let path = autostart_plist_path();
-    if enabled {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
+    match cmd.output() {
+        Ok(out) if out.status.success() => {
+            tracing::info!("[eui-desktop] 已清理旧版开机自启动注册表项");
         }
-        let exe = current_exe_path();
-        let plist = format!(
-            r#"<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>com.easytier.eui.desktop</string>
-  <key>ProgramArguments</key><array><string>{exe}</string></array>
-  <key>RunAtLoad</key><true/>
-</dict></plist>
-"#
+        Ok(_) => {}
+        Err(err) => tracing::warn!("[eui-desktop] 清理旧版开机自启动失败: {err}"),
+    }
+}
+
+#[cfg(not(windows))]
+fn cleanup_legacy_autostart_path(path: &Path) {
+    match std::fs::remove_file(path) {
+        Ok(()) => tracing::info!("[eui-desktop] 已清理旧版开机自启动文件: {}", path.display()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+        Err(err) => tracing::warn!(
+            "[eui-desktop] 清理旧版开机自启动文件失败 {}: {err}",
+            path.display()
+        ),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn cleanup_legacy_autostart() {
+    if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+        cleanup_legacy_autostart_path(
+            &home
+                .join("Library")
+                .join("LaunchAgents")
+                .join("com.easytier.eui.desktop.plist"),
         );
-        std::fs::write(path, plist)
-    } else if path.exists() {
-        std::fs::remove_file(path)
-    } else {
-        Ok(())
     }
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
-fn autostart_desktop_path() -> PathBuf {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
-    home.join(".config")
-        .join("autostart")
-        .join("easytier-eui.desktop")
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-fn is_autostart_enabled() -> bool {
-    autostart_desktop_path().exists()
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-fn set_autostart(enabled: bool) -> std::io::Result<()> {
-    let path = autostart_desktop_path();
-    if enabled {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let exe = current_exe_path();
-        let content = format!(
-            "[Desktop Entry]\nType=Application\nName=EasyTier-EUI\nExec=\"{exe}\"\nX-GNOME-Autostart-enabled=true\n"
+fn cleanup_legacy_autostart() {
+    if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+        cleanup_legacy_autostart_path(
+            &home
+                .join(".config")
+                .join("autostart")
+                .join("easytier-eui.desktop"),
         );
-        std::fs::write(path, content)
-    } else if path.exists() {
-        std::fs::remove_file(path)
-    } else {
-        Ok(())
     }
 }
+
+#[cfg(not(any(unix, windows)))]
+fn cleanup_legacy_autostart() {}
 
 fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "打开界面", true, None::<&str>)?;
     let stop_exit = MenuItem::with_id(app, "stop_exit", "停止组网并退出", true, None::<&str>)?;
-    let autostart = CheckMenuItem::with_id(
-        app,
-        "autostart",
-        "开机自启动",
-        true,
-        is_autostart_enabled(),
-        None::<&str>,
-    )?;
     let quit = MenuItem::with_id(app, "quit", "退出 UI", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &stop_exit, &autostart, &quit])?;
-    app.manage(AutostartItem {
-        item: autostart.clone(),
-    });
+    let menu = Menu::with_items(app, &[&show, &stop_exit, &quit])?;
 
     let mut builder = TrayIconBuilder::with_id("main-tray")
         .menu(&menu)
@@ -1064,17 +983,6 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
                     state.cancel();
                 }
                 app.exit(0);
-            }
-            "autostart" => {
-                if let Some(state) = app.try_state::<AutostartItem>() {
-                    // Tauri/muda's CheckMenuItem 已在点击时自动翻转选中状态，
-                    // 这里直接以当前状态作为目标状态，避免再次取反导致“点了没反应”。
-                    let enabled = state.item.is_checked().unwrap_or(false);
-                    if let Err(err) = set_autostart(enabled) {
-                        tracing::warn!("[eui-desktop] 设置开机自启动失败: {err}");
-                        let _ = state.item.set_checked(!enabled);
-                    }
-                }
             }
             "quit" => {
                 if let Some(state) = app.try_state::<ServerState>() {
@@ -1186,6 +1094,7 @@ pub fn run() {
             app.manage(ServerState::new(server, core_host, addr));
             let app_handle = app.handle().clone();
             app.manage(WindowState::new(url.clone(), &app_handle));
+            cleanup_legacy_autostart();
             setup_tray(app)?;
             eui::lifecycle_cli::spawn_start_boot_tasks(startup_layout);
             if force_browser_fallback() {

@@ -32,7 +32,7 @@
 ### 1.5 前端契约与平台
 
 - HTTP 响应形状与前端 `api.js` 对齐（契约测试）；base_uri 三段路由、静态回退。
-- 桌面：托盘/单实例/自启动/下载桥（`window_open`）回归。
+- 桌面：托盘/单实例/下载桥（`window_open`）回归；旧版用户会话级自启动清理与系统级 STUN 开机自启按 `05-gui-desktop.md` / `18-boot-agent-autostart.md` 验收。
 - Android：JNI 烟雾、VpnService fd 权限、授权/撤销/磁贴、通知线程、进程重启恢复、`AndroidBridge` 各方法；FFI 仅随 APK 内置、无运行时下载。
 - 飞牛：CGI（默认）+ 可选 Unix Socket 网关同请求集响应一致；开机恢复。
 - OpenWrt：全架构构建；mips/mipsel QEMU + 真机核心/TUN。

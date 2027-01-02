@@ -25,6 +25,7 @@
 - 优化：fnOS 自更新移除旧版外置 frontend 兼容逻辑，仅更新内嵌前端所需文件
 - 优化：版本更新检查与版本缓存刷新策略
 - 新增：桌面版 STUN 页提供系统级「开机自启」开关，由独立 `eui-boot-agent` 注册 Windows 计划任务 / macOS LaunchDaemon / Linux systemd oneshot，开机无需登录即可恢复已启用的 STUN 配置；该开关需要管理员授权，仅桌面版显示，关闭时清理任务与开关配置，桌面产物与自更新同步包含并替换 `eui-boot-agent`；移动目录或任务路径失效时 STUN 页会提示重新开启
+- 变更：移除桌面版托盘「开机自启动」菜单项及旧版用户会话级自启动注册代码，桌面启动时自动清理旧版遗留项；系统级开机自启统一由 STUN 页开关提供，不再随用户登录自动启动桌面 UI
 - 优化：桌面端启动时仅执行开机任务（STUN），不再无条件恢复组网配置；无头服务启动行为保持不变
 - 优化：桌面端固定端口被占用时自动回退随机端口
 - 优化：桌面端启动时减少主题闪烁
@@ -58,6 +59,7 @@
 - Improved: fnOS self-update removed legacy external frontend compatibility and only updates files required by the embedded frontend
 - Improved: Version update checks and version cache refresh strategy
 - Added: System-level "Boot Autostart" switch on the desktop STUN page uses the standalone `eui-boot-agent` to register a Windows scheduled task / macOS LaunchDaemon / Linux systemd oneshot, restoring enabled STUN profiles at boot without user login; requires administrator authorization, is shown only on desktop builds, cleans up the system task when disabled, and desktop packages plus self-update include and replace `eui-boot-agent`; moving the app directory or a missing/mismatched task is flagged on the STUN page so it can be re-enabled
+- Changed: Removed the desktop tray "Auto-start at login" menu item and legacy per-user session autostart registration, and desktop startup now cleans up legacy entries; system-level boot autostart is provided solely by the STUN page switch, and the desktop UI no longer starts automatically at user login
 - Improved: Desktop startup now executes only boot tasks (STUN) instead of unconditionally restoring network profiles; headless startup behavior is unchanged
 - Improved: Desktop automatically falls back to a random port when the fixed port is in use
 - Improved: Reduced theme flash during desktop startup

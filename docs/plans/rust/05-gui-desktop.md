@@ -38,7 +38,7 @@
 **决定：`eui-desktop` 采用 Tauri 2**，理由：
 
 - 内置 wry（WebView2/WKWebView），可直接加载 `eui serve` 的本地 HTTP URI；
-- 开箱提供托盘、单实例、自启动插件，以及 macOS `.app`+签名+公证、Windows 代码签名的打包/签名工具链（`tauri.conf.json` + Tauri CLI/`signtool`）；
+- 开箱提供托盘、单实例，以及 macOS `.app`+签名+公证、Windows 代码签名的打包/签名工具链（`tauri.conf.json` + Tauri CLI/`signtool`）；
 - 桌面壳很薄（窗口 + 托盘 + 进程内 `eui` HTTP 服务），业务都在共享 `eui` 库，Tauri 只当外壳，不引入其 IPC 业务逻辑；
 - 发布只保留单一桌面归档：Windows `EasyTier-EUI-windows-x86_64-<ver>.zip`，macOS `EasyTier-EUI-macos-<arm64|x64>-<ver>.zip`（顶层 `EasyTier-EUI.app`）；不发布 NSIS/MSI/DMG。
 
@@ -57,9 +57,9 @@
 
 ## 3. 桌面壳职责（Tauri）
 
-- 托盘、单实例、自启动；进程内启动 `eui` HTTP 服务（`127.0.0.1` 随机端口，纯 HTTP），窗口加载该地址（window `url` 配置）；不再派生 `eui serve` 子进程。
+- 托盘、单实例；进程内启动 `eui` HTTP 服务（`127.0.0.1` 随机端口，纯 HTTP），窗口加载该地址（window `url` 配置）；不再派生 `eui serve` 子进程。
 - 关闭窗口仅隐藏到托盘，不等于退出核心；"退出并停止组网"为显式菜单动作，先 `POST /api/services/stop_all` 再停止 HTTP 并退出。
-- 菜单：显示窗口 / 停止组网并退出 / 退出 UI。
+- 菜单：打开界面 / 停止组网并退出 / 退出 UI。不再提供托盘/用户会话级开机自启动；系统级 STUN 开机自启由 STUN 页开关与 `eui-boot-agent` 负责（见 `18-boot-agent-autostart.md`），桌面启动时清理旧版遗留自启项。
 - 核心在 Process 后端由独立 `easytier-core` 运行；若 PC 高级配置请求 FFI，桌面壳只负责以当前可执行文件的 `--core-host` 子命令启动独立 FFI 宿主，不在窗口进程加载 FFI。
 - 编译期启用 `eui` 的 `desktop` feature，自更新按 `product_variant=desktop` 选择桌面资产（Windows `windows-x86_64`、macOS `macos-aarch64`/`macos-x86_64`）。
 
@@ -87,4 +87,4 @@
 
 ## 7. 验收
 
-- 桌面壳启动/托盘/单实例/自启动/下载桥回归；Windows 10/11 绿化 zip 与 macOS `.app.zip` 打包结构、可执行位/签名、自更新整包替换与回滚回归；Windows 7 不在验收范围。
+- 桌面壳启动/托盘/单实例/下载桥回归（不含用户会话级自启动）；Windows 10/11 绿化 zip 与 macOS `.app.zip` 打包结构、可执行位/签名、自更新整包替换与回滚回归；Windows 7 不在验收范围。

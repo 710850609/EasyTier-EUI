@@ -1,18 +1,18 @@
 # 18 桌面版系统级开机自启与 `eui-boot-agent` 设计（Rust 版）
 
 > 日期：2027-01-01
-> 状态：设计确认，待实现与全平台真机/CI 验证
+> 状态：已实现，待全平台真机/CI 验证（旧版托盘用户会话级开机自启已移除）
 > 关联：`05-gui-desktop.md`、`08-api-contract.md`、`09-testing-ci.md`、`17-openwrt-istore-packaging.md`
 
 ## 1. 背景与目标
 
-当前桌面版托盘“开机自启”实际是用户会话级自启：
+旧版桌面版托盘“开机自启”实际是用户会话级自启：
 
 - Windows：`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
 - macOS：`~/Library/LaunchAgents/com.easytier.eui.desktop.plist`
 - Linux：`~/.config/autostart/easytier-eui.desktop`
 
-这类启动方式只在用户登录桌面会话后执行。如果机器开机后停留在登录界面，桌面程序不会启动，STUN 也不会恢复。
+Rust 4.1 已移除托盘“开机自启动”菜单项及对应注册代码，并在桌面启动时清理上述旧版遗留项；桌面 UI 不再随登录自动启动。这类启动方式只在用户登录桌面会话后执行，如果机器开机后停留在登录界面，桌面程序不会启动，STUN 也不会恢复。
 
 新增目标：
 

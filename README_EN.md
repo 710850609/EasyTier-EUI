@@ -110,7 +110,7 @@ Default access URL with `docker-compose.yml`: `http://<host-ip>:15666`.
 - **Visual configuration**: Edit common EasyTier options in the GUI; edit the config file directly for advanced options
 - **Multilingual UI**: 简体中文 / 繁體中文 / English / Deutsch / Français
 - **Convenient Android controls**: Quick Settings tile, foreground service notifications, and multiple simultaneous configs; No-TUN mode does not start the system VPN and can coexist with other VPNs
-- **Resident system tray**: Windows / macOS / Linux desktop builds support system tray and autostart (can be disabled on the Settings page)
+- **Resident system tray**: Windows / macOS / Linux desktop builds support system tray; the STUN page provides an independent system-level "Boot Autostart" switch (administrator authorization required; `eui-boot-agent` runs at boot without login to restore enabled STUN profiles)
 - **OpenWrt / iStoreOS integration**: UDS-only service, LuCI fullscreen management page, and uhttpd Basic Auth
 
 See [UI Overview](#ui-overview) below for core functionality.
@@ -232,7 +232,7 @@ Go to the [Releases](https://github.com/710850609/EasyTier-EUI/releases) page an
 | Frontend | Vue 3 + Varlet UI | Shared with desktop |
 | Backend | Rust (`eui` / `eui-desktop`) | Rust JNI (`libeui_android.so`) |
 | Networking core | EasyTier (standalone process / FFI) | EasyTier FFI (`libeasytier_ffi.so`) |
-| Native capabilities | Windows tray / autostart / WebView2 fallback | Android VPN Service / foreground service / Quick Settings tile |
+| Native capabilities | System tray / system-level STUN boot autostart / WebView2 fallback | Android VPN Service / foreground service / Quick Settings tile |
 
 ## Development
 

@@ -151,7 +151,7 @@ eui = { path = "../eui", default-features = false, features = ["serve", "core-ho
    - `eui_desktop_lib::run()` 最前检测隐藏参数 `--core-host`：构造桌面 base 布局并调用 `eui::core_host::run_core_host`，不初始化 Tauri；
    - 正常启动时若 `setting.json.et_mode == "ffi"`，以当前可执行文件启动 `--core-host` 子进程（继承 `EUI_BASE_DIR` / `EUI_HOME`），等待端点可用（短超时），再启动进程内 HTTP；宿主不可用由 `compose_auto` 回退 Process；
    - 退出时回收 core-host 子进程。
-5. 移除 `spawn_eui_serve`、`find_eui_binary`、`parse_listen_addr` 等子进程/stdout 逻辑；保留 `window_open` 桥与托盘/自启动逻辑。
+5. 移除 `spawn_eui_serve`、`find_eui_binary`、`parse_listen_addr` 等子进程/stdout 逻辑；保留 `window_open` 桥与托盘逻辑（旧版用户会话级自启动已移除）。
 
 ### 2.6 打包脚本与 CI
 

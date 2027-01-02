@@ -233,7 +233,7 @@ Android 版本使用 Kotlin 薄壳 + Rust JNI 原生库 + Android WebView，与�
 | 前端 | Vue 3 + Varlet UI | 同桌面版（复用） |
 | 后端 | Rust（`eui` / `eui-desktop`） | Rust JNI（`libeui_android.so`） |
 | 组网内核 | EasyTier（独立进程 / FFI） | EasyTier FFI（`libeasytier_ffi.so`） |
-| 原生能力 | Windows 托盘 / 自启动 / WebView2 回退 | Android VPN Service / 前台服务 / 磁贴 |
+| 原生能力 | 系统托盘 / 系统级 STUN 开机自启 / WebView2 回退 | Android VPN Service / 前台服务 / 磁贴 |
 
 ## 开发运行
 

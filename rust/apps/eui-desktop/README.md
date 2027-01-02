@@ -4,7 +4,7 @@
 
 ## 职责（`docs/plans/rust/05-gui-desktop.md` §3）
 
-- 托盘、单实例、自启动；
+- 托盘、单实例；
 - 启动时直接链接 `eui` 库，在进程内启动 `127.0.0.1:5666` HTTP 服务（内嵌前端；可用 `EUI_DESKTOP_HTTP_PORT` 覆写，固定端口被占用时自动回退随机端口），窗口加载该地址；不再派生 `eui serve` 子进程、不解析 stdout；
 - 关闭窗口仅隐藏到托盘；「停止组网并退出」先 `POST /api/services/stop_all` 再停止 HTTP 并退出；
 - base 目录显式解析不依赖 CWD：`EUI_HOME`/`EUI_BASE_DIR` > macOS Application Support > 可执行文件所在目录；
@@ -78,9 +78,9 @@ cargo tauri build                          # 产出安装器（bundler 目标在
 ## 已完成
 
 - [x] 进程内 `eui` HTTP 服务（`eui::serve::start_http_server`，默认 127.0.0.1:5666、固定端口冲突回退随机端口、内嵌前端）；WebView 加载进程内地址；`RunEvent::Exit` 停止服务并回收资源。
-- [x] 关闭窗口隐藏到托盘；托盘菜单（打开界面 / 停止组网并退出 / 开机自启动 / 退出 UI）+ 左键打开界面。
+- [x] 关闭窗口隐藏到托盘；托盘菜单（打开界面 / 停止组网并退出 / 退出 UI）+ 左键打开界面。
 - [x] WebView2 缺失或 WebView 窗口创建失败时自动回退为系统托盘 + 默认浏览器模式，托盘“打开界面”会重新打开浏览器；支持 `EUI_DESKTOP_BROWSER_FALLBACK=1` 强制浏览器模式。
-- [x] 开机自启动（Windows `HKCU\...\Run` 注册表 / macOS LaunchAgent / Linux `.desktop`）。
+- [x] 已移除旧版托盘/用户会话级开机自启动菜单与注册代码，启动时清理旧版遗留项；桌面端仅在 STUN 页提供系统级开机自启（`eui-boot-agent`，见 `docs/plans/rust/18-boot-agent-autostart.md`），不再自动启动桌面 UI。
 - [x] `window.pywebview.api.window_open(url)` 桥通过 WebView 初始化脚本注入（校验 http/https 后打开系统浏览器）。
 - [x] 图标：`icon.ico`（16–256 9 尺寸）、`icon.icns`（16–1024 含 Retina/icp4-6/ic07-14）、PNG 与 macOS 单色模板托盘图标；生成脚本 `assets/generate_icons.py`。
 - [x] base 目录解析不依赖 CWD 的单元测试（Windows/Linux 可执行文件目录、macOS Application Support、环境变量优先）。
