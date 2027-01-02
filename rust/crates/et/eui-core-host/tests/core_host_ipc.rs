@@ -95,6 +95,13 @@ fn spawn_inproc_server(endpoint: &Endpoint) -> (Arc<CoreHost>, std::thread::Join
     let handle = std::thread::spawn(move || {
         server.serve(ep).expect("core-host serve");
     });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !eui_core_host::endpoint_available(endpoint) {
+        if Instant::now() > deadline {
+            panic!("in-process core-host endpoint not ready within 5s");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
     (host, handle)
 }
 
