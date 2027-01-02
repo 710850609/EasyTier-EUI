@@ -124,16 +124,12 @@ pub fn run_elevated(
         let pid_str = String::from_utf8_lossy(&out.stdout).trim().to_string();
         pid_str
             .parse::<u32>()
-            .map(|pid| {
+            .inspect(|pid| {
                 tracing::info!("已通过 osascript 提权启动 PID={pid}，工作目录: {cwd}");
-                pid
             })
             .map_err(|_| {
                 tracing::warn!("无法解析 osascript 返回的 PID: {pid_str}");
-                io::Error::new(
-                    io::ErrorKind::Other,
-                    format!("无法解析 osascript PID: {pid_str}"),
-                )
+                io::Error::other(format!("无法解析 osascript PID: {pid_str}"))
             })
     }
     #[cfg(all(unix, not(target_os = "macos")))]
