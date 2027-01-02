@@ -59,7 +59,7 @@ fn single_instance_guard_blocks_second_holder() {
     cleanup_temp_dir(&dir);
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 #[test]
 fn autostart_desktop_file_enable_disable_idempotent() {
     let dir = unique_temp_dir("autostart");
@@ -70,6 +70,26 @@ fn autostart_desktop_file_enable_disable_idempotent() {
     assert!(target.exists());
     let text = std::fs::read_to_string(&target).unwrap();
     assert!(text.contains("Exec=\"/opt/eui/eui\" \"serve\""));
+    autostart::set_autostart_file(&target, "EasyTier-EUI", &exe, &args, true).unwrap();
+    autostart::set_autostart_file(&target, "EasyTier-EUI", &exe, &args, false).unwrap();
+    assert!(!target.exists());
+    autostart::set_autostart_file(&target, "EasyTier-EUI", &exe, &args, false).unwrap();
+    cleanup_temp_dir(&dir);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn autostart_launch_agent_enable_disable_idempotent() {
+    let dir = unique_temp_dir("autostart");
+    let target = dir.join("LaunchAgents").join("EasyTier-EUI.plist");
+    let exe = PathBuf::from("/opt/eui/eui");
+    let args = vec!["serve".to_string()];
+    autostart::set_autostart_file(&target, "EasyTier-EUI", &exe, &args, true).unwrap();
+    assert!(target.exists());
+    let text = std::fs::read_to_string(&target).unwrap();
+    assert!(text.contains("<key>Label</key><string>EasyTier-EUI</string>"));
+    assert!(text.contains("<string>/opt/eui/eui</string><string>serve</string>"));
+    assert!(text.contains("<key>RunAtLoad</key><true/>"));
     autostart::set_autostart_file(&target, "EasyTier-EUI", &exe, &args, true).unwrap();
     autostart::set_autostart_file(&target, "EasyTier-EUI", &exe, &args, false).unwrap();
     assert!(!target.exists());
