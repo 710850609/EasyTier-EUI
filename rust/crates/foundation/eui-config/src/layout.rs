@@ -233,6 +233,11 @@ impl Layout {
         self.data_dir().join("boot_tasks.json")
     }
 
+    /// OpenWrt 网络集成自有配置与托管 UCI manifest。
+    pub fn openwrt_integration_file(&self) -> PathBuf {
+        self.data_dir().join("openwrt_integration.json")
+    }
+
     pub fn stun_running_dir(&self, id: &str) -> PathBuf {
         self.stun_dir().join("running").join(id)
     }

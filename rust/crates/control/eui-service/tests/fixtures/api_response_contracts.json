@@ -1,6 +1,6 @@
 {
   "source": "api.js",
-  "count": 77,
+  "count": 80,
   "offline_network": true,
   "cases": [
     {
@@ -1123,6 +1123,46 @@
           "download_id": "string"
         },
         "non_empty_fields": ["download_id"]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/openwrt/get_status",
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 0,
+        "data_type": "object",
+        "required_fields": {
+          "supported": "bool",
+          "enabled": "bool",
+          "managed_profiles": "array",
+          "warnings": "array"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/openwrt/set_enabled",
+      "body": {"enabled": "invalid"},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 1,
+        "data_type": "string",
+        "data_non_empty": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/openwrt/set_profile",
+      "body": {"profile": "a.toml", "access": {"lan_to_et": "invalid"}},
+      "expect": {
+        "status": 200,
+        "kind": "json",
+        "code": 1,
+        "data_type": "string",
+        "data_non_empty": true
       }
     }
   ]

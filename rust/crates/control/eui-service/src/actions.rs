@@ -68,6 +68,14 @@ impl ActionRouter {
             hook(key, params);
         }
     }
+
+    fn reconcile_openwrt(&self) {
+        let svc = InstanceService::new(&self.layout, &self.facade);
+        let outcome = crate::openwrt::reconcile_for_instances(&svc);
+        if let Some(err) = outcome.error {
+            tracing::warn!("OpenWrt 网络集成 reconcile 失败: {err}");
+        }
+    }
 }
 
 impl ApiHandler for ActionRouter {
@@ -84,6 +92,7 @@ impl ApiHandler for ActionRouter {
             "et_eui" => self.handle_et_eui(req),
             "windows" => self.handle_windows(req),
             "stun" => self.handle_stun(req),
+            "openwrt" => self.handle_openwrt(req),
             _ => Err(api_not_found(req.lang)),
         }
     }
@@ -203,6 +212,7 @@ impl ActionRouter {
                     let _ = std::fs::remove_file(&rollback);
                 }
                 et_run_info::remove(&self.layout, &profile);
+                self.reconcile_openwrt();
                 tracing::info!("已删除配置: {profile}");
                 Ok(ok(Value::Null))
             }
@@ -241,6 +251,7 @@ impl ActionRouter {
                         return Err(server_error(e));
                     }
                 }
+                self.reconcile_openwrt();
                 tracing::info!("重命名配置: {old_profile} -> {new_profile}");
                 Ok(ok(json!({
                     "name": new_profile.replace(".toml", ""),
@@ -330,6 +341,7 @@ impl ActionRouter {
         let cfg = ConfigService::new(&self.layout);
         cfg.save_config(&profile, &Value::Object(obj), new_config, is_running)
             .map_err(server_error)?;
+        self.reconcile_openwrt();
         Ok(ok(json!({ "profile": profile })))
     }
 
@@ -360,6 +372,7 @@ impl ActionRouter {
         let cfg = ConfigService::new(&self.layout);
         cfg.save_toml_text(&profile, raw, is_running)
             .map_err(server_error)?;
+        self.reconcile_openwrt();
         Ok(ok(Value::Null))
     }
 
@@ -412,6 +425,7 @@ impl ActionRouter {
                     tracing::error!("停止服务失败: profile={profile}: {e}");
                     return Err(server_error(e));
                 }
+                self.reconcile_openwrt();
                 tracing::info!("服务已停止: profile={profile}");
                 Ok(ok(Value::Null))
             }
@@ -420,6 +434,7 @@ impl ActionRouter {
                 let id = instance_id(&profile, req.lang)?;
                 match svc.start(&id) {
                     Ok(()) => {
+                        self.reconcile_openwrt();
                         tracing::info!("服务已启动: profile={profile}");
                         Ok(ok(Value::Null))
                     }
@@ -441,6 +456,7 @@ impl ActionRouter {
                 let profile = not_empty(req, "profile", "validate.profile_required")?;
                 let msg = message(req.lang, "service.config_not_found", &[]);
                 let outcome = svc.restart_with_rollback(&profile, &msg);
+                self.reconcile_openwrt();
                 if outcome.success {
                     tracing::info!("服务已重启: profile={profile}");
                 } else {
@@ -461,15 +477,18 @@ impl ActionRouter {
                 let profile = check_profile(&self.layout, &profile, true, req.lang)?;
                 let enabled = bool_param(req, "enabled", false);
                 svc.auto_start(&profile, enabled).map_err(server_error)?;
+                self.reconcile_openwrt();
                 Ok(ok(Value::Null))
             }
             "start_all" => {
                 let started = svc.start_all().map_err(server_error)?;
+                self.reconcile_openwrt();
                 Ok(ok(json!(started)))
             }
             "stop_all" => {
                 let result = svc.stop_all();
                 crate::stun::StunService::new(&self.layout).stop_all();
+                self.reconcile_openwrt();
                 let stopped = result.map_err(server_error)?;
                 Ok(ok(json!(stopped)))
             }
@@ -484,6 +503,7 @@ impl ActionRouter {
                     .unwrap_or_default();
                 svc.rename_profile(&old_profile, &new_profile)
                     .map_err(server_error)?;
+                self.reconcile_openwrt();
                 Ok(ok(Value::Null))
             }
             _ => Err(api_not_found(req.lang)),
@@ -690,6 +710,67 @@ impl ActionRouter {
             _ => Err(api_not_found(req.lang)),
         }
     }
+
+    fn handle_openwrt(&self, req: &ApiRequest) -> Result<Response, ApiError> {
+        let svc = InstanceService::new(&self.layout, &self.facade);
+        match req.function.as_str() {
+            "get_status" => {
+                let running = svc.running_profiles();
+                Ok(ok(crate::openwrt::get_status(&self.layout, &running)))
+            }
+            "set_enabled" => {
+                if !crate::openwrt::is_supported() {
+                    return Err(ApiError::biz(message(req.lang, "openwrt.unsupported", &[])));
+                }
+                let enabled = match req.params.get("enabled") {
+                    Some(Value::Bool(v)) => *v,
+                    Some(Value::String(s)) if s.eq_ignore_ascii_case("true") => true,
+                    Some(Value::String(s)) if s.eq_ignore_ascii_case("false") => false,
+                    _ => {
+                        return Err(ApiError::biz(message(
+                            req.lang,
+                            "openwrt.invalid_param",
+                            &[],
+                        )))
+                    }
+                };
+                let running = svc.running_profiles();
+                let data = crate::openwrt::set_enabled(&self.layout, enabled, &running)
+                    .map_err(|error| openwrt_error(req.lang, &error))?;
+                Ok(ok(data))
+            }
+            "set_profile" => {
+                if !crate::openwrt::is_supported() {
+                    return Err(ApiError::biz(message(req.lang, "openwrt.unsupported", &[])));
+                }
+                let profile_raw = not_empty(req, "profile", "validate.profile_required")?;
+                let profile = check_profile(&self.layout, &profile_raw, true, req.lang)?;
+                let Some(access_value) = req.params.get("access") else {
+                    return Err(ApiError::biz(message(
+                        req.lang,
+                        "openwrt.invalid_param",
+                        &[],
+                    )));
+                };
+                let Some(access) = crate::openwrt::AccessControl::from_value(access_value) else {
+                    return Err(ApiError::biz(message(
+                        req.lang,
+                        "openwrt.invalid_param",
+                        &[],
+                    )));
+                };
+                let running = svc.running_profiles();
+                let data = crate::openwrt::set_profile(&self.layout, &profile, access, &running)
+                    .map_err(|error| openwrt_error(req.lang, &error))?;
+                Ok(ok(data))
+            }
+            _ => Err(api_not_found(req.lang)),
+        }
+    }
+}
+
+fn openwrt_error(lang: Lang, error: &str) -> ApiError {
+    ApiError::biz(message(lang, "openwrt.failed", &[("error", error)]))
 }
 
 fn ok(data: Value) -> Response {

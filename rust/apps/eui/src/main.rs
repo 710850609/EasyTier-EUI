@@ -9,7 +9,7 @@ fn core_host_arg() -> Option<String> {
 
 fn print_usage() {
     eprintln!(
-        "usage: eui [serve|stop|start-all|stop-all|cgi|cgi-proxy|fn-service|core-host|--version]"
+        "usage: eui [serve|stop|start-all|stop-all|openwrt-cleanup|cgi|cgi-proxy|fn-service|core-host|--version]"
     );
     eprintln!(
         "  env: EUI_HOME/EUI_BASE_DIR, EUI_HOST, EUI_PORT, EUI_BASE_URI, EUI_HTTPS, EUI_SOCKET,"
@@ -67,6 +67,17 @@ fn main() -> ExitCode {
             #[cfg(feature = "fn-service")]
             {
                 eui::lifecycle_cli::run_stop_all_cli()
+            }
+            #[cfg(not(feature = "fn-service"))]
+            {
+                eprintln!("fn-service feature not compiled");
+                ExitCode::FAILURE
+            }
+        }
+        "openwrt-cleanup" => {
+            #[cfg(feature = "fn-service")]
+            {
+                eui::lifecycle_cli::run_openwrt_cleanup_cli()
             }
             #[cfg(not(feature = "fn-service"))]
             {

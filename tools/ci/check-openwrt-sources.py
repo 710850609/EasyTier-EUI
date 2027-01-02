@@ -71,6 +71,8 @@ def main():
     check("Package/eui/prerm" in eui_mk
           and "/opt/easytier-eui/eui stop-all" in eui_mk,
           "eui Makefile prerm must fall back to eui stop-all on uninstall")
+    check("/opt/easytier-eui/eui openwrt-cleanup" in eui_mk,
+          "eui Makefile prerm must run eui openwrt-cleanup to remove managed UCI sections")
 
     init_path = EUI / "files" / "easytier-eui.init"
     config_path = EUI / "files" / "easytier-eui.config"
@@ -101,6 +103,8 @@ def main():
               "init must link external easytier-core/cli from /usr/bin")
         check("start-all" in init and "stop-all" in init and "stop_service()" in init,
               "init must start/stop autostart networking and STUN via eui start-all/stop-all")
+        check("openwrt-cleanup" in init,
+              "init stop must run eui openwrt-cleanup to remove managed UCI sections")
         run_syntax(["sh", "-n"], init_path, "eui init")
     if cgi_path.is_file():
         cgi = read(cgi_path)
@@ -223,6 +227,8 @@ def main():
         check("/opt/easytier-eui/eui stop-all" in pkg_py
               and "elif [ -x /opt/easytier-eui/eui ]" in pkg_py,
               "package-openwrt.py prerm must fall back to eui stop-all on uninstall")
+        check("/opt/easytier-eui/eui openwrt-cleanup" in pkg_py,
+              "package-openwrt.py prerm must run eui openwrt-cleanup")
 
     for rel in ("tools/ci/smoke-openwrt-ipk.sh", "tools/ci/smoke-linux-eui.sh"):
         path = ROOT / rel

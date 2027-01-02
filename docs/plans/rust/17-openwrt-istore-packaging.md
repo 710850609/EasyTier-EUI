@@ -129,7 +129,8 @@ apps/easytier-eui/
 - `eui` 包安装 `/www/cgi-bin/easytier-eui` CGI 入口（无 `.cgi` 后缀），exec `eui cgi-proxy` 将请求轻量转发到 UDS；LuCI 页面通过同源 iframe `/cgi-bin/easytier-eui/` 全屏展示。postinst 自动配置 uhttpd `httpauth` 模块保护 `/cgi-bin/easytier-eui`（系统 root 密码），卸载时清理；若用户自定义 `/etc/config/uhttpd` 的 `option config`，则仅打印手工配置提示。
 - **注意**：`procd_set_param env` 每次调用都会重建 env 表，必须一次传入全部变量（`procd_set_param env EUI_HOME=... EUI_HOST="$host" EUI_PORT="$port" EUI_LOG_LEVEL="$log_level"`）；分成多行调用只会保留最后一个，导致 `EUI_HOST`/`EUI_PORT`/`EUI_HOME` 丢失并回退 `127.0.0.1:5666`。`check-openwrt-sources.py` 与 `smoke-openwrt-ipk.sh` 已加入单次调用校验。
 - `eui` 包由 opkg/apk 管理；应用内自更新会提示“OpenWrt 请通过 opkg/apk 更新”，不会下载通用 Linux musl 包覆盖包管理文件。
-- 不依赖 CWD；`procd_set_param respawn`，日志输出到系统日志；`start_service` 调用 `eui start-all` 恢复自启组网与已启用 STUN，`stop_service` 调用 `eui stop-all` 停止全部组网与 STUN，随后由 procd 回收 `eui serve`。
+- 不依赖 CWD；`procd_set_param respawn`，日志输出到系统日志；`start_service` 调用 `eui start-all` 恢复自启组网与已启用 STUN，`stop_service` 调用 `eui stop-all` 停止全部组网与 STUN 并调用 `eui openwrt-cleanup` 清理托管 UCI，随后由 procd 回收 `eui serve`。
+- **OpenWrt 网络集成**（详见 `20-openwrt-network-integration.md`）：运行中 profile 自动维护 `eui_` 前缀的 netifd 接口（`proto=none` + `device=<dev_name>`）、独立防火墙 zone、WAN 监听端口放行及四个默认关闭的访问控制 forwarding；自有配置与托管清单位于 `/opt/easytier-eui/data/openwrt_integration.json`。仅操作 manifest 记录的 section，不触碰用户规则或官方 LuCI 插件；不做通断检测。`Makefile` 与 `tools/package/package-openwrt.py` 的 `prerm` 在停止服务后调用 `/opt/easytier-eui/eui openwrt-cleanup`，确保卸载后无残留 UCI/firewall 配置；`check-openwrt-sources.py` 与 smoke 脚本校验该清理入口。
 
 ## 5. 构建与发布流水线
 

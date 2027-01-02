@@ -665,6 +665,53 @@
           </var-collapse>
           </var-paper>
 
+          <!-- OpenWrt 网络集成 -->
+          <var-paper v-if="openwrtAvailable" :elevation="0" class="config-section-panel">
+            <var-collapse v-model="advancedOpen" class="panel-section-inner">
+              <var-collapse-item name="openwrt">
+                <template #title>
+                  <div class="collapse-title">
+                    <svg-icon type="mdi" :path="mdiRouterNetwork" width="24" height="24" color="var(--color-primary)" />
+                    <span class="section-title">{{ $t('config.openwrt.title') }}</span>
+                  </div>
+                </template>
+                <div class="flags-content">
+                  <div class="feature-section subgroup-block">
+                    <div class="section-subtitle">{{ $t('config.openwrt.accessControl') }}</div>
+                    <p class="openwrt-hint">{{ $t('config.openwrt.accessHint') }}</p>
+                    <div v-if="!openwrtEnabled" class="openwrt-warning">{{ $t('config.openwrt.masterDisabled') }}</div>
+                    <div class="openwrt-access-list">
+                      <div v-for="item in openwrtAccessItems" :key="item.key" class="openwrt-access-row">
+                        <div class="openwrt-access-label">
+                          <span>{{ $t(item.label) }}</span>
+                          <help-tip trigger="hover" :content="$t(item.hint)">
+                            <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                          </help-tip>
+                          <var-chip v-if="item.risk" class="openwrt-risk-chip" type="warning" size="mini">{{ $t('config.openwrt.risk') }}</var-chip>
+                        </div>
+                        <var-switch
+                          variant
+                          :size="switchSize"
+                          v-model="openwrtAccess[item.key]"
+                          :loading="!!openwrtAccessSaving[item.key]"
+                          :disabled="!openwrtEnabled || !!openwrtAccessSaving[item.key]"
+                          @change="(val) => toggleOpenwrtAccess(item.key, val)"
+                        />
+                      </div>
+                    </div>
+                    <var-divider />
+                    <div class="feature-section">
+                      <div class="section-subtitle">{{ $t('config.openwrt.tunDevice') }}</div>
+                      <p class="openwrt-hint">{{ $t('config.openwrt.tunDeviceHint') }}</p>
+                      <div v-if="currentOpenwrtDevice" class="field-hint">{{ $t('config.openwrt.managedDevice', { device: currentOpenwrtDevice }) }}</div>
+                      <div v-if="config.flags.no_tun" class="openwrt-warning">{{ $t('config.openwrt.noTunWarning') }}</div>
+                    </div>
+                  </div>
+                </div>
+              </var-collapse-item>
+            </var-collapse>
+          </var-paper>
+
           <!-- 性能安全 -->
           <var-paper :elevation="0" class="config-section-panel">
             <var-collapse v-model="advancedOpen" class="panel-section-inner">
@@ -1391,7 +1438,7 @@
 import { copyToClipboard } from '../utils/clipboard.js'
 import { openDownloadUrl, appendDownloadToken } from '../utils/download.js'
 import { validateIP, validateIPPort, isValidIpv6Cidr } from '../utils/validate.js'
-import { ref, computed, inject, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { ref, reactive, computed, inject, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import toast from '../components/toast.js'
 import { api } from '../utils/api.js'
@@ -1536,6 +1583,40 @@ const showMoreMenu = ref(false)
 const lanIps = ref([])
 const customSubnetCidrs = ref([])
 const platform = ref('android')
+const openwrtStatus = ref({
+  supported: false,
+  enabled: false,
+  profiles: {},
+  managed_profiles: [],
+  warnings: [],
+  last_error: '',
+})
+const openwrtAccess = reactive({
+  et_to_lan: false,
+  et_to_wan: false,
+  lan_to_et: false,
+  wan_to_et: false,
+})
+const openwrtAccessSaving = reactive({
+  et_to_lan: false,
+  et_to_wan: false,
+  lan_to_et: false,
+  wan_to_et: false,
+})
+const openwrtAccessItems = [
+  { key: 'lan_to_et', label: 'config.openwrt.access.lan_to_et', hint: 'config.openwrt.access.lan_to_etHint' },
+  { key: 'et_to_lan', label: 'config.openwrt.access.et_to_lan', hint: 'config.openwrt.access.et_to_lanHint' },
+  { key: 'et_to_wan', label: 'config.openwrt.access.et_to_wan', hint: 'config.openwrt.access.et_to_wanHint' },
+  { key: 'wan_to_et', label: 'config.openwrt.access.wan_to_et', hint: 'config.openwrt.access.wan_to_etHint', risk: true },
+]
+const openwrtAvailable = computed(() => platform.value === 'openwrt'
+  && openwrtStatus.value.supported
+  && openwrtStatus.value.enabled)
+const openwrtEnabled = computed(() => openwrtStatus.value.enabled)
+const currentOpenwrtDevice = computed(() => {
+  const managed = (openwrtStatus.value.managed_profiles || []).find(item => item.profile === selectedConfig.value)
+  return managed?.device || (config.value?.flags?.dev_name || '').trim()
+})
 const configList = ref([])
 const selectedConfig = ref('')
 const showCreateDialog = ref(false)
@@ -2141,6 +2222,7 @@ const saveConfig = () => {
               restartLoading.clear()
             })
       }
+      loadOpenwrtStatus()
       if (showMode.value !== 0) {
         exitAddMode(res.data.profile)
       }
@@ -2523,6 +2605,65 @@ const formatBackendConfigToConfig = (json) => {
   }
 }
 
+const syncOpenwrtAccess = () => {
+  const saved = openwrtStatus.value.profiles?.[selectedConfig.value]?.access || {}
+  openwrtAccess.et_to_lan = !!saved.et_to_lan
+  openwrtAccess.et_to_wan = !!saved.et_to_wan
+  openwrtAccess.lan_to_et = !!saved.lan_to_et
+  openwrtAccess.wan_to_et = !!saved.wan_to_et
+}
+
+const applyOpenwrtStatus = (data) => {
+  const status = data || {}
+  openwrtStatus.value = {
+    supported: !!status.supported,
+    enabled: !!status.enabled,
+    profiles: status.profiles && typeof status.profiles === 'object' ? status.profiles : {},
+    managed_profiles: Array.isArray(status.managed_profiles) ? status.managed_profiles : [],
+    warnings: Array.isArray(status.warnings) ? status.warnings : [],
+    last_error: status.last_error || '',
+  }
+  syncOpenwrtAccess()
+}
+
+const loadOpenwrtStatus = async () => {
+  if (platform.value !== 'openwrt') return
+  try {
+    const { data } = await api.openwrt.getStatus()
+    applyOpenwrtStatus(data)
+  } catch (e) {
+    console.error('loadOpenwrtStatus failed:', e)
+    applyOpenwrtStatus({ supported: false, enabled: false })
+  }
+}
+
+const toggleOpenwrtAccess = async (key, val) => {
+  if (platform.value !== 'openwrt' || !openwrtAvailable.value || openwrtAccessSaving[key]) return
+  const enabled = typeof val === 'boolean' ? val : !!openwrtAccess[key]
+  openwrtAccess[key] = enabled
+  openwrtAccessSaving[key] = true
+  try {
+    const { data } = await api.openwrt.setProfile(selectedConfig.value, {
+      et_to_lan: !!openwrtAccess.et_to_lan,
+      et_to_wan: !!openwrtAccess.et_to_wan,
+      lan_to_et: !!openwrtAccess.lan_to_et,
+      wan_to_et: !!openwrtAccess.wan_to_et,
+    })
+    applyOpenwrtStatus(data)
+    toast.success(t('config.openwrt.saved'))
+  } catch (e) {
+    openwrtAccess[key] = !enabled
+    toast.error(e?.message || t('config.openwrt.saveFailed'))
+  } finally {
+    openwrtAccessSaving[key] = false
+  }
+}
+
+watch(
+  () => [selectedConfig.value, openwrtStatus.value],
+  () => syncOpenwrtAccess()
+)
+
 const loadConfig = (profile) => {
   isLoadingConfig.value = true
   advancedOpen.value = []
@@ -2538,6 +2679,7 @@ const loadConfig = (profile) => {
     nextTick(() => {
       configSnapshot.value = JSON.stringify(config.value)
     })
+    loadOpenwrtStatus()
   }).finally(() => {
     isLoadingConfig.value = false
   })
@@ -3225,6 +3367,7 @@ onMounted(async () => {
   }
   api.settings.getSysInfo().then(data => {
     platform.value = data.data.platform
+    if (platform.value === 'openwrt') loadOpenwrtStatus()
   })
   getLanIps()
   await loadConfigs()
@@ -4654,7 +4797,50 @@ html.dark .port-forward-row {
   }
 }
 
-/* 分享配置二维码 */
+/* OpenWrt 网络集成 */
+.openwrt-hint {
+  margin: 4px 0 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-secondary, var(--color-on-surface-variant));
+}
+
+.openwrt-warning {
+  margin: 6px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-warning, #f59e0b);
+}
+
+.openwrt-access-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.openwrt-access-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--color-surface-container);
+}
+
+.openwrt-access-label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+  min-width: 0;
+}
+
+.openwrt-risk-chip {
+  flex-shrink: 0;
+}
+
 .share-qr-area {
   display: flex;
   flex-direction: column;

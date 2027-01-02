@@ -45,6 +45,7 @@ start_service() {
 stop_service() {
 	if [ -x /opt/easytier-eui/eui ]; then
 		EUI_HOME=/opt/easytier-eui /opt/easytier-eui/eui stop-all || true
+		EUI_HOME=/opt/easytier-eui /opt/easytier-eui/eui openwrt-cleanup || true
 	fi
 }
 

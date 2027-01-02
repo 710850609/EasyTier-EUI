@@ -1,7 +1,7 @@
 //! `api.js` 全量接口响应字段契约测试（离线网络模式，不发起真实出站请求）。
 //!
 //! 表驱动读取 `fixtures/api_response_contracts.json`，覆盖
-//! `fixtures/api_endpoints.json` 中全部 77 个 `api.js` 端点，断言：
+//! `fixtures/api_endpoints.json` 中全部 80 个 `api.js` 端点，断言：
 //! - HTTP 状态码与统一 `{code, data}` 外壳；
 //! - `data` 类型、必需字段与基础类型、固定值、数组元素字段；
 //! - 文件下载响应的 `Body::File` 与文件名契约；
@@ -513,9 +513,9 @@ fn response_contracts_cover_api_manifest_exactly() {
 
     let endpoints = manifest["endpoints"].as_array().unwrap();
     let cases = contracts["cases"].as_array().unwrap();
-    assert_eq!(manifest["count"].as_u64(), Some(77));
+    assert_eq!(manifest["count"].as_u64(), Some(80));
     assert_eq!(contracts["count"].as_u64(), Some(cases.len() as u64));
-    assert_eq!(cases.len(), 77);
+    assert_eq!(cases.len(), 80);
 
     let endpoint_set: BTreeSet<(String, String)> = endpoints
         .iter()

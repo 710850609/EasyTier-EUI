@@ -130,6 +130,9 @@ define Package/eui/prerm
 	elif [ -x /opt/easytier-eui/eui ]; then
 		EUI_HOME=/opt/easytier-eui /opt/easytier-eui/eui stop-all || true
 	fi
+	if [ -x /opt/easytier-eui/eui ]; then
+		EUI_HOME=/opt/easytier-eui /opt/easytier-eui/eui openwrt-cleanup || true
+	fi
 	if command -v uci >/dev/null 2>&1; then
 		uci -q del_list uhttpd.main.httpauth='easytier_eui'
 		uci -q delete uhttpd.easytier_eui

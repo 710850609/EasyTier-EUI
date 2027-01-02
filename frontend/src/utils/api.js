@@ -369,6 +369,11 @@ export const api = {
     getDownloadToken: () => get('/auth/get_download_token', {}, { toastError: false }),
   },
   // STUN 穿透相关
+  openwrt: {
+    getStatus: () => get('/openwrt/get_status', {}, { toastError: false }),
+    setEnabled: (enabled) => post('/openwrt/set_enabled', { enabled }, {}, { toastError: false }),
+    setProfile: (profile, access) => post('/openwrt/set_profile', { profile, access }, {}, { toastError: false }),
+  },
   stun: {
     getNatmapVersion: () => get('/stun/natmap_version', {}, { toastError: false }),
     installNatmap: () => post('/stun/natmap_install'),

@@ -19,6 +19,7 @@ pub mod logs;
 pub mod messages_data;
 pub mod monitor;
 pub mod nat_check;
+pub mod openwrt;
 pub mod peers;
 pub mod service;
 pub mod settings_service;

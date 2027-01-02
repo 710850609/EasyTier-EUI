@@ -1,6 +1,6 @@
 {
   "source": "api.js",
-  "count": 77,
+  "count": 80,
   "endpoints": [
     {
       "method": "GET",
@@ -141,6 +141,18 @@
     {
       "method": "GET",
       "path": "/monitor/list"
+    },
+    {
+      "method": "GET",
+      "path": "/openwrt/get_status"
+    },
+    {
+      "method": "POST",
+      "path": "/openwrt/set_enabled"
+    },
+    {
+      "method": "POST",
+      "path": "/openwrt/set_profile"
     },
     {
       "method": "GET",

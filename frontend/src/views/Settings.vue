@@ -386,6 +386,54 @@
       </var-collapse>
     </var-paper>
 
+    <!-- OpenWrt 网络集成 -->
+    <var-paper v-if="platform === 'openwrt'" class="settings-section-panel" :elevation="0">
+      <var-collapse v-model="expandedBlocks" class="settings-collapse-inner">
+        <var-collapse-item name="openwrt">
+          <template #title>
+            <div class="collapse-title">
+              <svg-icon type="mdi" :path="mdiShieldHome" width="24" height="24" color="var(--color-primary)" />
+              <span class="block-title">{{ $t('settings.openwrt.title') }}</span>
+            </div>
+          </template>
+          <div class="collapse-content">
+            <div class="setting-row">
+              <div class="openwrt-switch-label">
+                <span class="setting-label">{{ $t('settings.openwrt.enable') }}</span>
+                <help-tip trigger="hover" :content="$t('settings.openwrt.enableHint')">
+                  <var-icon name="help-circle-outline" size="16" class="help-icon" />
+                </help-tip>
+              </div>
+              <var-switch
+                variant
+                :size="switchSize"
+                v-model="openwrtEnabled"
+                :loading="openwrtLoading || openwrtBusy"
+                :disabled="openwrtLoading || openwrtBusy || !openwrtSupported"
+                @change="toggleOpenwrtEnabled"
+              />
+            </div>
+            <div v-if="openwrtBusy" class="openwrt-tip">{{ $t('settings.openwrt.saving') }}</div>
+            <div v-if="openwrtStatus.last_error" class="openwrt-error">{{ $t('settings.openwrt.lastError') }}: {{ openwrtStatus.last_error }}</div>
+            <div v-if="openwrtStatus.warnings.length" class="openwrt-warnings">
+              <div class="openwrt-tip">{{ $t('settings.openwrt.warnings') }}</div>
+              <div v-for="(warn, index) in openwrtStatus.warnings" :key="'openwrt-warn-' + index" class="openwrt-warning">{{ warn }}</div>
+            </div>
+            <div v-if="openwrtStatus.managed_profiles.length" class="openwrt-managed">
+              <div class="openwrt-tip">{{ $t('settings.openwrt.managedProfiles') }}</div>
+              <div v-for="item in openwrtStatus.managed_profiles" :key="'openwrt-profile-' + item.profile" class="openwrt-managed-item">
+                <div class="openwrt-managed-name">{{ item.profile }}</div>
+                <div class="openwrt-managed-meta">
+                  {{ $t('settings.openwrt.interfaceLabel') }}: {{ item.interface }} · {{ $t('settings.openwrt.zoneLabel') }}: {{ item.zone }} · {{ $t('settings.openwrt.deviceLabel') }}: {{ item.device }}
+                </div>
+              </div>
+            </div>
+            <div v-if="openwrtEnabled && !openwrtStatus.managed_profiles.length" class="openwrt-tip">{{ $t('settings.openwrt.noManaged') }}</div>
+          </div>
+        </var-collapse-item>
+      </var-collapse>
+    </var-paper>
+
     <!-- 维护 -->
     <var-paper class="settings-section-panel" :elevation="0">
       <var-collapse v-model="expandedBlocks" class="settings-collapse-inner">
@@ -796,6 +844,15 @@ const showGithubUrlPopup = ref(false)
 const showMirrorDetect = ref(false)
 const mirrorDetectError = ref('')
 const platform = ref('')
+const openwrtSupported = ref(false)
+const openwrtEnabled = ref(false)
+const openwrtLoading = ref(false)
+const openwrtBusy = ref(false)
+const openwrtStatus = ref({
+  managed_profiles: [],
+  warnings: [],
+  last_error: '',
+})
 const isMobile = ref(window.innerWidth < 768)
 const switchSize = computed(() => (isMobile.value ? 20 : 16))
 let resizeHandler = null
@@ -1369,6 +1426,51 @@ const jumpToUrl = () => {
   window.open(target, '_blank')
 }
 
+const applyOpenwrtStatus = (data) => {
+  const status = data || {}
+  openwrtSupported.value = !!status.supported
+  openwrtEnabled.value = openwrtSupported.value && !!status.enabled
+  openwrtStatus.value = {
+    managed_profiles: Array.isArray(status.managed_profiles) ? status.managed_profiles : [],
+    warnings: Array.isArray(status.warnings) ? status.warnings : [],
+    last_error: status.last_error || '',
+  }
+}
+
+const loadOpenwrtStatus = async () => {
+  if (platform.value !== 'openwrt') return
+  openwrtLoading.value = true
+  try {
+    const { data } = await api.openwrt.getStatus()
+    applyOpenwrtStatus(data)
+  } catch (e) {
+    console.error('loadOpenwrtStatus failed:', e)
+    applyOpenwrtStatus({ supported: false, enabled: false })
+  } finally {
+    openwrtLoading.value = false
+  }
+}
+
+const toggleOpenwrtEnabled = async (val) => {
+  if (platform.value !== 'openwrt' || openwrtBusy.value) return
+  const enabled = typeof val === 'boolean' ? val : openwrtEnabled.value
+  openwrtBusy.value = true
+  try {
+    const { data } = await api.openwrt.setEnabled(enabled)
+    applyOpenwrtStatus(data)
+    toast.success(t(enabled ? 'settings.openwrt.enabledToast' : 'settings.openwrt.disabledToast'))
+  } catch (e) {
+    openwrtEnabled.value = !enabled
+    openwrtStatus.value = {
+      ...openwrtStatus.value,
+      last_error: e?.message || t('settings.openwrt.failed'),
+    }
+    toast.error(e?.message || t('settings.openwrt.failed'))
+  } finally {
+    openwrtBusy.value = false
+  }
+}
+
 const getSysInfo = async () => {
   const fetchingText = t('settings.toast.fetchingVersion')
   const hasInitialBuildVersion = !!buildVersion.value && buildVersion.value !== fetchingText
@@ -1379,6 +1481,9 @@ const getSysInfo = async () => {
     installPath.value = data.install_path
     forUser.value = data.for_user
     platform.value = data.platform
+    if (platform.value === 'openwrt') {
+      loadOpenwrtStatus()
+    }
     isDocker.value = data.is_docker
     logLevel.value = data.log_level
     etVersion.value.version = data.et_version || ''
@@ -1807,6 +1912,59 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.openwrt-switch-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.openwrt-tip {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--color-text-secondary, var(--color-on-surface-variant));
+  line-height: 1.5;
+}
+
+.openwrt-warning {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--color-warning, #f59e0b);
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.openwrt-error {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--color-danger, #ef4444);
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.openwrt-managed {
+  margin-top: 10px;
+}
+
+.openwrt-managed-item {
+  margin-top: 4px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--color-surface-container);
+}
+
+.openwrt-managed-name {
+  font-size: 13px;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.openwrt-managed-meta {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--color-text-secondary, var(--color-on-surface-variant));
+  word-break: break-all;
 }
 
 .mirror-link, .source-link {

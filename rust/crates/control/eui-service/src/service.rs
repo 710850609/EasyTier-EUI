@@ -65,12 +65,24 @@ impl<'a> InstanceService<'a> {
         })
     }
 
+    /// 当前运行中的 profile 集合（供 OpenWrt 集成 reconcile 使用）。
+    pub fn running_profiles(&self) -> BTreeSet<String> {
+        let Ok(ids) = self.list_instances() else {
+            return BTreeSet::new();
+        };
+        ids.into_iter()
+            .filter(|id| self.status_by_profile(id.profile()))
+            .map(|id| id.profile().to_string())
+            .collect()
+    }
+
     /// 启动实例（对齐 `services.start`：配置文件不存在时报错）。
     pub fn start(&self, instance: &InstanceId) -> Result<(), CoreError> {
         let toml = self.layout.et_config_file(instance.profile());
         if !toml.exists() {
             return Err(CoreError::ProfileNotFound(instance.profile().to_string()));
         }
+        crate::openwrt::prepare_for_profile_start(self.layout, instance.profile());
         if let Err(e) = self.facade.start_network(&toml, instance) {
             tracing::error!(
                 "启动 EasyTier 配置失败: profile={}: {e}",
@@ -123,6 +135,7 @@ impl<'a> InstanceService<'a> {
         if !toml.exists() {
             return (false, config_not_found_msg.to_string());
         }
+        crate::openwrt::prepare_for_profile_start(self.layout, id.profile());
         match self.facade.start_network(&toml, &id) {
             Ok(()) => (self.status_by_profile(id.profile()), String::new()),
             Err(e) => (false, e.to_string()),
@@ -383,6 +396,7 @@ impl<'a> InstanceService<'a> {
         if is_running {
             if let Ok(id) = InstanceId::from_profile(profile) {
                 let toml = self.layout.et_config_file(profile);
+                crate::openwrt::prepare_for_profile_start(self.layout, profile);
                 self.facade.start_network(&toml, &id)?;
             }
         }

@@ -20,3 +20,4 @@
 | 14 | `14-progress-report.md` | 进度汇总：开发进度（M0–M9）、测试进度、验收范围结果、风险与下一步 |
 | 18 | `18-boot-agent-autostart.md` | 桌面版系统级开机自启与 `eui-boot-agent` 设计、STUN 全局开关、平台注册与安全约束 |
 | 19 | `19-stun-script-vs-rust-runner.md` | STUN 脚本包装与 Rust + natmap runner 的性能/内存/可靠性分析 |
+| 20 | `20-openwrt-network-integration.md` | OpenWrt / iStoreOS netifd 接口、防火墙区域、WAN 放行与四类访问控制集成（不做通断检测） |

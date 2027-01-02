@@ -47,6 +47,10 @@ fn start_all(layout: &Layout) -> Result<(), String> {
     with_instance_service(layout, |instances, stun| {
         let result = instances.start_all();
         stun.start_enable();
+        let outcome = eui_service::openwrt::reconcile_for_instances(instances);
+        if let Some(err) = outcome.error {
+            tracing::warn!("OpenWrt 网络集成 reconcile 失败: {err}");
+        }
         result.map(|_| ())
     })
 }
@@ -55,8 +59,21 @@ fn stop_all(layout: &Layout) -> Result<(), String> {
     with_instance_service(layout, |instances, stun| {
         let result = instances.stop_all();
         stun.stop_all();
+        let outcome = eui_service::openwrt::reconcile_for_instances(instances);
+        if let Some(err) = outcome.error {
+            tracing::warn!("OpenWrt 网络集成 reconcile 失败: {err}");
+        }
         result.map(|_| ())
     })
+}
+
+pub fn run_openwrt_cleanup_cli() -> ExitCode {
+    let layout = crate::layout::layout_from_env();
+    eui_platform::logging::init_logging_default(&layout.log_dir(), "info");
+    finish(
+        "eui openwrt-cleanup",
+        eui_service::openwrt::cleanup(&layout).map_err(|e| e.to_string()),
+    )
 }
 
 pub(crate) fn with_instance_service<T>(
