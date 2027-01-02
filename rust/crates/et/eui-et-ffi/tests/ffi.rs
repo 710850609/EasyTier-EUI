@@ -11,6 +11,8 @@ fn target_dir() -> PathBuf {
 fn mock_lib_path() -> PathBuf {
     let name = if cfg!(windows) {
         "mock_easytier_ffi.dll"
+    } else if cfg!(target_os = "macos") {
+        "libmock_easytier_ffi.dylib"
     } else {
         "libmock_easytier_ffi.so"
     };

@@ -623,6 +623,8 @@ mod tests {
     fn host_lib_name() -> &'static str {
         if cfg!(windows) {
             "mock_easytier_ffi.dll"
+        } else if cfg!(target_os = "macos") {
+            "libmock_easytier_ffi.dylib"
         } else {
             "libmock_easytier_ffi.so"
         }

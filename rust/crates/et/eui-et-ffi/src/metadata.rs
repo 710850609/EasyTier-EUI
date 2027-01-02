@@ -94,6 +94,8 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         let lib = d.join(if cfg!(windows) {
             "easytier_ffi.dll"
+        } else if cfg!(target_os = "macos") {
+            "libeasytier_ffi.dylib"
         } else {
             "libeasytier_ffi.so"
         });

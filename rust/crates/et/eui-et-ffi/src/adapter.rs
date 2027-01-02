@@ -462,6 +462,8 @@ mod tests {
             .join("../../../target/debug")
             .join(if cfg!(windows) {
                 "mock_easytier_ffi.dll"
+            } else if cfg!(target_os = "macos") {
+                "libmock_easytier_ffi.dylib"
             } else {
                 "libmock_easytier_ffi.so"
             });
