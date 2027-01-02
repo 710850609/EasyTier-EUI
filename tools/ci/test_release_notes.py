@@ -5,9 +5,12 @@
 import os
 import sys
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from release_notes import ReleaseNotesError, extract_release_notes  # noqa: E402
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 SAMPLE = """## 3.1
 
@@ -53,6 +56,21 @@ class ReleaseNotesTests(unittest.TestCase):
     def test_missing_subheading_fails_for_prerelease(self):
         with self.assertRaises(ReleaseNotesError):
             extract_release_notes("## 3.1\n- 新增：A\n", "3.1", True)
+
+
+class ReleaseWorkflowTests(unittest.TestCase):
+    def test_release_body_header_uses_app_version_only(self):
+        workflow = (REPO_ROOT / ".github" / "workflows" / "rust-build.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(
+            "EasyTier-EUI ${{ needs.version-info.outputs.version }}",
+            workflow,
+        )
+        self.assertNotIn(
+            "EasyTier-EUI ${{ needs.version-info.outputs.version }} (EasyTier",
+            workflow,
+        )
 
 
 if __name__ == "__main__":

@@ -777,11 +777,9 @@ fn system_prefers_dark_theme() -> bool {
         .args(["read", "-g", "AppleInterfaceStyle"])
         .output()
     {
-        Ok(out) if out.status.success() => {
-            String::from_utf8_lossy(&out.stdout)
-                .trim()
-                .eq_ignore_ascii_case("dark")
-        }
+        Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout)
+            .trim()
+            .eq_ignore_ascii_case("dark"),
         _ => false,
     }
 }
@@ -1070,9 +1068,7 @@ pub fn run() {
                 }
             }
             let pid_guard = eui::instance::PidFilesGuard::create(&layout.desktop_pid_file())
-                .map_err(|e| {
-                    std::io::Error::other(format!("write desktop pid metadata: {e}"))
-                })?;
+                .map_err(|e| std::io::Error::other(format!("write desktop pid metadata: {e}")))?;
             app.manage(pid_guard);
             eui::serve::init_logging_for_layout(&layout);
             let core_host = ensure_core_host(&layout, &base);
@@ -1184,9 +1180,10 @@ mod tests {
 
     #[test]
     fn builds_launch_url() {
+        // 末尾斜杠用于让前端以 index.cgi/ 为目录解析相对资源与 API 前缀。
         assert_eq!(
             launch_url_for_addr("127.0.0.1:45678"),
-            "http://127.0.0.1:45678/cgi/ThirdParty/EasyTier-EUI/index.cgi"
+            "http://127.0.0.1:45678/cgi/ThirdParty/EasyTier-EUI/index.cgi/"
         );
     }
 

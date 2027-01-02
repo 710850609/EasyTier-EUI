@@ -7,20 +7,22 @@ on:
       - 'frontend/**'
       - 'openwrt/**'
       - 'tools/**'
+      - 'version.env'
+      - 'CHANGELOG.md'
       - '.github/docker/**'
       - 'docs/plans/rust/**'
-      - '.github/workflows/rust-ci.yml'
-      - '.github/workflows/rust-mips.yml'
+      - '.github/workflows/rust-*.yml'
   pull_request:
     paths:
       - 'rust/**'
       - 'frontend/**'
       - 'openwrt/**'
       - 'tools/**'
+      - 'version.env'
+      - 'CHANGELOG.md'
       - '.github/docker/**'
       - 'docs/plans/rust/**'
-      - '.github/workflows/rust-ci.yml'
-      - '.github/workflows/rust-mips.yml'
+      - '.github/workflows/rust-*.yml'
 
 permissions:
   contents: read
@@ -39,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-2022]
+        os: [ubuntu-22.04, windows-2022, macos-26]
     defaults:
       run:
         shell: bash
@@ -74,6 +76,95 @@ jobs:
           for features in serve cgi cgi-proxy core-host serve,core-host desktop; do
             cargo check -p eui --no-default-features --features "$features"
           done
+
+  desktop-gate:
+    name: desktop fmt + clippy + test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-2022, macos-26]
+    defaults:
+      run:
+        shell: bash
+        working-directory: rust/apps/eui-desktop/src-tauri
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux Tauri dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libsoup-3.0-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libssl-dev \
+            libxdo-dev \
+            patchelf
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          # Keep in sync with rust/rust-toolchain.toml
+          toolchain: "1.100.1"
+          components: rustfmt, clippy
+          cache-targets: false
+          cache-workspaces: |
+            rust
+            rust/apps/eui-desktop/src-tauri
+
+      - name: cargo fmt --check
+        run: cargo fmt --check
+
+      - name: cargo clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: cargo test
+        run: cargo test --locked
+
+  tooling-gate:
+    name: release + packaging tooling
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Python unit tests
+        run: |
+          python3 -m unittest discover -s tools/ci -p "test_*.py" -v
+          python3 -m unittest discover -s tools/package -p "test_*.py" -v
+
+      - name: Syntax checks
+        run: |
+          python3 -m py_compile tools/ci/*.py tools/package/*.py
+          for f in tools/ci/*.sh tools/package/*.sh; do
+            bash -n "$f"
+          done
+          node --check tools/ci/verify-android-frontend.mjs
+
+      - name: Version + CHANGELOG release notes
+        run: |
+          set -euo pipefail
+          python3 tools/package/version_info.py --json | python3 -m json.tool > /dev/null
+          app_version="$(python3 tools/package/version_info.py --get changelog_version)"
+          prerelease="$(python3 tools/package/version_info.py --get prerelease)"
+          python3 tools/ci/release_notes.py \
+            --app-version "$app_version" \
+            --prerelease "$prerelease" > /tmp/release_notes.md
+          test -s /tmp/release_notes.md
 
   resource-gate:
     name: memory gate (Rust eui serve <=17MB)

@@ -6,7 +6,7 @@ members = [
     "crates/control/*",
     "apps/*",
 ]
-# 桌面壳（Tauri 2）是独立 workspace（重依赖），不并入主线门禁。
+# 桌面壳（Tauri 2）是独立 workspace（重依赖），由 rust-ci.yml 的 desktop-gate 单独门禁。
 exclude = [
     "apps/eui-desktop",
 ]
