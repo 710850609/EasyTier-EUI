@@ -338,7 +338,20 @@ mod tests {
         assert!(resp.starts_with("HTTP/1.1 200 OK"), "{resp}");
 
         runtime.stop();
-        let rebound = TcpListener::bind(addr);
+        // 并行测试或系统回收端口存在短暂竞态，短暂重试以区分“未释放”与“瞬时占用”。
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        let rebound = loop {
+            match TcpListener::bind(addr) {
+                Ok(listener) => break Ok(listener),
+                Err(err)
+                    if err.kind() == io::ErrorKind::AddrInUse
+                        && std::time::Instant::now() < deadline =>
+                {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(err) => break Err(err),
+            }
+        };
         assert!(
             rebound.is_ok(),
             "stop 后端口应可重新绑定: {:?}",

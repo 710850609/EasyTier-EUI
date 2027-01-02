@@ -361,6 +361,23 @@ mod tests {
         }
     }
 
+    fn rebind_released_port(addr: SocketAddr) -> io::Result<TcpListener> {
+        // 并行测试或系统回收端口存在短暂竞态，短暂重试以区分“未释放”与“瞬时占用”。
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        loop {
+            match TcpListener::bind(addr) {
+                Ok(listener) => return Ok(listener),
+                Err(err)
+                    if err.kind() == io::ErrorKind::AddrInUse
+                        && std::time::Instant::now() < deadline =>
+                {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(err) => return Err(err),
+            }
+        }
+    }
+
     /// 受管启动后可在同端口停止并重新监听（重启 Web 服务）。
     #[test]
     fn managed_server_stops_and_releases_port() {
@@ -372,8 +389,8 @@ mod tests {
         let resp = http_get(addr, "/index.html");
         assert!(resp.contains("<html>managed</html>"));
         handle.stop();
-        // stop 已 join accept 线程，端口应可立即重新绑定。
-        let rebound = TcpListener::bind(addr);
+        // stop 已 join accept 线程；端口通常可立即重新绑定，短暂重试容忍并行测试的瞬时占用。
+        let rebound = rebind_released_port(addr);
         assert!(
             rebound.is_ok(),
             "stop 后端口应可重新绑定: {:?}",

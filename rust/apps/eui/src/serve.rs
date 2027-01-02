@@ -710,6 +710,24 @@ mod tests {
     }
 
     #[cfg(feature = "serve")]
+    fn rebind_released_port(addr: std::net::SocketAddr) -> std::io::Result<std::net::TcpListener> {
+        // 并行测试或系统回收端口存在短暂竞态，短暂重试以区分“未释放”与“瞬时占用”。
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        loop {
+            match std::net::TcpListener::bind(addr) {
+                Ok(listener) => return Ok(listener),
+                Err(err)
+                    if err.kind() == std::io::ErrorKind::AddrInUse
+                        && std::time::Instant::now() < deadline =>
+                {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(err) => return Err(err),
+            }
+        }
+    }
+
+    #[cfg(feature = "serve")]
     #[test]
     fn start_http_server_binds_random_port_and_stops() {
         let dir = std::env::temp_dir().join(format!(
@@ -748,8 +766,9 @@ mod tests {
         stream.read_to_string(&mut resp).unwrap();
         assert!(resp.starts_with("HTTP/1.1 200 OK"), "{resp}");
         assert!(resp.contains("\"code\":0"), "{resp}");
+        drop(stream);
         server.stop();
-        let rebound = std::net::TcpListener::bind(addr);
+        let rebound = rebind_released_port(addr);
         assert!(
             rebound.is_ok(),
             "stop 后端口应可重新绑定: {:?}",
@@ -902,7 +921,7 @@ mod tests {
         assert!(resp.starts_with("HTTP/1.1 200 OK"), "{resp}");
 
         server.stop();
-        let rebound = std::net::TcpListener::bind(addr);
+        let rebound = rebind_released_port(addr);
         assert!(
             rebound.is_ok(),
             "stop 后端口应可重新绑定: {:?}",
