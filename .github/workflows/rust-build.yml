@@ -589,7 +589,7 @@ jobs:
           body: |
             ![Downloads](https://img.shields.io/github/downloads/710850609/EasyTier-EUI/${{ github.event_name == 'push' && github.ref_name || needs.version-info.outputs.version }}/total?logo=github)
 
-            EasyTier-EUI ${{ needs.version-info.outputs.version }} (EasyTier ${{ needs.version-info.outputs.et_version }})
+            EasyTier-EUI ${{ needs.version-info.outputs.version }}
 
             ${{ needs.version-info.outputs.release_notes }}
           files: release/*
