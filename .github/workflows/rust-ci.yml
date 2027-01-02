@@ -155,6 +155,9 @@ jobs:
           done
           node --check tools/ci/verify-android-frontend.mjs
 
+      - name: Frontend version comparator tests
+        run: node --test frontend/src/utils/version.test.mjs
+
       - name: Version + CHANGELOG release notes
         run: |
           set -euo pipefail
