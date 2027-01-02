@@ -5,8 +5,110 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(target_os = "macos")]
+mod macos {
+    //! macOS `libproc` 查询（macOS 没有 `/proc`）。
+
+    use std::ffi::c_void;
+    use std::io;
+    use std::os::unix::ffi::OsStringExt;
+    use std::path::PathBuf;
+
+    const PROC_PIDTBSDINFO: libc::c_int = 3;
+    const PROC_PIDPATHINFO_MAXSIZE: u32 = 4096;
+    const SZOMB: u32 = 5;
+
+    /// `struct proc_bsdinfo`（`<sys/proc_info.h>`），字段布局与 macOS ABI 一致。
+    #[repr(C)]
+    #[allow(dead_code)]
+    struct ProcBsdInfo {
+        pbi_flags: u32,
+        pbi_status: u32,
+        pbi_xstatus: u32,
+        pbi_pid: u32,
+        pbi_ppid: u32,
+        pbi_uid: u32,
+        pbi_gid: u32,
+        pbi_ruid: u32,
+        pbi_rgid: u32,
+        pbi_svuid: u32,
+        pbi_svgid: u32,
+        rfu_1: u32,
+        pbi_comm: [u8; 16],
+        pbi_name: [u8; 32],
+        pbi_nfiles: u32,
+        pbi_pgid: u32,
+        pbi_pjobc: u32,
+        e_tdev: u32,
+        e_tpgid: u32,
+        pbi_nice: i32,
+        pbi_start_tvsec: u64,
+        pbi_start_tvusec: u64,
+    }
+
+    unsafe extern "C" {
+        fn proc_pidinfo(
+            pid: libc::c_int,
+            flavor: libc::c_int,
+            arg: u64,
+            buffer: *mut c_void,
+            buffersize: libc::c_int,
+        ) -> libc::c_int;
+        fn proc_pidpath(pid: libc::c_int, buffer: *mut c_void, buffersize: u32) -> libc::c_int;
+    }
+
+    fn bsd_info(pid: u32) -> Option<ProcBsdInfo> {
+        let pid = libc::c_int::try_from(pid).ok().filter(|p| *p > 0)?;
+        let size = std::mem::size_of::<ProcBsdInfo>() as libc::c_int;
+        let mut info = std::mem::MaybeUninit::<ProcBsdInfo>::zeroed();
+        let rc = unsafe {
+            proc_pidinfo(
+                pid,
+                PROC_PIDTBSDINFO,
+                0,
+                info.as_mut_ptr().cast::<c_void>(),
+                size,
+            )
+        };
+        if rc == size {
+            Some(unsafe { info.assume_init() })
+        } else {
+            None
+        }
+    }
+
+    pub fn is_alive(pid: u32) -> bool {
+        bsd_info(pid).is_some_and(|info| info.pbi_status != SZOMB)
+    }
+
+    pub fn process_start_time(pid: u32) -> Option<u64> {
+        let info = bsd_info(pid)?;
+        info.pbi_start_tvsec
+            .checked_mul(1_000_000)?
+            .checked_add(info.pbi_start_tvusec)
+    }
+
+    pub fn process_exe(pid: u32) -> io::Result<PathBuf> {
+        let pid = libc::c_int::try_from(pid)
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "pid out of range"))?;
+        let mut buf = vec![0u8; PROC_PIDPATHINFO_MAXSIZE as usize];
+        let len = unsafe {
+            proc_pidpath(
+                pid,
+                buf.as_mut_ptr().cast::<c_void>(),
+                PROC_PIDPATHINFO_MAXSIZE,
+            )
+        };
+        if len <= 0 {
+            return Err(io::Error::last_os_error());
+        }
+        buf.truncate(len as usize);
+        Ok(PathBuf::from(std::ffi::OsString::from_vec(buf)))
+    }
+}
+
 /// 判断进程是否存活（Unix 排除 zombie）。
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub fn is_alive(pid: u32) -> bool {
     if pid == 0 {
         return false;
@@ -24,6 +126,11 @@ pub fn is_alive(pid: u32) -> bool {
         }
     }
     true
+}
+
+#[cfg(target_os = "macos")]
+pub fn is_alive(pid: u32) -> bool {
+    macos::is_alive(pid)
 }
 
 /// 判断进程是否存活（Windows：OpenProcess + GetExitCodeProcess）。
@@ -58,7 +165,11 @@ pub fn is_alive(_pid: u32) -> bool {
 /// 进程启动时间标识（Unix 为 `starttime` clock ticks；Windows 为 FILETIME 100ns 计数）。
 /// 仅用于同一进程生命周期内的相等比较，不跨平台解释。
 pub fn process_start_time(pid: u32) -> Option<u64> {
-    #[cfg(unix)]
+    #[cfg(target_os = "macos")]
+    {
+        macos::process_start_time(pid)
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
     {
         let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
         let rparen = stat.rfind(')')?;
@@ -99,7 +210,11 @@ pub fn process_start_time(pid: u32) -> Option<u64> {
 
 /// 进程可执行文件绝对路径。
 pub fn process_exe(pid: u32) -> Option<PathBuf> {
-    #[cfg(unix)]
+    #[cfg(target_os = "macos")]
+    {
+        macos::process_exe(pid).ok()
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
     {
         std::fs::read_link(format!("/proc/{pid}/exe")).ok()
     }

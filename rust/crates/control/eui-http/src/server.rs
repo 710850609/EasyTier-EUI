@@ -336,8 +336,20 @@ mod tests {
         String::from_utf8_lossy(&buf).into_owned()
     }
 
+    fn temp_root() -> std::path::PathBuf {
+        // macOS 的 TMPDIR（/var/folders/...）较长，Unix socket 路径会超过 sun_path 104 字节上限。
+        #[cfg(unix)]
+        {
+            std::path::PathBuf::from("/tmp")
+        }
+        #[cfg(not(unix))]
+        {
+            std::env::temp_dir()
+        }
+    }
+
     fn temp_dir(tag: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!(
+        let dir = temp_root().join(format!(
             "eui-http-{tag}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
@@ -350,7 +362,8 @@ mod tests {
     }
 
     fn cleanup(dir: &Path, prefix: &str) {
-        let safe = dir.parent() == Some(std::env::temp_dir().as_path())
+        let root = temp_root();
+        let safe = dir.parent() == Some(root.as_path())
             && dir
                 .file_name()
                 .and_then(|s| s.to_str())

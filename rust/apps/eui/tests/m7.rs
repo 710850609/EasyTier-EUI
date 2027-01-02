@@ -7,12 +7,24 @@ use std::process::{Child, Command, Stdio};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+fn temp_root() -> PathBuf {
+    // macOS 的 TMPDIR（/var/folders/...）较长，Unix socket 路径会超过 sun_path 104 字节上限。
+    #[cfg(unix)]
+    {
+        PathBuf::from("/tmp")
+    }
+    #[cfg(not(unix))]
+    {
+        std::env::temp_dir()
+    }
+}
+
 fn temp_base(tag: &str) -> PathBuf {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    let dir = std::env::temp_dir().join(format!("eui-m7-{tag}-{}-{nanos}", std::process::id()));
+    let dir = temp_root().join(format!("eui-m7-{tag}-{}-{nanos}", std::process::id()));
     std::fs::create_dir_all(dir.join("data")).unwrap();
     std::fs::create_dir_all(dir.join("config")).unwrap();
     std::fs::create_dir_all(dir.join("logs")).unwrap();
@@ -20,7 +32,8 @@ fn temp_base(tag: &str) -> PathBuf {
 }
 
 fn cleanup(dir: &Path) {
-    let safe = dir.parent() == Some(std::env::temp_dir().as_path())
+    let root = temp_root();
+    let safe = dir.parent() == Some(root.as_path())
         && dir
             .file_name()
             .and_then(|s| s.to_str())

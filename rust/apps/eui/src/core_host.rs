@@ -108,6 +108,8 @@ pub fn run_core_host_with(
         }
     });
     let result = std::sync::Arc::clone(&host).serve(endpoint);
+    // serve 可能因监听失败提前返回；通知 watcher 退出，避免 join 永久阻塞。
+    host.request_shutdown();
     let _ = watcher.join();
     result.map_err(|e| format!("core-host serve error: {e}"))
 }

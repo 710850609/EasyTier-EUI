@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::TcpStream;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -60,12 +60,24 @@ impl EtAdapter for MockAdapter {
     }
 }
 
+fn temp_root() -> PathBuf {
+    // macOS 的 TMPDIR（/var/folders/...）较长，Unix socket 路径会超过 sun_path 104 字节上限。
+    #[cfg(unix)]
+    {
+        PathBuf::from("/tmp")
+    }
+    #[cfg(not(unix))]
+    {
+        std::env::temp_dir()
+    }
+}
+
 fn temp_layout(tag: &str) -> Layout {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    let dir = std::env::temp_dir().join(format!(
+    let dir = temp_root().join(format!(
         "eui-transport-{tag}-{}-{nanos}",
         std::process::id()
     ));
@@ -83,7 +95,8 @@ fn temp_layout(tag: &str) -> Layout {
 
 fn cleanup(layout: &Layout) {
     let dir = layout.base();
-    let safe = dir.parent() == Some(std::env::temp_dir().as_path())
+    let root = temp_root();
+    let safe = dir.parent() == Some(root.as_path())
         && dir
             .file_name()
             .and_then(|s| s.to_str())
